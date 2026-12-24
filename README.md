@@ -9,7 +9,7 @@
 <p align="center">
   <img alt="Windows 11 22H2 ou mais recente" src="https://img.shields.io/badge/Windows%2011-22H2%2B-0078D4">
   <img alt="Windhawk 1.7 ou mais recente" src="https://img.shields.io/badge/Windhawk-1.7%2B-5C2D91">
-  <img alt="Versão 2.4" src="https://img.shields.io/badge/vers%C3%A3o-2.4-2ea44f">
+  <img alt="Versão 2.4.1" src="https://img.shields.io/badge/vers%C3%A3o-2.4.1-2ea44f">
   <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-lightgrey"></a>
 </p>
 
@@ -20,8 +20,9 @@
 ## Instalação
 
 Abra o **Terminal** ou o **PowerShell** (tecla Windows, digite `powershell`, Enter) e cole o
-comando. O instalador explica o que vai fazer e só começa depois que você aperta Enter. Em
-seguida o Windows pede permissão de administrador, o que é esperado:
+comando. O instalador mostra o que vai fazer e começa sozinho em poucos segundos (Esc cancela).
+O Windows pede permissão de administrador, o que é esperado: clique em **Sim**. Tudo acontece na
+mesma janela, que se fecha sozinha no final:
 
 ```powershell
 irm https://raw.githubusercontent.com/skylinedg/MacUI/main/install.ps1 | iex

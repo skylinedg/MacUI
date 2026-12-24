@@ -22,24 +22,31 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
     $OldModIds = 'local@macui-shell', 'local@macui-windows'
     $Portuguese = (Get-UICulture).TwoLetterISOLanguageName -eq 'pt'
 
-    # Janela aberta por este próprio instalador, já confirmado e com permissão de administrador.
-    $OwnWindow = [bool]$global:MacUIWindow
+    # Preenchido só na segunda metade do instalador: a que roda escondida, com permissão de
+    # administrador, e manda o andamento para a janela que a pessoa está vendo.
+    $Pipe = $global:MacUIPipe
     # O arquivo deste script, quando ele não veio direto da internet.
     $ScriptFile = if ($PSCommandPath) { $PSCommandPath } else { $global:MacUIFile }
-    $Interactive = try { ![Console]::IsInputRedirected -and ![Console]::IsOutputRedirected } catch { $false }
-    $Ansi = try { $Interactive -and $Host.UI.SupportsVirtualTerminal } catch { $false }
-    $Spinner = '|', '/', '-', '\'
+    $Interactive = try { !$Pipe -and ![Console]::IsInputRedirected -and ![Console]::IsOutputRedirected } catch { $false }
+    # Tela redesenhada no lugar; sem isso, o instalador apenas escreve linha após linha.
+    $Live = try { $Interactive -and $Host.UI.SupportsVirtualTerminal } catch { $false }
+    $Clock = [Diagnostics.Stopwatch]::StartNew()
+    $Link = @{ Writer = $null }
+    $Screen = @{ Footer = @(); Bar = $null; Notes = @(); Steps = [ordered]@{} }
+
+    $Pulse = [char]0x00B7, [char]0x2022, [char]0x25CF, [char]0x2022
     $Check = [string][char]0x221A
     $Cross = [string][char]0x00D7
     $Dot = [string][char]0x25CF
-    $Bullet = [string][char]0x2022
+    $Circle = [string][char]0x25CB
+    $Sep = [string][char]0x00B7
 
     function T($pt, $en) { if ($Portuguese) { $pt } else { $en } }
 
-    # ---------------------------------------------------------------- aparência
+    # ---------------------------------------------------------------- tela
 
     function Paint($text, $rgb) {
-        if (!$Ansi) { return $text }
+        if (!$Live) { return $text }
         $e = [char]27
         "$e[38;2;${rgb}m$text$e[0m"
     }
@@ -48,142 +55,181 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
     function Red($text) { Paint $text '255;95;87' }
     function Gray($text) { Paint $text '142;142;147' }
     function Bold($text) {
-        if (!$Ansi) { return $text }
+        if (!$Live) { return $text }
         $e = [char]27
         "$e[1m$text$e[0m"
     }
 
-    function Say($text = '') { Write-Host "   $text" }
-
-    function Show-Header {
-        if ($Interactive) { try { Clear-Host } catch { } }
-        Say
-        Say "$(Red $Dot) $(Paint $Dot '254;188;46') $(Green $Dot)"
-        Say
-        Say (Bold 'MacUI')
-        Say (Gray (T 'O visual do macOS no seu Windows 11' 'The macOS look for your Windows 11'))
-        Say (Gray ([string][char]0x2500 * 62))
-        Say
-    }
-
-    function Show-Welcome($hasWindhawk) {
-        Show-Header
-        Say (Bold (T 'O que vai acontecer' 'What is going to happen'))
-        Say
-        $steps = @(
-            T 'Preparar o MacUI no seu computador (cerca de 1 minuto)' 'Prepare MacUI on your computer (about 1 minute)'
-            T 'Ligar o visual novo' 'Turn the new look on'
-        )
-        if ($hasWindhawk) {
-            Say "$(Green $Check)  $(T 'O Windhawk já está instalado' 'Windhawk is already installed')"
-        } else {
-            $steps = @(T 'Instalar o Windhawk, programa gratuito e de código aberto' 'Install Windhawk, a free and open source program') + $steps
+    function Get-StepLine($step) {
+        $mark = switch ($step.State) {
+            'done' { Green $Check }
+            'run' { Blue $Pulse[[int][Math]::Floor($Clock.ElapsedMilliseconds / 160) % 4] }
+            'fail' { Red $Cross }
+            default { Gray $Circle }
         }
-        $number = 1
-        foreach ($step in $steps) { Say "$(Blue ($number++))  $step" }
-        Say
-        Say (Bold (T 'Bom saber' 'Good to know'))
-        Say
-        if (!(Test-Admin)) {
-            Say "$Bullet  $(T 'O Windows vai perguntar se o PowerShell pode fazer alterações.' 'Windows will ask whether PowerShell may make changes.')"
-            Say "   $(T 'É esperado: responda Sim.' 'That is expected: answer Yes.')"
-        }
-        Say "$Bullet  $(T 'Para voltar ao Windows de sempre, desative o MacUI no Windhawk.' 'To get your usual Windows back, disable MacUI in Windhawk.')"
-        Say "$Bullet  $(T 'O código é aberto:' 'The source code is open:') $(Blue 'github.com/skylinedg/MacUI')"
-        Say
-    }
-
-    # Enter continua; Esc cancela.
-    function Confirm-Install {
-        if (!$Interactive) { return $true }
-        Say "$(Bold '[Enter]') $(T 'Instalar' 'Install')      $(Bold '[Esc]') $(T 'Cancelar' 'Cancel')"
-        try {
-            while ($true) {
-                $key = [Console]::ReadKey($true).Key
-                if ($key -eq 'Enter') { return $true }
-                if ($key -eq 'Escape') { return $false }
-            }
-        } catch {
-            # Consoles sem leitura de tecla, como o ISE.
-            return (Read-Host ' ') -eq ''
-        }
+        $name = $step.Name.PadRight(16)
+        if ($step.State -eq 'wait') { $name = Gray $name }
+        "$mark  $name$(Gray $step.Detail)"
     }
 
     function Get-Bar($part) {
-        $part = [Math]::Min(1.0, [Math]::Max(0.0, $part))
-        $filled = [int][Math]::Floor(24 * $part)
-        "$(Blue ([string][char]0x2588 * $filled))$(Gray ([string][char]0x2591 * (24 - $filled))) $(Gray ('{0,3}%' -f [int](100 * $part)))"
+        $filled = [int][Math]::Floor(40 * $part)
+        "$(Blue ([string][char]0x2588 * $filled))$(Gray ([string][char]0x2591 * (40 - $filled))) $(Gray ('{0,3}%' -f [int][Math]::Floor(100 * $part)))"
     }
 
-    function Clear-Line { if ($Interactive) { Write-Host ("`r" + ' ' * 76 + "`r") -NoNewline } }
+    # Redesenha a tela inteira por cima da anterior, sem piscar.
+    function Write-Screen {
+        if (!$Live) { return }
+        $lines = @(
+            ''
+            "$(Red $Dot) $(Paint $Dot '254;188;46') $(Green $Dot)"
+            ''
+            (Bold 'MacUI')
+            (Gray (T 'O visual do macOS no seu Windows 11' 'The macOS look for your Windows 11'))
+            (Gray ([string][char]0x2500 * 58))
+            ''
+        )
+        foreach ($step in $Screen.Steps.Values) { $lines += Get-StepLine $step }
+        $lines += ''
+        if ($null -ne $Screen.Bar) { $lines += (Get-Bar $Screen.Bar), '' }
+        if ($Screen.Notes) { $lines += @($Screen.Notes | ForEach-Object { Gray $_ }) + '' }
+        $lines += $Screen.Footer
 
-    # Anima a linha atual até $finished responder que terminou.
-    function Wait-Step($label, [scriptblock]$finished, [scriptblock]$progress) {
-        $frame = 0
-        while (!(& $finished)) {
-            if ($Interactive) {
-                $line = "`r   $(Blue $Spinner[$frame++ % 4])  $label"
-                if ($progress) { $line += ' ' * [Math]::Max(1, 30 - $label.Length) + (Get-Bar (& $progress)) }
-                Write-Host $line -NoNewline
-            }
-            Start-Sleep -Milliseconds 120
+        $e = [char]27
+        $text = ($lines | ForEach-Object { "   $_$e[K" }) -join "`n"
+        Write-Host "$e[H$text$e[J" -NoNewline
+    }
+
+    function Set-Footer([string[]]$lines) {
+        $Screen.Footer = $lines
+        if ($Live) { Write-Screen } else { $lines | ForEach-Object { Write-Host "   $_" } }
+    }
+
+    function Send-Message([string[]]$parts) {
+        if (!$Link.Writer) { return }
+        try { $Link.Writer.WriteLine(($parts | ForEach-Object { $_ -replace '[\t\r\n]+', ' ' }) -join "`t") }
+        catch { $Link.Writer = $null } # a janela foi fechada: a instalação termina assim mesmo
+    }
+
+    # $state: wait, run, done ou fail. $part é o quanto da etapa já foi, de 0 a 1.
+    function Set-Step($id, $state, $detail, [double]$part = -1) {
+        if ($Pipe) { Send-Message 'S', $id, $state, $detail, "$part"; return }
+        $step = $Screen.Steps[$id]
+        $changed = $step.State -ne $state
+        $step.State = $state
+        $step.Detail = $detail
+        if ($state -eq 'done') { $step.Part = 1 } elseif ($part -ge 0) { $step.Part = [Math]::Min(1.0, $part) }
+        if ($null -ne $Screen.Bar) {
+            $total = 0; $done = 0
+            foreach ($s in $Screen.Steps.Values) { $total += $s.Weight; $done += $s.Weight * $s.Part }
+            $Screen.Bar = [Math]::Max([double]$Screen.Bar, [double]($done / $total))
         }
-        Clear-Line
+        if ($Live) { Write-Screen }
+        elseif ($changed -and $state -ne 'wait') { Write-Host "   $(Get-StepLine $step)" }
     }
 
-    function Complete-Step($pt, $en) {
-        Clear-Line
-        Say "$(Green $Check)  $(T $pt $en)"
+    function Add-Note($text) {
+        if ($Pipe) { Send-Message 'N', $text; return }
+        $Screen.Notes += $text
+        if ($Live) { Write-Screen } else { Write-Host "   $text" }
     }
 
-    # Roda um programa sem mostrar a saída dele, só a animação.
-    function Invoke-Quietly($file, $arguments, $folder, $label, [scriptblock]$progress) {
-        $info = New-Object Diagnostics.ProcessStartInfo $file, $arguments
-        if ($folder) { $info.WorkingDirectory = $folder }
-        $info.UseShellExecute = $false
-        $info.CreateNoWindow = $true
-        $info.RedirectStandardOutput = $true
-        $info.RedirectStandardError = $true
-        $process = [Diagnostics.Process]::Start($info)
-        $output = $process.StandardOutput.ReadToEndAsync()
-        $errors = $process.StandardError.ReadToEndAsync()
-        Wait-Step $label { $process.HasExited } $progress
-        $process.WaitForExit()
-        [pscustomobject]@{ Code = $process.ExitCode; Text = $output.Result + $errors.Result }
+    function New-Step($name, $state, $detail, $weight) {
+        @{ Name = $name; State = $state; Detail = $detail; Weight = $weight; Part = 0 }
+    }
+
+    function Initialize-Screen($hasWindhawk) {
+        $Screen.Steps['system'] = New-Step 'Windows 11' 'done' (T 'compatível' 'compatible') 0
+        $Screen.Steps['windhawk'] = if ($hasWindhawk) {
+            New-Step 'Windhawk' 'done' (T 'já instalado' 'already installed') 0
+        } else {
+            New-Step 'Windhawk' 'wait' (T 'gratuito e de código aberto' 'free and open source') 30
+        }
+        $Screen.Steps['mod'] = New-Step 'MacUI' 'wait' (T 'preparado no seu computador' 'built on your computer') 65
+        $Screen.Steps['activate'] = New-Step (T 'Visual novo' 'New look') 'wait' '' 5
+        if ($Interactive) { try { Clear-Host } catch { } }
+        if (!$Live) {
+            Write-Host "`n   MacUI - $(T 'o visual do macOS no seu Windows 11' 'the macOS look for your Windows 11')`n"
+        }
+    }
+
+    function Clear-Keys { while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) } }
+
+    # Contagem regressiva: ninguém precisa apertar nada, mas dá para ler e desistir.
+    function Wait-Start {
+        $notice = if (Test-Admin) {
+            T 'A instalação leva cerca de 1 minuto.' 'Setup takes about 1 minute.'
+        } else {
+            T "O Windows vai pedir permissão. É esperado: clique em $(Bold 'Sim')." `
+              "Windows will ask for permission. That is expected: click $(Bold 'Yes')."
+        }
+        $source = Gray (T 'Código aberto: github.com/skylinedg/MacUI' 'Open source: github.com/skylinedg/MacUI')
+        if (!$Interactive) { Set-Footer $notice, $source; return $true }
+        try {
+            Clear-Keys
+            $timer = [Diagnostics.Stopwatch]::StartNew()
+            $shown = 0
+            while ($timer.Elapsed.TotalSeconds -lt 6) {
+                $left = [int][Math]::Ceiling(6 - $timer.Elapsed.TotalSeconds)
+                if ($left -ne $shown -and ($Live -or !$shown)) {
+                    $shown = $left
+                    Set-Footer $notice, $source, '', ("$(Bold (T "Começando em $left s" "Starting in $left s"))    " +
+                        (Gray (T "Enter começa já  $Sep  Esc cancela" "Enter starts now  $Sep  Esc cancels")))
+                }
+                if ([Console]::KeyAvailable) {
+                    $key = [Console]::ReadKey($true).Key
+                    if ($key -eq 'Enter') { break }
+                    if ($key -eq 'Escape') { return $false }
+                }
+                Start-Sleep -Milliseconds 40
+            }
+        } catch { } # consoles sem leitura de tecla, como o ISE
+        $true
     }
 
     function Show-Done {
-        Say
-        Say (Green (Bold (T 'Pronto! O MacUI já está funcionando.' 'Done! MacUI is up and running.')))
-        Say
-        Say (Bold (T 'Experimente' 'Try it'))
-        Say
+        $Screen.Bar = $null
         $tips = @(
             @((T 'Tecla Windows' 'Windows key'), (T 'menu Iniciar' 'Start menu')),
             @('Win + A', (T 'Central de Controle' 'Control Center')),
             @('Win + S', (T 'busca' 'search')),
             @((T 'Mouse embaixo' 'Mouse at bottom'), (T 'mostra o Dock' 'shows the Dock'))
         )
-        foreach ($tip in $tips) { Say "$(Blue $tip[0].PadRight(18))$($tip[1])" }
-        Say
-        Say (Gray (T 'Para desfazer, abra o Windhawk e desative o MacUI.' 'To undo, open Windhawk and disable MacUI.'))
+        $lines = @((Green (Bold (T 'Pronto! O MacUI já está funcionando.' 'Done! MacUI is up and running.'))), '')
+        $lines += @($tips | ForEach-Object { "$(Blue $_[0].PadRight(18))$($_[1])" })
+        $lines += '', (Gray (T 'Para desfazer, abra o Windhawk e desative o MacUI.' 'To undo, open Windhawk and disable MacUI.'))
+
+        if (!$Live) { Set-Footer $lines; return }
+        try {
+            Clear-Keys
+            $timer = [Diagnostics.Stopwatch]::StartNew()
+            $shown = 0
+            while ($timer.Elapsed.TotalSeconds -lt 15) {
+                $left = [int][Math]::Ceiling(15 - $timer.Elapsed.TotalSeconds)
+                if ($left -ne $shown) {
+                    $shown = $left
+                    Set-Footer ($lines + '' + (Gray (T "Esta janela fecha sozinha em $left s  $Sep  qualquer tecla mantém aberta" `
+                                                        "This window closes in $left s  $Sep  any key keeps it open")))
+                }
+                if ([Console]::KeyAvailable) {
+                    Clear-Keys
+                    Set-Footer $lines
+                    return
+                }
+                Start-Sleep -Milliseconds 80
+            }
+        } catch {
+            Set-Footer $lines
+            return
+        }
+        $Host.SetShouldExit(0)
     }
 
     function Show-Failure($message) {
-        Clear-Line
-        Say
-        Say (Red (Bold "$Cross  $(T 'Não foi possível concluir a instalação' 'Setup could not finish')"))
-        Say
-        Say $message
-        Say
-        Say (Gray (T 'Precisa de ajuda? github.com/skylinedg/MacUI/issues' 'Need help? github.com/skylinedg/MacUI/issues'))
-    }
-
-    # A janela aberta pelo instalador só fecha depois que a pessoa ler o resultado.
-    function Wait-Close {
-        if (!$OwnWindow -or !$Interactive) { return }
-        Say
-        [void](Read-Host "   $(T 'Pressione Enter para fechar' 'Press Enter to close')")
+        foreach ($step in $Screen.Steps.Values) { if ($step.State -eq 'run') { $step.State = 'fail' } }
+        $Screen.Bar = $null
+        Set-Footer (Red (Bold (T 'Não foi possível concluir a instalação' 'Setup could not finish'))), '', $message, '',
+            (Gray (T 'Precisa de ajuda? github.com/skylinedg/MacUI/issues' 'Need help? github.com/skylinedg/MacUI/issues'))
     }
 
     # ---------------------------------------------------------------- instalação
@@ -214,12 +260,39 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
         $folders | Where-Object { $_ -and (Test-Path (Join-Path $_ 'windhawk.exe')) } | Select-Object -First 1
     }
 
+    # Repete $progress enquanto $finished não responder que terminou.
+    function Wait-Step($id, $detail, [scriptblock]$finished, [scriptblock]$progress) {
+        while (!(& $finished)) {
+            Set-Step $id 'run' $detail $(if ($progress) { & $progress } else { -1 })
+            Start-Sleep -Milliseconds 120
+        }
+    }
+
+    # Roda um programa sem mostrar a saída dele, só a animação.
+    function Invoke-Quietly($file, $arguments, $folder, $id, $detail, [scriptblock]$progress) {
+        $info = New-Object Diagnostics.ProcessStartInfo $file, $arguments
+        if ($folder) { $info.WorkingDirectory = $folder }
+        $info.UseShellExecute = $false
+        $info.CreateNoWindow = $true
+        $info.RedirectStandardOutput = $true
+        $info.RedirectStandardError = $true
+        $process = [Diagnostics.Process]::Start($info)
+        $output = $process.StandardOutput.ReadToEndAsync()
+        $errors = $process.StandardError.ReadToEndAsync()
+        Wait-Step $id $detail { $process.HasExited } $progress
+        $process.WaitForExit()
+        [pscustomobject]@{ Code = $process.ExitCode; Text = $output.Result + $errors.Result }
+    }
+
     function Install-Windhawk {
-        $label = T 'Instalando o Windhawk' 'Installing Windhawk'
+        $label = T 'instalando...' 'installing...'
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        # Sem andamento real: a barra segue o tempo habitual.
+        $progress = { [Math]::Min(0.95, $clock.Elapsed.TotalSeconds / 40) }
         $winget = Get-Command winget -ErrorAction SilentlyContinue
         if ($winget) {
             [void](Invoke-Quietly $winget.Source ('install --id RamenSoftware.Windhawk --exact --source winget --silent ' +
-                '--accept-source-agreements --accept-package-agreements') $null $label)
+                '--accept-source-agreements --accept-package-agreements') $null 'windhawk' $label $progress)
             if (Find-WindhawkFolder) { return }
         }
         # Sem winget: baixa o instalador oficial e confere a assinatura antes de executar.
@@ -227,14 +300,14 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
         try {
             $download = (New-Object Net.WebClient).DownloadFileTaskAsync(
                 'https://github.com/ramensoftware/windhawk/releases/latest/download/windhawk_setup.exe', $setup)
-            Wait-Step (T 'Baixando o Windhawk' 'Downloading Windhawk') { $download.IsCompleted }
+            Wait-Step 'windhawk' (T 'baixando...' 'downloading...') { $download.IsCompleted }
             $download.GetAwaiter().GetResult()
             $signature = Get-AuthenticodeSignature $setup
             if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Michael Maltsev') {
                 throw (T 'A assinatura do instalador do Windhawk não confere.' 'The Windhawk installer signature does not match.')
             }
             $process = Start-Process $setup -ArgumentList '/S' -PassThru
-            Wait-Step $label { $process.HasExited }
+            Wait-Step 'windhawk' $label { $process.HasExited } $progress
         } finally {
             Remove-Item $setup -Force -ErrorAction SilentlyContinue
         }
@@ -321,7 +394,7 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
         $targets = [ordered]@{ '32' = 'i686-w64-mingw32'; '64' = 'x86_64-w64-mingw32' }
         if (Get-Arm64) { $targets['arm64'] = 'aarch64-w64-mingw32' }
         $clang = Join-Path $wh.Compiler 'bin\clang++.exe'
-        $label = T 'Preparando o MacUI' 'Preparing MacUI'
+        $label = T 'preparando... (cerca de 1 minuto)' 'preparing... (about 1 minute)'
         $done = 0
         foreach ($arch in $targets.Keys) {
             [void](New-Item -ItemType Directory -Force (Join-Path $folder $arch))
@@ -338,7 +411,7 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
             ) -join ' '
             # O compilador não informa o andamento: a barra segue o tempo habitual de cada parte.
             $clock = [Diagnostics.Stopwatch]::StartNew()
-            $result = Invoke-Quietly $clang $arguments $wh.Compiler $label {
+            $result = Invoke-Quietly $clang $arguments $wh.Compiler 'mod' $label {
                 ($done + [Math]::Min(0.95, $clock.Elapsed.TotalSeconds / 25)) / $targets.Count
             }
             if ($result.Code -ne 0 -or !(Test-Path $dll)) {
@@ -348,7 +421,6 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
             }
             $done++
         }
-        Complete-Step 'MacUI preparado' 'MacUI prepared'
         @($targets.Keys)
     }
 
@@ -445,7 +517,7 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
             $key = Open-ModKey $wh $id
             if ($key.GetValue('Disabled') -ne 1) {
                 $key.SetValue('Disabled', 1, 'DWord')
-                Complete-Step "Mod antigo '$id' desativado (o MacUI o substitui)" "Old mod '$id' disabled (MacUI replaces it)"
+                Add-Note (T "Mod antigo '$id' desativado (o MacUI o substitui)" "Old mod '$id' disabled (MacUI replaces it)")
             }
             $key.Close()
         }
@@ -459,7 +531,7 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
             Copy-Item $local $sourcePath
         } else {
             $download = (New-Object Net.WebClient).DownloadFileTaskAsync("$RepoRaw/macui.wh.cpp", $sourcePath)
-            Wait-Step (T 'Baixando o MacUI' 'Downloading MacUI') { $download.IsCompleted }
+            Wait-Step 'mod' (T 'baixando...' 'downloading...') { $download.IsCompleted }
             $download.GetAwaiter().GetResult()
         }
         $source = [IO.File]::ReadAllText($sourcePath)
@@ -468,30 +540,14 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
         $dllName = '{0}_{1}_{2}.dll' -f $ModId, $meta.version, (Get-Random -Minimum 100000 -Maximum 999999)
         $architectures = Build-Mod $wh $meta $sourcePath $work $dllName
         Register-Mod $wh $meta $defaults $sourcePath $work $architectures $dllName
+        Set-Step 'mod' 'done' (T "versão $($meta.version) instalada" "version $($meta.version) installed")
     }
 
-    function Install-MacUI {
-        if ([Environment]::OSVersion.Version.Build -lt 22621) {
-            throw (T 'O MacUI requer o Windows 11 22H2 ou mais recente.' 'MacUI requires Windows 11 22H2 or later.')
-        }
-        $folder = Find-WindhawkFolder
-        if ($OwnWindow) {
-            Show-Header
-        } else {
-            Show-Welcome ([bool]$folder)
-            if (!(Confirm-Install)) {
-                Say
-                Say (T 'Instalação cancelada. Nada foi alterado.' 'Setup cancelled. Nothing was changed.')
-                return
-            }
-            if (!(Test-Admin)) {
-                Start-Elevated
-                return
-            }
-            Say
-        }
+    # A instalação em si. Precisa de permissão de administrador.
+    function Invoke-Setup {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
+        $folder = Find-WindhawkFolder
         if (!$folder) {
             Install-Windhawk
             $folder = Find-WindhawkFolder
@@ -499,10 +555,11 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
                 throw (T 'Não foi possível instalar o Windhawk. Instale por https://windhawk.net e rode o comando de novo.' `
                         'Could not install Windhawk. Install it from https://windhawk.net and run the command again.')
             }
+            Set-Step 'windhawk' 'done' (T 'instalado' 'installed')
         }
-        Complete-Step 'Windhawk pronto' 'Windhawk ready'
         $wh = Get-WindhawkInfo $folder
 
+        Set-Step 'mod' 'run' (T 'preparando...' 'preparing...')
         $work = Join-Path $env:TEMP "MacUI_$([guid]::NewGuid().ToString('N'))"
         [void](New-Item -ItemType Directory $work)
         try {
@@ -511,13 +568,34 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
             Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
         }
 
+        Set-Step 'activate' 'run' (T 'ligando...' 'turning on...')
         Start-Process $wh.Exe -ArgumentList '-restart', '-tray-only'
-        Complete-Step 'MacUI ligado' 'MacUI turned on'
-        Show-Done
     }
 
-    # Abre a janela com permissão de administrador, que continua daqui sem perguntar de novo.
-    function Start-Elevated {
+    function Test-Interface {
+        [bool](Get-CimInstance Win32_Process -Filter "Name='windhawk.exe'" |
+            Where-Object { $_.CommandLine -like "*-tool-mod*$ModId*" })
+    }
+
+    # O visual só muda se o processo da interface estiver de pé. Se ele não subir depois do
+    # reinício, abrir o Windhawk de novo o inicia. Isso roda na janela visível, sem
+    # administrador, para a interface (e o que ela abre) não ganhar essa permissão.
+    function Confirm-Interface($exe) {
+        foreach ($attempt in 1..3) {
+            # Tempo de a interface anterior sair e a nova entrar.
+            $timer = [Diagnostics.Stopwatch]::StartNew()
+            Wait-Step 'activate' (T 'ligando...' 'turning on...') { $timer.Elapsed.TotalSeconds -ge 6 }
+            if (Test-Interface) { Set-Step 'activate' 'done' (T 'ligado' 'on'); return }
+            if (Test-Admin) { break }
+            Start-Process $exe -ArgumentList '-tray-only'
+        }
+        throw (T 'O MacUI foi instalado, mas não apareceu. Abra o Windhawk pelo menu Iniciar.' `
+                'MacUI is installed but did not show up. Open Windhawk from the Start menu.')
+    }
+
+    # Pede a permissão ao Windows e roda a instalação em um processo sem janela, mostrando o
+    # andamento aqui. Devolve $false se a pessoa negar a permissão.
+    function Invoke-Elevated {
         # Para rodar o arquivo local, o PowerShell precisa de permissão para executar scripts.
         if ($ScriptFile) {
             $policy = '-ExecutionPolicy Bypass '
@@ -526,28 +604,106 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
             $policy = ''
             $run = "irm $RepoRaw/install.ps1 | iex"
         }
-        Say
-        Say (T 'Aguardando a sua permissão no Windows...' 'Waiting for your permission in Windows...')
+        $stopped = T 'O instalador parou antes de terminar. Rode o comando de novo.' `
+                     'The installer stopped before finishing. Run the command again.'
+        $name = "MacUI-$([guid]::NewGuid().ToString('N'))"
+        $server = New-Object IO.Pipes.NamedPipeServerStream($name, [IO.Pipes.PipeDirection]::In, 1,
+            [IO.Pipes.PipeTransmissionMode]::Byte, [IO.Pipes.PipeOptions]::Asynchronous, 1048576, 0)
         try {
-            Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile $policy-Command `"`$global:MacUIWindow = `$true; $run`""
-        } catch {
-            Say
-            Say (T 'Sem a permissão, nada foi instalado. Rode o comando de novo quando quiser.' `
-                    'Without permission, nothing was installed. Run the command again whenever you like.')
-            return
+            $connect = $server.BeginWaitForConnection($null, $null)
+            Set-Footer (T "Na janela do Windows que apareceu, clique em $(Bold 'Sim')." `
+                          "In the Windows prompt that appeared, click $(Bold 'Yes').")
+            try {
+                $process = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -PassThru `
+                    -ArgumentList "-NoProfile $policy-Command `"`$global:MacUIPipe = '$name'; $run`""
+            } catch {
+                Set-Footer (T 'Sem a permissão, nada foi instalado.' 'Without permission, nothing was installed.'),
+                    (T 'Quando quiser, rode o comando de novo.' 'Run the command again whenever you like.')
+                return $false
+            }
+
+            $Screen.Bar = 0
+            Set-Footer (Gray (T 'Pode continuar usando o computador.' 'You can keep using your computer.'))
+            $timer = [Diagnostics.Stopwatch]::StartNew()
+            while (!$connect.IsCompleted) {
+                if ($process.HasExited -or $timer.Elapsed.TotalSeconds -gt 90) { throw $stopped }
+                Write-Screen
+                Start-Sleep -Milliseconds 100
+            }
+            $server.EndWaitForConnection($connect)
+
+            $reader = New-Object IO.StreamReader($server, [Text.Encoding]::UTF8)
+            $read = $reader.ReadLineAsync()
+            while ($true) {
+                while ($read.IsCompleted) {
+                    if ($null -eq $read.Result) { throw $stopped }
+                    $message = $read.Result -split "`t"
+                    switch ($message[0]) {
+                        'S' { Set-Step $message[1] $message[2] $message[3] ([double]$message[4]) }
+                        'N' { Add-Note $message[1] }
+                        'F' { throw $message[1] }
+                        'OK' { return $true }
+                    }
+                    $read = $reader.ReadLineAsync()
+                }
+                Write-Screen
+                Start-Sleep -Milliseconds 100
+            }
+        } finally {
+            $server.Dispose()
         }
-        Say (Green (T 'A instalação continua na janela que se abriu. Pode fechar esta.' `
-                    'Setup continues in the new window. You can close this one.'))
     }
 
+    # A metade escondida: instala e conta o que está fazendo para a janela visível.
+    function Invoke-Worker {
+        $client = New-Object IO.Pipes.NamedPipeClientStream('.', $Pipe, [IO.Pipes.PipeDirection]::Out)
+        try {
+            $client.Connect(15000)
+            $Link.Writer = New-Object IO.StreamWriter($client, (New-Object Text.UTF8Encoding $false))
+            $Link.Writer.AutoFlush = $true
+            try {
+                Invoke-Setup
+                Send-Message 'OK'
+            } catch {
+                Send-Message 'F', $_.Exception.Message
+            }
+        } finally {
+            $client.Dispose()
+        }
+    }
+
+    function Install-MacUI {
+        if ([Environment]::OSVersion.Version.Build -lt 22621) {
+            throw (T 'O MacUI requer o Windows 11 22H2 ou mais recente.' 'MacUI requires Windows 11 22H2 or later.')
+        }
+        $folder = Find-WindhawkFolder
+        # Um Windhawk portátil ou antigo é avisado antes de pedir qualquer permissão.
+        if ($folder) { [void](Get-WindhawkInfo $folder) }
+
+        Initialize-Screen ([bool]$folder)
+        if (!(Wait-Start)) {
+            Set-Footer (T 'Instalação cancelada. Nada foi alterado.' 'Setup cancelled. Nothing was changed.')
+            return
+        }
+        if (Test-Admin) {
+            $Screen.Bar = 0
+            Set-Footer (Gray (T 'Pode continuar usando o computador.' 'You can keep using your computer.'))
+            Invoke-Setup
+        } elseif (!(Invoke-Elevated)) {
+            return
+        }
+        Confirm-Interface (Join-Path (Find-WindhawkFolder) 'windhawk.exe')
+        Show-Done
+    }
+
+    if ($Pipe) { Invoke-Worker; return }
     try {
-        if ($OwnWindow) { try { $Host.UI.RawUI.WindowTitle = T 'Instalador do MacUI' 'MacUI Setup' } catch { } }
         if ($Interactive) { try { [Console]::CursorVisible = $false } catch { } }
         Install-MacUI
     } catch {
         Show-Failure $_.Exception.Message
     } finally {
         if ($Interactive) { try { [Console]::CursorVisible = $true } catch { } }
+        if ($Live) { Write-Host }
     }
-    Wait-Close
 }
