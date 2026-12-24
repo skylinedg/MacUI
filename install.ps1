@@ -586,8 +586,8 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
             $timer = [Diagnostics.Stopwatch]::StartNew()
             Wait-Step 'activate' (T 'ligando...' 'turning on...') { $timer.Elapsed.TotalSeconds -ge 6 }
             if (Test-Interface) { Set-Step 'activate' 'done' (T 'ligado' 'on'); return }
-            if (Test-Admin) { break }
-            Start-Process $exe -ArgumentList '-tray-only'
+            # Com administrador, quem abre a interface é a bandeja do Windhawk: só espera.
+            if (!(Test-Admin)) { Start-Process $exe -ArgumentList '-tray-only' }
         }
         throw (T 'O MacUI foi instalado, mas não apareceu. Abra o Windhawk pelo menu Iniciar.' `
                 'MacUI is installed but did not show up. Open Windhawk from the Start menu.')
