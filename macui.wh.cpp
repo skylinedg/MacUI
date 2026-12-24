@@ -3,7 +3,7 @@
 // @name            MacUI
 // @description     Gives Windows 11 a macOS look: menu bar, Dock, Start menu, Control Center, context menus, File Explorer and window buttons, in light and dark modes
 // @description:pt-BR Deixa o Windows 11 no estilo macOS: barra de menus, Dock, menu Iniciar, Central de Controle, menus de contexto, Explorador e botões de janela, nos modos claro e escuro
-// @version         2.4
+// @version         2.4.1
 // @author          skylinedg
 // @github          https://github.com/skylinedg
 // @license         MIT
@@ -11333,6 +11333,17 @@ BOOL Wh_ModInit() {
     if (isCurrentToolModProcess) {
         g_toolModProcessMutex =
             CreateMutex(nullptr, TRUE, L"windhawk-tool-mod_" WH_MOD_ID);
+        // Em uma atualização ou reinício, a interface anterior ainda pode estar
+        // saindo. Desistir aqui deixaria o Windows sem nenhuma: espera a vez.
+        // (O mutex só some quando o outro processo termina.)
+        for (int i = 0; g_toolModProcessMutex &&
+                        GetLastError() == ERROR_ALREADY_EXISTS && i < 100;
+             i++) {
+            CloseHandle(g_toolModProcessMutex);
+            Sleep(200);
+            g_toolModProcessMutex =
+                CreateMutex(nullptr, TRUE, L"windhawk-tool-mod_" WH_MOD_ID);
+        }
         if (!g_toolModProcessMutex) {
             Wh_Log(L"CreateMutex failed");
             ExitProcess(1);
