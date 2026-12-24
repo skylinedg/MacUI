@@ -3,7 +3,7 @@
 // @name            MacUI
 // @description     Gives Windows 11 a macOS look: menu bar, Dock, Start menu, Control Center, context menus, File Explorer and window buttons, in light and dark modes
 // @description:pt-BR Deixa o Windows 11 no estilo macOS: barra de menus, Dock, menu Iniciar, Central de Controle, menus de contexto, Explorador e botões de janela, nos modos claro e escuro
-// @version         2.4.2
+// @version         2.4.3
 // @author          skylinedg
 // @github          https://github.com/skylinedg
 // @license         MIT
