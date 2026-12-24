@@ -163,6 +163,12 @@ inline void Todas() {
     Central(L"calendario", PAGE_CALENDAR, B_CLOCK);
     Central(L"calendario_fevereiro", PAGE_CALENDAR, B_CLOCK, 2);
 
+    // Ligado, mas os aparelhos ainda não chegaram.
+    std::vector<BtDevice> aparelhos;
+    aparelhos.swap(Y.devices);
+    Central(L"central_bluetooth_buscando", PAGE_BLUETOOTH, B_BT);
+    aparelhos.swap(Y.devices);
+
     Y.wifiOn = Y.btOn = Y.media = Y.quiet = false;
     Y.ssid.clear();
     Y.bright = -1;
