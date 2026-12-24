@@ -183,7 +183,15 @@ substitui os dois.
 O widget de clima busca a previsão no open-meteo.com. Para saber onde você está, usa a
 localização do Windows, quando ela está ligada, ou o seu endereço de internet, consultado no
 bigdatacloud.net. Se você informar uma cidade nas opções, só o nome dela é enviado. *Buscar na Web*, no menu Iniciar, abre no navegador uma pesquisa do Google com o
-texto digitado, e só quando você escolhe essa opção. Nenhum outro dado sai do computador.
+texto digitado, e só quando você escolhe essa opção.
+
+Uma vez por dia, o MacUI pergunta ao GitHub (`api.github.com`) qual é o número da versão mais
+recente. Nada vai junto além da própria consulta; como em qualquer site, o GitHub vê o seu
+endereço de internet. Quando há uma versão mais nova, o menu do logo do Windows oferece a
+página dela, e nada é baixado nem instalado sozinho. Para não consultar, desligue *Avisar
+quando houver versão nova* nas opções do mod.
+
+Nenhum outro dado sai do computador.
 
 ## Licença
 

@@ -180,9 +180,27 @@ inline BOOL Wh_SetStringValue_(PCWSTR n, PCWSTR v) {
     return TRUE;
 }
 inline BOOL Wh_SetFunctionHook_(void*, void*, void**) { return TRUE; }
-// Sem internet: o clima fica com os dados que o teste puser.
-inline const WH_URL_CONTENT* Wh_GetUrlContent_(PCWSTR, const WH_GET_URL_CONTENT_OPTIONS*) { return nullptr; }
-inline void Wh_FreeUrlContent_(const WH_URL_CONTENT*) {}
+// Internet: nada sai do computador. Sem resposta, a não ser a que o caso puser; o clima
+// fica com os dados que o teste puser.
+struct Rede {
+    int status = 0;  // 0: sem internet
+    std::string corpo;
+    std::vector<std::wstring> pedidos;
+};
+inline Rede& R() {
+    static Rede r;
+    return r;
+}
+inline const WH_URL_CONTENT* Wh_GetUrlContent_(PCWSTR url, const WH_GET_URL_CONTENT_OPTIONS*) {
+    R().pedidos.push_back(url);
+    if (!R().status)
+        return nullptr;
+    return new WH_URL_CONTENT{_strdup(R().corpo.c_str()), R().corpo.size(), R().status};
+}
+inline void Wh_FreeUrlContent_(const WH_URL_CONTENT* c) {
+    free((void*)c->data);
+    delete c;
+}
 inline void Wh_Log_(PCWSTR formato, ...) {
     if (!getenv("MACUI_LOG"))
         return;

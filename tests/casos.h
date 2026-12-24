@@ -632,6 +632,138 @@ CASO(verificacao_lenta_mantem_as_funcoes) {
     falso::DefinirModoEscuro(false);
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// Aviso de versão nova
+
+CASO(versao_comparada_numero_a_numero) {
+    auto maior = [](PCWSTR a, PCWSTR b) {
+        std::array<int, 4> x, y;
+        return ParseVersion(a, x) && ParseVersion(b, y) && x > y;
+    };
+    CONFERE(maior(L"2.10", L"2.9"));
+    CONFERE(maior(L"v3.0", L"2.99"));
+    CONFERE(maior(L"2.5.1", L"2.5"));
+    CONFERE(!maior(L"2.5", L"2.5.0"));
+    CONFERE(!maior(L"2.4.4", L"2.5"));
+    std::array<int, 4> v;
+    for (PCWSTR ruim : {L"", L"v", L"2", L"2.", L".5", L"2..5", L"2.5-beta", L"2.5 ", L" 2.5", L"V2.5", L"1.2.3.4.5", L"123456.1", L"2.5/../..",
+                        L"2.5?x=1", L"https://exemplo.com", L"-1.0", L"٢.٥"})
+        CONFERE(!ParseVersion(ruim, v));
+}
+
+// Uma consulta, como a da virada do minuto, e espera a resposta ser tratada.
+static void Consultar() {
+    CheckUpdate();
+    Aguardar(3000, [] { return !g_checking; });
+}
+
+struct ComConsulta {
+    ComConsulta() {
+        falso::R() = {};
+        g_retryAt = 0;
+        g_checking = false;
+        StartWorkers();
+    }
+    ~ComConsulta() {
+        StopWorkers();
+        falso::R() = {};
+    }
+};
+
+static std::wstring Guardado(PCWSTR nome) { return falso::Guardados()[nome]; }
+
+CASO(versao_consulta_uma_vez_por_dia) {
+    ComConsulta c;
+    falso::R().status = 200;
+    falso::R().corpo = R"({"tag_name":"v99.10","html_url":"https://exemplo.invalido/x","body":"calc.exe"})";
+    Consultar();
+    IGUAL(falso::R().pedidos.size(), 1u);
+    IGUAL(falso::R().pedidos.at(0), L"https://api.github.com/repos/skylinedg/MacUI/releases/latest");
+    IGUAL(Guardado(L"updateLatest"), L"99.10");
+    IGUAL(NewVersion(), L"99.10");
+    Consultar();  // ainda não passou um dia, mesmo depois de reiniciar o mod
+    g_retryAt = 0;
+    Consultar();
+    IGUAL(falso::R().pedidos.size(), 1u);
+    Wh_SetIntValue(L"updateCheckedAt", HoursNow() - 23);
+    Consultar();
+    IGUAL(falso::R().pedidos.size(), 1u);
+    Wh_SetIntValue(L"updateCheckedAt", HoursNow() - 25);
+    Consultar();
+    IGUAL(falso::R().pedidos.size(), 2u);
+    // Relógio que voltou muito no tempo não trava a consulta.
+    Wh_SetIntValue(L"updateCheckedAt", HoursNow() + 24 * 400);
+    Consultar();
+    IGUAL(falso::R().pedidos.size(), 3u);
+}
+
+CASO(versao_sem_internet_tenta_de_novo_depois) {
+    ComConsulta c;
+    Consultar();
+    IGUAL(falso::R().pedidos.size(), 1u);
+    CONFERE(Guardado(L"updateCheckedAt").empty());  // não conta como a consulta do dia
+    Consultar();
+    IGUAL(falso::R().pedidos.size(), 1u);  // mas espera uma hora
+    CONFERE(g_retryAt > GetTickCount64() + 3500000);
+    g_retryAt = GetTickCount64();
+    falso::R().status = 200;
+    falso::R().corpo = R"({"tag_name":"v99.0"})";
+    Consultar();
+    IGUAL(NewVersion(), L"99.0");
+}
+
+CASO(versao_resposta_invalida_ou_limite_de_uso) {
+    ComConsulta c;
+    falso::Guardados()[L"updateLatest"] = L"99.1";
+    struct {
+        int status;
+        const char* corpo;
+    } ruins[] = {{403, R"({"message":"API rate limit exceeded"})"}, {404, R"({"tag_name":"v99.9"})"}, {500, "<html>"}, {200, ""},
+                 {200, "<html>portal do hotel</html>"},           {200, "[1,2]"},                     {200, R"({"tag_name":5})"},
+                 {200, R"({"tag_name":"v99.9 & calc"})"},          {200, R"({"tag_name":"99.9/../../outro"})"}, {200, "\xff\xfe\x00"}};
+    for (auto& r : ruins) {
+        falso::R().status = r.status;
+        falso::R().corpo = r.corpo;
+        Wh_SetIntValue(L"updateCheckedAt", 0);
+        Consultar();
+        IGUAL(Guardado(L"updateLatest"), L"99.1");
+        CONFERE(Guardado(L"updateCheckedAt") != L"0");  // conta: não insiste
+    }
+}
+
+static std::wstring MenuDoLogo() {
+    std::wstring r;
+    for (auto& i : BuildMenu(B_LOGO))
+        r += i.text + L"|";
+    return r;
+}
+
+CASO(versao_nova_no_menu_do_logo) {
+    ComConsulta c;
+    std::wstring antes = MenuDoLogo();
+    CONFERE(antes.starts_with(Tr(L"Sobre o Windows|", L"About Windows|")));
+    // (com WH_EDITING, o cabeçalho do Windhawk diz que a versão é outra: vale a que ele disser)
+    for (PCWSTR v : {(PCWSTR)WH_MOD_VERSION, L"0.9", L"lixo"}) {
+        falso::Guardados()[L"updateLatest"] = v;
+        IGUAL(MenuDoLogo(), antes);
+    }
+    falso::Guardados()[L"updateLatest"] = L"99.0";
+    Menu m = BuildMenu(B_LOGO);
+    IGUAL(m.at(0).text, Tr(L"Versão 99.0 disponível…", L"Version 99.0 available…"));
+    CONFERE(m.at(1).text.empty());  // separador
+    falso::S().efeitos.clear();
+    m.at(0).act();
+    Aguardar(2000, [] { return !falso::S().efeitos.empty(); });
+    ambiente::Esperar(50);
+    IGUAL(falso::S().efeitos.size(), 1u);
+    CONFERE(!falso::S().efeitos.empty() && falso::S().efeitos[0].find(L"https://github.com/skylinedg/MacUI/releases/tag/v99.0") != std::wstring::npos);
+    // Desligada, a opção tira o aviso e a consulta.
+    S.updateCheck = false;
+    IGUAL(MenuDoLogo(), antes);
+    Consultar();
+    IGUAL(falso::R().pedidos.size(), 0u);
+}
+
 inline int Rodar(const wchar_t* mod) {
     g_mod = mod;
     ambiente::Opcoes(mod);
@@ -645,6 +777,11 @@ inline int Rodar(const wchar_t* mod) {
         ambiente::SistemaFalso();
         LoadSettings();
         ficticio::Apps();
+        for (int i = 0; i < LANE_COUNT; i++)
+            g_lanes[i].jobs.clear();  // o que um caso anterior deixou na fila, sem threads para rodar
+        for (auto& a : g_asked)
+            a = 0;
+        g_checking = false;
         Y = SysState();
         g_scheduleDay = -1;
         g_readings.clear();

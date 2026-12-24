@@ -208,6 +208,11 @@ inline void Todas() {
 
     OpenBarMenu(B_LOGO);
     Fotografar(L"menu_logo", {Canto(), AreaMenu()});
+    ClosePopup();
+    falso::Guardados()[L"updateLatest"] = L"99.0";
+    OpenBarMenu(B_LOGO);
+    Fotografar(L"menu_logo_versao_nova", {Canto(), AreaMenu()});
+    falso::Guardados().erase(L"updateLatest");
     FecharTudo();
 
     g_fg = app;

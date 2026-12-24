@@ -69,7 +69,10 @@ The weather widget gets the forecast from open-meteo.com. To find where you are,
 the Windows location, when that is on, or your internet address, looked up at
 bigdatacloud.net; with a city set in the options, only the city name is sent. *Search the
 web*, in the Start menu, opens a Google search for the typed text in the browser, and only
-when you choose that option. No other data leaves the computer.
+when you choose that option. Once a day, MacUI asks GitHub (api.github.com) for the number
+of its latest version, sending nothing beyond the request itself; GitHub sees your internet
+address, as any site does, and the option *Tell me when there is a new version* turns this
+off. No other data leaves the computer.
 
 ---
 
@@ -130,7 +133,10 @@ O widget de clima busca a previsão no open-meteo.com. Para saber onde você est
 localização do Windows, quando ligada, ou o seu endereço de internet, consultado no
 bigdatacloud.net; com uma cidade informada nas opções, envia somente o nome dela. *Buscar
 na Web*, no menu Iniciar, abre no navegador uma pesquisa do Google com o texto digitado, e
-só quando você escolhe essa opção. Nenhum outro dado sai do computador.
+só quando você escolhe essa opção. Uma vez por dia, o MacUI pergunta ao GitHub
+(api.github.com) o número da versão mais recente, sem enviar nada além da própria consulta;
+o GitHub vê o seu endereço de internet, como qualquer site, e a opção *Avisar quando houver
+versão nova* desliga isso. Nenhum outro dado sai do computador.
 */
 // ==/WindhawkModReadme==
 
@@ -179,6 +185,15 @@ só quando você escolhe essa opção. Nenhum outro dado sai do computador.
 - batteryPercentage: false
   $name: Show the battery percentage
   $name:pt-BR: Mostrar a porcentagem da bateria
+- updateCheck: true
+  $name: Tell me when there is a new version
+  $name:pt-BR: Avisar quando houver versão nova
+  $description: >-
+    Once a day, asks GitHub for the number of the latest MacUI version. The Windows logo
+    menu then offers its page; nothing is downloaded or installed by itself
+  $description:pt-BR: >-
+    Uma vez por dia, pergunta ao GitHub o número da versão mais recente do MacUI. O menu do
+    logo do Windows passa a oferecer a página dela; nada é baixado nem instalado sozinho
 - startMenu: true
   $name: MacUI Start menu
   $name:pt-BR: Menu Iniciar do MacUI
@@ -374,6 +389,7 @@ só quando você escolhe essa opção. Nenhum outro dado sai do computador.
 #endif
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <condition_variable>
@@ -909,7 +925,7 @@ namespace Ui {
 struct Settings {
     std::wstring appearance, wallpaper, font, dockMode, city;
     std::wstring aboutModel, aboutVersion, aboutTagline;
-    bool hideTaskbar, menuBar, batteryPct, dock, indicators, startMenu, osd;
+    bool hideTaskbar, menuBar, batteryPct, updateCheck, dock, indicators, startMenu, osd;
     bool runningApps, taskbarPins, weather, calendar;
     int barHeight, iconSize, magnification;
     std::vector<std::wstring> dockApps;
@@ -967,6 +983,7 @@ static void LoadSettings() {
     S.hideTaskbar = Wh_GetIntSetting(L"hideTaskbar");
     S.menuBar = Wh_GetIntSetting(L"menuBar");
     S.batteryPct = Wh_GetIntSetting(L"batteryPercentage");
+    S.updateCheck = Wh_GetIntSetting(L"updateCheck");
     S.dock = Wh_GetIntSetting(L"dock");
     S.indicators = Wh_GetIntSetting(L"dockIndicators");
     S.runningApps = Wh_GetIntSetting(L"dockRunningApps");
@@ -2815,6 +2832,46 @@ static void CloseAll(const std::wstring& key) {
         PostMessageW(h, WM_CLOSE, 0, 0);
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// Aviso de versão nova
+//
+// Uma vez por dia, pergunta ao GitHub qual é a versão publicada. Da resposta só se aproveita
+// o número, depois de conferido: o endereço da página é montado aqui, e nada é baixado nem
+// executado.
+
+constexpr PCWSTR kLatestUrl = L"https://api.github.com/repos/skylinedg/MacUI/releases/latest";
+constexpr PCWSTR kReleaseUrl = L"https://github.com/skylinedg/MacUI/releases/tag/v";
+
+std::atomic<bool> g_checking;
+std::atomic<ULONGLONG> g_retryAt;  // sem resposta: outra tentativa daqui a uma hora
+
+// "2.5", "v2.10" ou "2.4.1": de dois a quatro números. Qualquer outra coisa é recusada.
+static bool ParseVersion(const std::wstring& text, std::array<int, 4>& v) {
+    v = {};
+    size_t i = !text.empty() && text[0] == L'v';
+    for (int n = 0;; i++, n++) {
+        size_t start = i;
+        for (; i < text.size() && i - start < 5 && text[i] >= L'0' && text[i] <= L'9'; i++)
+            v[n] = v[n] * 10 + (text[i] - L'0');
+        if (i == start)
+            return false;
+        if (i == text.size())
+            return n >= 1;
+        if (text[i] != L'.' || n == 3)
+            return false;
+    }
+}
+
+// A versão publicada, se for mais nova que esta. Compara número a número: 2.10 vem depois de 2.9.
+static std::wstring NewVersion() {
+    if (!S.updateCheck)
+        return L"";
+    WCHAR v[32]{};
+    Wh_GetStringValue(L"updateLatest", v, 32);
+    std::array<int, 4> latest, mine;
+    return ParseVersion(v, latest) && ParseVersion(WH_MOD_VERSION, mine) && latest > mine ? v : L"";
+}
+
 static MenuItem Go(PCWSTR text, PCWSTR target) {
     return {text, L"", [t = std::wstring(target)] { Open(t); }};
 }
@@ -2825,8 +2882,8 @@ static Menu BuildMenu(int id) {
     AppPtr app = has ? ResolveWindow(g_fg) : nullptr;
     std::wstring key = app ? app->key : L"";
     switch (id) {
-        case B_LOGO:
-            return {{Tr(L"Sobre o Windows", L"About Windows"), L"", OpenAbout},
+        case B_LOGO: {
+            Menu m{{Tr(L"Sobre o Windows", L"About Windows"), L"", OpenAbout},
                     sep,
                     Go(Tr(L"Ajustes do Sistema…", L"System Settings…"), L"ms-settings:"),
                     Go(L"Microsoft Store…", L"ms-windows-store:"),
@@ -2847,6 +2904,10 @@ static Menu BuildMenu(int id) {
                     sep,
                     {Tr(L"Tela Bloqueada", L"Lock Screen"), L"Win+L", [] { LockWorkStation(); }},
                     {Tr(L"Encerrar Sessão…", L"Sign Out…"), L"", ConfirmSignOut}};
+            if (std::wstring v = NewVersion(); !v.empty())
+                m.insert(m.begin(), {{std::wstring(Tr(L"Versão ", L"Version ")) + v + Tr(L" disponível…", L" available…"), L"", [v] { Open(kReleaseUrl + v); }}, sep});
+            return m;
+        }
         case B_APP:
             if (!has)
                 return {{Tr(L"Sobre o Windows", L"About Windows"), L"", OpenAbout}, sep, Go(Tr(L"Ajustes…", L"Settings…"), L"ms-settings:")};
@@ -4422,7 +4483,7 @@ enum { PART_WIFI, PART_NETWORKS, PART_BT, PART_DEVICES, PART_AIR, PART_QUIET, PA
 // Filas, cada uma com a própria thread, para um assunto lento não atrasar os outros. As
 // mudanças de um assunto ficam na fila da leitura dele, na ordem em que foram pedidas; os
 // comandos de mídia têm a sua, para a música obedecer mesmo com uma leitura presa.
-enum { LANE_WIFI, LANE_BT, LANE_DEVICES, LANE_RADIO, LANE_BRIGHT, LANE_SOUND, LANE_MEDIA, LANE_COMMAND, LANE_COUNT };
+enum { LANE_WIFI, LANE_BT, LANE_DEVICES, LANE_RADIO, LANE_BRIGHT, LANE_SOUND, LANE_MEDIA, LANE_COMMAND, LANE_UPDATE, LANE_COUNT };
 static const int kLaneOf[PART_COUNT] = {LANE_WIFI, LANE_WIFI, LANE_BT, LANE_DEVICES, LANE_RADIO, LANE_RADIO, LANE_BRIGHT, LANE_SOUND, LANE_MEDIA};
 
 struct Lane {
@@ -5223,6 +5284,48 @@ static void StopWorkers() {
         CloseHandle(t);
     for (auto& a : g_asked)
         a = 0;
+}
+
+// A consulta do aviso de versão nova (o resto está junto dos menus da barra).
+static int HoursNow() {
+    FILETIME t;
+    GetSystemTimeAsFileTime(&t);
+    return (int)(((ULONGLONG)t.dwHighDateTime << 32 | t.dwLowDateTime) / 36000000000ULL);
+}
+
+// Roda em uma fila própria: a internet pode demorar.
+static void AskLatest() {
+    const WH_URL_CONTENT* c = Wh_GetUrlContent(kLatestUrl, nullptr);
+    if (!c) {  // sem internet
+        g_retryAt = GetTickCount64() + 3600000;
+        return;
+    }
+    // Qualquer resposta, inclusive a de limite de uso, vale como a consulta do dia.
+    Wh_SetIntValue(L"updateCheckedAt", HoursNow());
+    std::wstring tag;
+    if (c->statusCode == 200 && c->data && c->length < 1 << 20) {
+        try {
+            wdj::JsonObject o{nullptr};
+            if (wdj::JsonObject::TryParse(winrt::to_hstring(std::string_view(c->data, c->length)), o))
+                tag = o.GetNamedString(L"tag_name", L"");
+        } catch (const winrt::hresult_error&) {  // não é texto, ou tag_name não é uma palavra
+        }
+    }
+    Wh_FreeUrlContent(c);
+    std::array<int, 4> n;
+    if (ParseVersion(tag, n))
+        Wh_SetStringValue(L"updateLatest", tag.c_str() + (tag[0] == L'v'));
+}
+
+// Chamada a cada minuto; quase sempre não há nada a fazer.
+static void CheckUpdate() {
+    if (!S.updateCheck || GetTickCount64() < g_retryAt || abs(HoursNow() - Wh_GetIntValue(L"updateCheckedAt", 0)) < 24)
+        return;
+    if (!g_checking.exchange(true))
+        Job(LANE_UPDATE, [] {
+            AskLatest();
+            g_checking = false;
+        });
 }
 
 static void SetVolume(float v) {
@@ -7536,6 +7639,7 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 case TIMER_CLOCK:
                     UpdateStatus(NEWS_CLOCK);
                     CheckSchedule();
+                    CheckUpdate();
                     ArmClock();
                     break;
                 case TIMER_NET:
