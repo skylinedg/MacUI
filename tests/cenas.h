@@ -1,0 +1,243 @@
+// As telas que viram imagem. Para acrescentar uma, escreva um bloco em Todas(): monte o
+// estado, chame Fotografar com um nome novo e rode "testar.ps1 -Atualizar".
+//
+// Cada foto é recortada em volta do que está em `foco` (vazio: a tela inteira), para as
+// referências ficarem pequenas e a diferença apontar o lugar certo.
+#pragma once
+
+namespace cenas {
+
+using namespace Ui;
+
+inline std::wstring g_saida;
+inline bool g_escuro;
+inline compositor::Imagem g_fundo;
+
+inline int Px(float v) { return (int)(v * g_scale + .5f); }
+
+inline RECT Area(Panel& p) {
+    RECT r = p.Bounds();
+    InflateRect(&r, Px(24), Px(30));
+    return r;
+}
+inline RECT AreaDock() {
+    return {(int)D.left - Px(20), g_mon.bottom - (int)(DockHeight() + DockMargin()) - Px(70), (int)(D.left + D.width) + Px(20), g_mon.bottom};
+}
+inline RECT AreaMenu(float folga = 14) {
+    RECT r = P.rc;
+    InflateRect(&r, Px(folga), Px(folga));
+    return r;
+}
+inline RECT Canto() { return {g_mon.left, g_mon.top, g_mon.left + 1, g_mon.top + 1}; }
+
+inline void Fotografar(PCWSTR nome, std::initializer_list<RECT> foco = {}) {
+    if (getenv("MACUI_LOG"))
+        fwprintf(stderr, L"  cena %s\n", nome);
+    compositor::Quadro q;
+    q.tela = g_fundo;
+    q.desfoque = 27 * g_scale;
+    for (GlassWin* g : {&W1, &W2, &A.win, &B.win, &D.win, &N.p.win, &Q.p.win, &g_osd.win, &g_alert.win, &P.win})
+        q.Janela(*g, g == &A.win || g == &P.win ? 8 * g_scale : 0);
+    RECT tela = g_mon, r{};
+    for (auto& f : foco)
+        UnionRect(&r, &r, &f);
+    if (IsRectEmpty(&r))
+        r = tela;
+    IntersectRect(&r, &r, &tela);
+    imagem::Imagem corte(r.right - r.left, r.bottom - r.top);
+    for (int y = 0; y < corte.h; y++)
+        memcpy(corte.em(0, y), q.tela.em(r.left - tela.left, r.top - tela.top + y), (size_t)corte.w * 4);
+    imagem::Gravar(corte, g_saida + L"\\" + nome + L".png");
+    for (auto w : std::vector<GlassWin>(std::move(g_fading)))
+        w.Destroy();
+    g_fading.clear();
+}
+
+inline void FecharTudo() {
+    ClosePopup();
+    CloseStart();
+    CloseControl();
+    CloseOsd();
+    g_alert.Close();
+    A.win.Destroy();
+    N.closedAt = Q.closedAt = 0;
+    P.closedAt = 0;
+    ambiente::Esperar(20);
+}
+
+inline void Barra(const std::wstring& app) {
+    B.app = app;
+    PaintBar();
+}
+
+inline void PintarIniciar() {
+    N.q.blink = true;
+    N.p.Paint();
+}
+
+inline void Central(PCWSTR nome, int pagina, int botao, int mes = 0) {
+    ToggleControl(pagina, botao);
+    Q.month = mes;
+    Q.p.Paint();
+    ambiente::Esperar(30);
+    Fotografar(nome, {Area(Q.p), {Q.p.x, 0, Q.p.x + 1, 1}});
+    FecharTudo();
+}
+
+inline void Todas() {
+    Y = ficticio::Sistema();
+    HWND app = ambiente::JanelaDeExemplo(Tr(L"Planilha de exemplo", L"Example sheet"));
+    Barra(Tr(L"Navegador", L"Browser"));
+    for (auto& i : D.items)
+        if (i->key == L"exemplo.navegador" || i->key == L"exemplo.planilhas" || i->key == L"microsoft.windows.explorer")
+            i->windows = {app};
+    DockLayout();
+    Fotografar(L"area_de_trabalho");
+
+    Barra(std::wstring(Tr(L"Gerenciador de Biblioteca de Fotos e Vídeos", L"Photo and Video Library Manager")).substr(0, 31) + L"…");
+    Fotografar(L"barra_nome_longo", {{g_mon.left, g_mon.top, g_mon.left + Px(720), g_mon.top + Px((float)S.barHeight)}});
+    Barra(Tr(L"Navegador", L"Browser"));
+
+    D.inside = true;
+    D.mag = 1;
+    D.mouseX = D.items[3]->x + D.items[3]->w * .6f;
+    DockLayout();
+    PaintTip();
+    Fotografar(L"dock_ampliado", {AreaDock()});
+    D.inside = false;
+    D.mag = 0;
+    DockLayout();
+
+    D.hot = 2;
+    DockMenu(D.items[2]);
+    ambiente::Esperar(30);
+    Fotografar(L"dock_menu", {AreaMenu(), AreaDock()});
+    FecharTudo();
+
+    ToggleStart(false);
+    N.pins = ficticio::Fixados();
+    N.recent = ficticio::Recentes();
+    SizeStart();
+    PintarIniciar();
+    Fotografar(L"iniciar");
+
+    PowerMenu(N.p.w - 40, N.p.h - 52);
+    Fotografar(L"iniciar_energia", {AreaMenu(70)});
+    ClosePopup();
+
+    falso::S().mouse = {N.p.x + Px(190), N.p.y + Px(N.p.h - 110)};  // sobre o primeiro arquivo recente
+    FileMenu(Tr(L"C:\\Exemplo\\Relatório final.docx", L"C:\\Exemplo\\Final report.docx"), L"");
+    Fotografar(L"iniciar_menu_recente", {AreaMenu(70)});
+    ClosePopup();
+
+    N.all = true;
+    PintarIniciar();
+    Fotografar(L"iniciar_todos", {Area(N.p)});
+    N.all = false;
+
+    N.q.Set(L"ca");
+    Search();
+    ambiente::Esperar(250);  // a busca de arquivos termina vazia antes dos de exemplo
+    N.files = ficticio::Arquivos();
+    PintarIniciar();
+    Fotografar(L"iniciar_busca", {Area(N.p)});
+    FecharTudo();
+
+    ToggleStart(true);
+    PintarIniciar();
+    Fotografar(L"busca", {Area(N.p)});
+    N.q.Set(L"ca");
+    Search();
+    ambiente::Esperar(250);
+    N.files = ficticio::Arquivos();
+    SizeSpot();
+    PintarIniciar();
+    Fotografar(L"busca_resultados", {Area(N.p)});
+    FecharTudo();
+
+    Central(L"central", PAGE_MAIN, B_CONTROL);
+    Central(L"central_wifi", PAGE_WIFI, B_NET);
+    Central(L"central_bluetooth", PAGE_BLUETOOTH, B_BT);
+    Central(L"central_som", PAGE_SOUND, B_VOLUME);
+    Central(L"central_bateria", PAGE_BATTERY, B_BATTERY);
+    Central(L"calendario", PAGE_CALENDAR, B_CLOCK);
+    Central(L"calendario_fevereiro", PAGE_CALENDAR, B_CLOCK, 2);
+
+    Y.wifiOn = Y.btOn = Y.media = Y.quiet = false;
+    Y.ssid.clear();
+    Y.bright = -1;
+    B.muted = true;
+    B.bt = false;
+    B.net = 0;
+    PaintBar();
+    Central(L"central_desligada", PAGE_MAIN, B_CONTROL);
+    Y = ficticio::Sistema();
+    B.muted = false;
+    B.bt = true;
+    B.net = 1;
+    PaintBar();
+
+    ShowOsd();
+    Fotografar(L"volume", {Area(g_osd), {Area(g_osd).left, 0, Area(g_osd).left + 1, 1}});
+    B.muted = true;
+    ShowOsd();
+    Fotografar(L"volume_mudo", {Area(g_osd)});
+    B.muted = false;
+    FecharTudo();
+
+    ConfirmPower(false);
+    ambiente::Esperar(30);
+    Fotografar(L"alerta_desligar", {Area(g_alert)});
+    FecharTudo();
+
+    falso::Definir("aboutModel", "Computador de Exemplo");
+    falso::Definir("aboutVersion", "Windows 11");
+    LoadSettings();
+    OpenAbout();
+    // Processador, gráficos e disco viriam do computador.
+    A.rows = {{Tr(L"Processador:", L"Processor:"), L"Exemplo 8 núcleos"},
+              {Tr(L"Memória:", L"Memory:"), L"16 GB RAM"},
+              {Tr(L"Gráficos:", L"Graphics:"), L"Vídeo de exemplo"},
+              {Tr(L"Armazenamento:", L"Storage:"), Tr(L"SSD de 512 GB", L"512 GB SSD")}};
+    A.active = true;
+    PaintAbout();
+    ambiente::Esperar(30);
+    int w = Px(kAboutW), h = Px(kAboutH), x = (g_mon.right - w) / 2, y = (int)((g_mon.bottom - h) * .4f);
+    Fotografar(L"sobre", {{x - Px(20), y - Px(20), x + w + Px(20), y + h + Px(20)}});
+    FecharTudo();
+
+    OpenBarMenu(B_LOGO);
+    Fotografar(L"menu_logo", {Canto(), AreaMenu()});
+    FecharTudo();
+
+    g_fg = app;
+    OpenBarMenu(B_FILE);
+    Fotografar(L"menu_arquivo", {Canto(), AreaMenu()});
+    FecharTudo();
+    g_fg = nullptr;
+    DestroyWindow(app);
+}
+
+// `tela`: "1366x768@96"
+inline int Rodar(const wchar_t* mod, const wchar_t* saida, const wchar_t* tela, bool escuro) {
+    int w = 0, h = 0, dpi = 0;
+    if (swscanf(tela, L"%dx%d@%d", &w, &h, &dpi) != 3)
+        return 2;
+    g_saida = saida;
+    g_escuro = escuro;
+    falso::S().tela = {0, 0, w, h};
+    falso::S().escala = dpi / 96.f;
+    falso::DefinirModoEscuro(escuro);
+    g_fundo = compositor::Fundo(w, h, escuro);
+    try {
+        ambiente::CriarInterface(mod);
+        Todas();
+        DestroyUi();
+    } catch (const winrt::hresult_error& e) {
+        fprintf(stderr, "  exceção %08lx ao gerar as cenas\n", (unsigned long)e.code().value);
+        return 1;
+    }
+    return 0;
+}
+
+}  // namespace cenas

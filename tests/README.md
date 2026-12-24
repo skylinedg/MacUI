@@ -1,0 +1,61 @@
+# Testes do MacUI
+
+Um comando testa o `macui.wh.cpp` inteiro sem instalá-lo e sem mexer no computador:
+
+```
+powershell -ExecutionPolicy Bypass -File tests\testar.ps1
+```
+
+Ele precisa do Windows 11 e do Windhawk instalado (usa o compilador que vem com ele), e
+compila em 32 e 64 bits. O código de saída é 0 quando tudo passa e 1 quando algo falha.
+Programas, imagens geradas e diferenças ficam em `%TEMP%\macui-testes`.
+
+| Parte | O que faz |
+| --- | --- |
+| `casos` | Confere busca, datas, calendário e leitura das opções, chamando as funções do mod, em português e inglês |
+| `imagens` | Desenha as telas em 1366x768 a 100% e 2560x1600 a 150%, claro e escuro, e compara com `referencia/` |
+| `uso` | Roda a interface de verdade em uma área de trabalho que não aparece: tecla Windows, atalhos, volume, painéis, menus, mudança de resolução e de tema, vazamentos e a volta da barra de tarefas |
+
+Para rodar só uma parte: `testar.ps1 -So casos` (ou `imagens`, `uso`). Com
+`-Arquiteturas 32` roda só em 32 bits, que é como a interface roda de verdade.
+
+## Quando uma imagem muda
+
+O relato diz a imagem, quantos pontos mudaram e a região. A pasta `diferencas*` traz a
+imagem nova clareada, com os pontos diferentes em rosa. Diferenças mínimas de suavização
+são toleradas.
+
+- **Não era para mudar:** conserte o código.
+- **Era para mudar:** abra as imagens geradas, confira uma a uma e rode
+  `testar.ps1 -So imagens -Atualizar`. Só as que mudaram são regravadas.
+
+## Acrescentar uma tela ou um caso
+
+- Tela: um bloco em `Todas()`, em `cenas.h`. Monte o estado, chame `Fotografar` com um
+  nome novo e, no fim, `FecharTudo()`.
+- Caso: um `CASO(nome) { ... }` em `casos.h`, com `IGUAL` e `CONFERE`. Cada caso começa
+  com o sistema falso zerado.
+- Dados de exemplo (apps, ícones, arquivos, redes, clima): `apoio/ficticio.h`. O
+  repositório é público: nada de nomes, apps, redes ou arquivos de verdade.
+
+## Como funciona
+
+`principal.cpp` inclui o próprio `macui.wh.cpp` depois de `apoio/falso.h`, que troca por
+versões falsas o que dependeria do computador ou mexeria nele: relógio, idioma, tela,
+registro, som, bateria, redes, arquivos recentes, teclado, energia, barra de tarefas. O
+relógio é sempre quinta-feira, 24 de dezembro de 2026, 14:07. **Se o mod passar a usar uma
+função nova do sistema que leia dados da pessoa ou mude algo, acrescente a falsa em
+`falso.h`.**
+
+As imagens saem de um compositor simples, em software (`apoio/compositor.h`), que lê a
+árvore de visuais do mod: posição, escala, opacidade, cantos, cores, superfícies e
+desfoque. O Direct3D roda pelo WARP, para o resultado ser igual em qualquer placa.
+
+## O que estes testes não cobrem
+
+- O que o Windows faz por fora: o desfoque e as sombras de verdade, o ritmo das
+  animações e o desenho dos menus e janelas nativos dos outros apps.
+- As partes que só existem injetadas (barra de título dos apps, painéis do ShellHost).
+- O instalador (veja `verificar.ps1`) e a instalação de verdade.
+- As referências dependem das fontes do Windows 11 (Segoe UI Variable e Segoe Fluent
+  Icons).

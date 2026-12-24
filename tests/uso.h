@@ -1,0 +1,351 @@
+// Teste de uso: a thread da interface de verdade, em uma área de trabalho isolada, com
+// teclado, aberturas e fechamentos repetidos, trocas de tema e de tela, e a saída.
+//
+// Para acrescentar uma verificação, use On() para rodar algo na thread da interface e
+// Confere() para registrar o resultado.
+#pragma once
+
+#include <psapi.h>
+
+namespace uso {
+
+using namespace Ui;
+
+inline DWORD g_tid;
+inline int g_falhas;
+inline constexpr UINT kRodar = WM_APP + 777;
+
+inline void Confere(bool ok, const char* formato, ...) {
+    va_list a;
+    va_start(a, formato);
+    char texto[300];
+    vsnprintf(texto, sizeof texto, formato, a);
+    va_end(a);
+    if (!ok)
+        g_falhas++;
+    if (!ok || getenv("MACUI_LOG"))
+        fprintf(stderr, "  %s  %s\n", ok ? "ok    " : "FALHOU", texto);
+}
+
+inline LRESULT CALLBACK Gancho(int code, WPARAM w, LPARAM l) {
+    auto* m = (MSG*)l;
+    if (code == HC_ACTION && w == PM_REMOVE && m->message == kRodar) {
+        auto* f = (std::function<void()>*)m->lParam;
+        m->message = WM_NULL;
+        try {
+            (*f)();
+        } catch (const winrt::hresult_error& e) {
+            Confere(false, "exceção %08lx na interface", (unsigned long)e.code().value);
+        }
+        SetEvent((HANDLE)m->wParam);
+    }
+    return CallNextHookEx(nullptr, code, w, l);
+}
+
+// Roda `f` na thread da interface e espera terminar.
+inline void On(const char* nome, std::function<void()> f) {
+    HANDLE e = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    ULONGLONG t = GetTickCount64();
+    PostThreadMessageW(g_tid, kRodar, (WPARAM)e, (LPARAM)&f);
+    if (WaitForSingleObject(e, 15000)) {
+        fprintf(stderr, "  TRAVOU em %s\n", nome);
+        ExitProcess(3);
+    }
+    if (ULONGLONG d = GetTickCount64() - t; d > 1000 && getenv("MACUI_LOG"))
+        fprintf(stderr, "  lento  %s %llu ms\n", nome, d);
+    CloseHandle(e);
+}
+
+inline BOOL CALLBACK Contar(HWND h, LPARAM l) {
+    if (IsWindowVisible(h))
+        ++*(int*)l;
+    return TRUE;
+}
+inline int Janelas() {
+    int n = 0;
+    EnumThreadWindows(g_tid, Contar, (LPARAM)&n);
+    return n;
+}
+
+struct Recursos {
+    size_t mb;
+    DWORD gdi, user, handles;
+    int janelas;
+};
+inline Recursos Medir() {
+    PROCESS_MEMORY_COUNTERS_EX p{};
+    p.cb = sizeof p;
+    GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&p, sizeof p);
+    DWORD h = 0;
+    GetProcessHandleCount(GetCurrentProcess(), &h);
+    return {p.PrivateUsage >> 20, GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS), GetGuiResources(GetCurrentProcess(), GR_USEROBJECTS), h, Janelas()};
+}
+
+// A barra de tarefas e um app, de mentira, em uma thread própria.
+inline HANDLE g_prontas;
+inline DWORD WINAPI Falsas(void*) {
+    WNDCLASSW w{};
+    w.lpfnWndProc = DefWindowProcW;
+    w.hInstance = GetModuleHandleW(nullptr);
+    w.lpszClassName = L"Shell_TrayWnd";
+    RegisterClassW(&w);
+    CreateWindowExW(WS_EX_TOOLWINDOW, L"Shell_TrayWnd", L"", WS_POPUP | WS_VISIBLE, 0, 720, 1366, 48, nullptr, nullptr, w.hInstance, nullptr);
+    w.lpszClassName = L"MacUI.Teste.App";
+    RegisterClassW(&w);
+    CreateWindowExW(0, L"MacUI.Teste.App", L"Documento de exemplo", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 200, 150, 600, 400, nullptr, nullptr, w.hInstance, nullptr);
+    SetEvent(g_prontas);
+    MSG m;
+    while (GetMessageW(&m, nullptr, 0, 0) > 0)
+        DispatchMessageW(&m);
+    return 0;
+}
+
+inline void Tecla(DWORD vk, bool solta = false) {
+    On("tecla", [=] {
+        if (solta)
+            falso::S().teclas.erase((int)vk);
+        KBDLLHOOKSTRUCT k{};
+        k.vkCode = vk;
+        KeyHook(HC_ACTION, solta ? WM_KEYUP : WM_KEYDOWN, (LPARAM)&k);
+        // O Windows só atualiza o estado da tecla depois do gancho.
+        if (!solta)
+            falso::S().teclas.insert((int)vk);
+    });
+}
+
+inline void Fechar() {
+    On("fechar", [] {
+        ClosePopup();
+        CloseStart();
+        CloseControl();
+        CloseOsd();
+        N.closedAt = Q.closedAt = 0;
+    });
+    Sleep(200);
+    On("zerar", [] { N.closedAt = Q.closedAt = 0; });
+}
+
+inline void Espera(const char* nome, bool iniciar, bool busca, bool central) {
+    Sleep(150);
+    bool a = false, b = false, c = false;
+    On("estado", [&] {
+        a = N.p.Open() && !N.spot;
+        b = N.p.Open() && N.spot;
+        c = Q.p.Open();
+    });
+    Confere(a == iniciar && b == busca && c == central, "%s: Iniciar %d, busca %d, Central %d", nome, a, b, c);
+    Fechar();
+}
+
+inline void Teclas() {
+    Fechar();
+    Tecla(VK_LWIN), Tecla(VK_LWIN, true), Espera("Win", 1, 0, 0);
+    Tecla(VK_RWIN), Tecla(VK_RWIN, true), Espera("Win direita", 1, 0, 0);
+    Tecla(VK_LWIN), Tecla('A'), Tecla('A', true), Tecla(VK_LWIN, true), Espera("Win+A", 0, 0, 1);
+    Tecla(VK_LWIN), Tecla('S'), Tecla('S', true), Tecla(VK_LWIN, true), Espera("Win+S", 0, 1, 0);
+    Tecla(VK_LWIN), Tecla('E'), Tecla('E', true), Tecla(VK_LWIN, true), Espera("Win+E fica com o Windows", 0, 0, 0);
+    On("abre", [] { ToggleStart(false); });
+    Sleep(150);
+    Tecla(VK_LWIN), Tecla('A'), Tecla('A', true), Tecla(VK_LWIN, true), Espera("Iniciar aberto, Win+A", 0, 0, 1);
+    On("abre", [] { ToggleControl(PAGE_MAIN, B_CONTROL); });
+    Sleep(150);
+    Tecla(VK_LWIN), Tecla('S'), Tecla('S', true), Tecla(VK_LWIN, true), Espera("Central aberta, Win+S", 0, 1, 0);
+    On("abre", [] { ToggleStart(false); });
+    Sleep(150);
+    Tecla(VK_LWIN), Tecla(VK_LWIN, true), Espera("Win fecha o Iniciar", 0, 0, 0);
+    // Bloqueio com Win+L: a soltura se perde. O toque seguinte ainda abre o menu do MacUI.
+    Tecla(VK_LWIN), Tecla('L');
+    On("bloqueio", [] {
+        falso::S().teclas.clear();
+        DesktopSwitched(nullptr, 0, nullptr, 0, 0, 0, 0);
+    });
+    Tecla(VK_LWIN), Tecla(VK_LWIN, true), Espera("Win depois de bloquear", 1, 0, 0);
+}
+
+inline void Volume() {
+    Fechar();
+    int antes = falso::S().volume;
+    Tecla(VK_VOLUME_UP), Tecla(VK_VOLUME_UP, true);
+    Sleep(150);
+    bool aberto = false;
+    int lido = 0;
+    On("osd", [&] { aberto = g_osd.Open(), lido = B.volume; });
+    Confere(aberto && lido == antes + 2, "tecla de volume: indicador %d, volume %d (era %d)", aberto, lido, antes);
+    Tecla(VK_VOLUME_MUTE), Tecla(VK_VOLUME_MUTE, true);
+    Sleep(150);
+    On("osd", [&] { lido = B.muted; });
+    Confere(lido == 1 && falso::S().mudo, "tecla de mudo");
+    Sleep(1700);
+    On("osd", [&] { aberto = g_osd.Open(); });
+    Confere(!aberto, "o indicador de volume some sozinho");
+    Tecla(VK_VOLUME_MUTE), Tecla(VK_VOLUME_MUTE, true);
+    Fechar();
+}
+
+// O Iniciar não pode cobrir a barra nem o Dock, com poucos ou muitos fixados.
+inline void Fixados() {
+    for (int n : {2, 14, 23, (int)ficticio::Modelos().size()}) {
+        On("fixados", [=] {
+            auto antes = N.pins;
+            N.pins.assign(N.apps.begin(), N.apps.begin() + std::min<size_t>((size_t)n, N.apps.size()));
+            ToggleStart(false);
+            RECT b = N.p.Bounds();
+            int dock = g_mon.bottom - (int)(DockHeight() + DockMargin());
+            Confere(b.top >= S.barHeight * g_scale && b.bottom <= dock - 8 * g_scale, "%d fixados: topo %ld, base %ld, Dock em %d", n, b.top, b.bottom, dock);
+            CloseStart();
+            N.pins = antes;
+            N.closedAt = 0;
+        });
+        Sleep(120);
+    }
+}
+
+inline void Rodada() {
+    On("iniciar", [] { ToggleStart(false); });
+    Sleep(120);
+    On("busca", [] {
+        Confere(N.p.Open(), "o Iniciar não abriu");
+        N.q.Set(L"ca");
+        Search();
+        N.p.Paint();
+        N.all = true;
+        N.q.Set(L"");
+        Search();
+        N.p.Paint();
+        ScrollTo(200);
+    });
+    Sleep(150);
+    On("fecha", [] { CloseStart(); N.closedAt = 0; });
+    On("spot", [] { ToggleStart(true); });
+    Sleep(100);
+    On("fecha", [] { CloseStart(); N.closedAt = 0; });
+    for (int p : {PAGE_MAIN, PAGE_WIFI, PAGE_BLUETOOTH, PAGE_SOUND, PAGE_BATTERY, PAGE_CALENDAR}) {
+        On("central", [p] {
+            ToggleControl(p, B_CONTROL);
+            g_sysNext = ficticio::Sistema();  // como se a leitura tivesse terminado
+            OnSystemState();
+        });
+        Sleep(60);
+        On("fecha", [p] {
+            Confere(Q.p.Open(), "a página %d da Central não abriu", p);
+            CloseControl();
+            Q.closedAt = 0;
+        });
+    }
+    for (int m : {B_LOGO, B_APP, B_FILE, B_EDIT, B_VIEW, B_GO, B_WINDOW, B_HELP}) {
+        On("menu", [m] { OpenBarMenu(m); });
+        Sleep(20);
+        On("fecha", [] { ClosePopup(); });
+    }
+    On("osd", [] { ShowOsd(); });
+    Sleep(40);
+    On("alerta", [] { ConfirmPower(true); });
+    Sleep(40);
+    On("fecha", [] { g_alert.Close(); });
+    On("sobre", [] { OpenAbout(); });
+    Sleep(80);
+    On("fecha", [] { A.win.Destroy(); });
+}
+
+inline int Rodar(const wchar_t* mod) {
+    falso::DefinirModoEscuro(false);
+    falso::S().tela = {0, 0, 1366, 768};
+    ambiente::Opcoes(mod);
+    falso::Definir("appearance", "windows");
+    falso::S().animacoes = true;  // o caminho com movimento é o que a maioria usa
+    ficticio::Apps();
+    g_prontas = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    CreateThread(nullptr, 0, Falsas, nullptr, 0, nullptr);
+    WaitForSingleObject(g_prontas, 5000);
+    HWND barra = FindWindowW(L"Shell_TrayWnd", nullptr);
+    Confere(barra && IsWindowVisible(barra), "a barra de tarefas de mentira não foi criada");
+
+    ULONGLONG t0 = GetTickCount64();
+    Confere(WhTool_ModInit(), "WhTool_ModInit falhou");
+    g_tid = GetThreadId(g_thread);
+    for (int i = 0; i < 400 && !(g_ctl && B.win.hwnd && D.win.hwnd && g_keyThread); i++)
+        Sleep(25);
+    fprintf(stderr, "  interface pronta em %llu ms\n", GetTickCount64() - t0);
+    Confere(B.win.hwnd && D.win.hwnd, "a barra e o Dock não apareceram");
+    Sleep(1500);
+    // A lista de apps vem vazia do sistema falso: entra a de demonstração.
+    falso::GanchoDeTeste(Gancho, g_tid);
+    // A thread que lê rádios, som e mídia fica ocupada para sempre: nada do computador é lido.
+    Job([] { Sleep(INFINITE); });
+    On("apps", [] {
+        ficticio::Apps();
+        LoadStartPins();
+        RefreshDock();
+    });
+    Confere(!IsWindowVisible(barra), "a barra de tarefas não foi ocultada");
+    Confere(falso::S().barrasRegistradas >= 2, "a barra e o Dock não reservaram espaço");
+
+    Teclas();
+    Volume();
+    Fixados();
+
+    Recursos base{};
+    for (int r = 1; r <= 8; r++) {
+        Rodada();
+        if (r == 2) {
+            PostMessageW(g_ctl, WM_DISPLAYCHANGE, 32, MAKELPARAM(1366, 768));
+            Sleep(1500);
+        }
+        if (r == 3) {
+            WhTool_ModSettingsChanged();
+            Sleep(800);
+            On("apps", [] {
+                ficticio::Apps();
+                LoadStartPins();
+                RefreshDock();
+            });
+        }
+        if (r == 4) {  // o Windows mudou para o modo escuro
+            On("tema", [] { ToggleStart(false); });
+            On("tema", [] {
+                falso::DefinirModoEscuro(true);
+                SendMessageW(g_ctl, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet");
+                Confere(T.dark, "o modo escuro não foi aplicado");
+                CloseStart();
+                N.closedAt = 0;
+            });
+        }
+        if (r == 5) {
+            falso::S().animacoes = false;  // "reduzir animações"
+        }
+        Fechar();
+        Sleep(300);
+        Recursos m = Medir();
+        if (getenv("MACUI_LOG"))
+            fprintf(stderr, "  rodada %d: %zu MB, GDI %lu, USER %lu, identificadores %lu, janelas %d\n", r, m.mb, m.gdi, m.user, m.handles, m.janelas);
+        if (r == 4)
+            base = m;
+        if (r == 8) {
+            fprintf(stderr, "  rodadas 4 a 8: %zu -> %zu MB, GDI %lu -> %lu, USER %lu -> %lu, janelas %d -> %d\n", base.mb, m.mb, base.gdi, m.gdi,
+                    base.user, m.user, base.janelas, m.janelas);
+            Confere(m.gdi <= base.gdi + 10 && m.user <= base.user + 10, "objetos do Windows acumulando");
+            Confere(m.janelas <= base.janelas, "janelas sobrando");
+            Confere(m.mb <= base.mb + 25, "memória acumulando");
+        }
+    }
+
+    HWND controle = g_ctl;
+    t0 = GetTickCount64();
+    WhTool_ModUninit();
+    fprintf(stderr, "  encerrou em %llu ms\n", GetTickCount64() - t0);
+    Confere(!IsWindow(controle), "a janela de controle continuou viva");
+    Confere(IsWindowVisible(barra), "a barra de tarefas não voltou");
+    Confere(falso::S().barrasRegistradas == falso::S().barrasRemovidas, "espaço reservado sobrando: %d registros, %d remoções", falso::S().barrasRegistradas,
+            falso::S().barrasRemovidas);
+    // Nada disto pode ter sido tentado durante o teste.
+    for (auto& e : falso::S().efeitos) {
+        bool proibido = false;
+        for (PCWSTR p : {L"abrir ", L"desligar", L"suspender", L"bloquear", L"Lixeira", L"criar processo", L"papel de parede"})
+            proibido |= e.find(p) != e.npos;
+        Confere(!proibido, "o mod tentou: %ls", e.c_str());
+    }
+    fprintf(stderr, "  teste de uso: %d falha(s)\n", g_falhas);
+    return g_falhas ? 1 : 0;
+}
+
+}  // namespace uso

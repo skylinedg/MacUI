@@ -1,0 +1,534 @@
+// Sistema falso: o mod roda sem mexer no computador e sempre com os mesmos dados.
+//
+// Cada função do Windows que muda alguma coisa, ou que devolve algo que varia de um
+// computador para outro (relógio, bateria, registro, nome do usuário, apps instalados),
+// é trocada por uma daqui. Vem depois de incluir.h e antes do macui.wh.cpp.
+//
+// Ao usar no mod uma função nova que grave, envie ou leia dados da máquina, acrescente a
+// troca dela aqui.
+#pragma once
+
+namespace falso {
+
+// Tudo o que os testes podem ajustar.
+struct Sistema {
+    SYSTEMTIME agora{2026, 12, 4, 24, 14, 7, 0, 0};  // quinta-feira, 24/12/2026, 14:07
+    RECT tela{0, 0, 1366, 768};
+    float escala = 1;
+    int bateria = 84;  // -1: computador sem bateria
+    bool naTomada = false;
+    int volume = 58;  // -1: sem saída de som
+    bool mudo = false;
+    bool animacoes = false;
+    std::wstring regiao;  // vazio: pt-BR ou en-US, conforme o idioma
+    std::wstring usuario = L"Usuário";
+    std::wstring recentes;  // pasta usada no lugar de Itens Recentes
+    HWND emFoco = nullptr;
+    POINT mouse{};
+    std::set<int> teclas;  // as que estão pressionadas
+    int barrasRegistradas = 0, barrasRemovidas = 0, entradas = 0;
+    std::vector<std::wstring> efeitos;  // o que o mod tentou fazer no computador
+};
+
+inline Sistema& S() {
+    static Sistema s;
+    return s;
+}
+
+inline void Efeito(const std::wstring& o) { S().efeitos.push_back(o); }
+
+inline bool Portugues() {
+    static const bool pt = [] {
+        const char* e = getenv("MACUI_IDIOMA");
+        return !e || _stricmp(e, "en");
+    }();
+    return pt;
+}
+
+inline PCWSTR Regiao() { return !S().regiao.empty() ? S().regiao.c_str() : Portugues() ? L"pt-BR" : L"en-US"; }
+
+////////////////////////////////////////////////////////////////////////////////
+// Configurações e armazenamento do mod
+
+inline std::map<std::wstring, std::wstring>& Opcoes() {
+    static std::map<std::wstring, std::wstring> m;
+    return m;
+}
+inline std::map<std::wstring, std::wstring>& Guardados() {
+    static std::map<std::wstring, std::wstring> m;
+    return m;
+}
+
+inline std::wstring Largo(const std::string& s) {
+    std::wstring w((size_t)MultiByteToWideChar(CP_UTF8, 0, s.c_str(), (int)s.size(), nullptr, 0), 0);
+    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), (int)s.size(), w.data(), (int)w.size());
+    return w;
+}
+
+// Grava uma opção como o Windhawk a entrega: listas viram nome[0], nome[1] e um vazio.
+inline void Definir(const std::string& nome, std::string v) {
+    if (!v.empty() && v.front() == '[') {
+        std::wstring base = Largo(nome);
+        std::erase_if(Opcoes(), [&](auto& i) { return i.first.starts_with(base + L"["); });
+        int n = 0;
+        size_t p = 1, fim = v.rfind(']');
+        while (p < fim) {
+            size_t e = std::min(v.find(',', p), fim);
+            std::string t = v.substr(p, e - p);
+            while (!t.empty() && t.front() == ' ')
+                t.erase(0, 1);
+            if (t == "\"\"")
+                t.clear();
+            if (!t.empty())
+                Opcoes()[base + L"[" + std::to_wstring(n++) + L"]"] = Largo(t);
+            p = e + 1;
+        }
+        Opcoes()[base + L"[" + std::to_wstring(n) + L"]"] = L"";
+        return;
+    }
+    if (v == "true")
+        v = "1";
+    if (v == "false")
+        v = "0";
+    if (v.size() > 1 && v.front() == '"' && v.back() == '"')
+        v = v.substr(1, v.size() - 2);
+    Opcoes()[Largo(nome)] = Largo(v);
+}
+
+// Os padrões vêm do próprio mod, do bloco ==WindhawkModSettings==.
+inline bool CarregarPadroes(const wchar_t* mod) {
+    Opcoes().clear();
+    FILE* f = _wfopen(mod, L"rb");
+    if (!f)
+        return false;
+    std::string linha;
+    bool dentro = false, fim = false;
+    for (int c; !fim && (c = fgetc(f)) != EOF;) {
+        if (c != '\n') {
+            if (c != '\r')
+                linha += (char)c;
+            continue;
+        }
+        if (linha.find("==WindhawkModSettings==") != linha.npos) {
+            dentro = true;
+        } else if (linha.find("==/WindhawkModSettings==") != linha.npos) {
+            fim = true;
+        } else if (dentro && linha.rfind("- ", 0) == 0) {
+            if (size_t p = linha.find(": "); p != linha.npos)
+                Definir(linha.substr(2, p - 2), linha.substr(p + 2));
+        }
+        linha.clear();
+    }
+    fclose(f);
+    return Opcoes().size() > 10;
+}
+
+inline std::wstring Nome(PCWSTR formato, va_list a) {
+    wchar_t b[256];
+    vswprintf_s(b, 256, formato, a);
+    return b;
+}
+inline int Wh_GetIntSetting_(PCWSTR n, ...) {
+    va_list a;
+    va_start(a, n);
+    std::wstring k = Nome(n, a);
+    va_end(a);
+    return _wtoi(Opcoes()[k].c_str());
+}
+inline PCWSTR Wh_GetStringSetting_(PCWSTR n, ...) {
+    va_list a;
+    va_start(a, n);
+    std::wstring k = Nome(n, a);
+    va_end(a);
+    return _wcsdup(Opcoes()[k].c_str());
+}
+inline void Wh_FreeStringSetting_(PCWSTR s) { free((void*)s); }
+inline int Wh_GetIntValue_(PCWSTR n, int padrao) {
+    auto i = Guardados().find(n);
+    return i == Guardados().end() ? padrao : _wtoi(i->second.c_str());
+}
+inline BOOL Wh_SetIntValue_(PCWSTR n, int v) {
+    Guardados()[n] = std::to_wstring(v);
+    return TRUE;
+}
+inline size_t Wh_GetStringValue_(PCWSTR n, PWSTR b, size_t tam) {
+    std::wstring s = Guardados()[n];
+    if (s.size() >= tam) {
+        b[0] = 0;
+        return 0;
+    }
+    wcscpy(b, s.c_str());
+    return s.size();
+}
+inline BOOL Wh_SetStringValue_(PCWSTR n, PCWSTR v) {
+    Guardados()[n] = v;
+    return TRUE;
+}
+inline BOOL Wh_SetFunctionHook_(void*, void*, void**) { return TRUE; }
+// Sem internet: o clima fica com os dados que o teste puser.
+inline const WH_URL_CONTENT* Wh_GetUrlContent_(PCWSTR, const WH_GET_URL_CONTENT_OPTIONS*) { return nullptr; }
+inline void Wh_FreeUrlContent_(const WH_URL_CONTENT*) {}
+inline void Wh_Log_(PCWSTR formato, ...) {
+    if (!getenv("MACUI_LOG"))
+        return;
+    va_list a;
+    va_start(a, formato);
+    vfwprintf(stderr, formato, a);
+    fputwc(L'\n', stderr);
+    va_end(a);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Registro: só existe o que o teste puser. Nada é lido nem gravado no computador.
+
+inline std::map<std::wstring, std::vector<BYTE>>& Registro() {
+    static std::map<std::wstring, std::vector<BYTE>> m;
+    return m;
+}
+inline std::wstring ChaveReg(HKEY raiz, PCWSTR chave, PCWSTR nome) {
+    std::wstring s = raiz == HKEY_LOCAL_MACHINE ? L"HKLM\\" : L"HKCU\\";
+    s += chave ? chave : L"";
+    s += L"\\";
+    s += nome ? nome : L"";
+    CharLowerBuffW(s.data(), (DWORD)s.size());
+    return s;
+}
+inline void RegistrarDword(HKEY raiz, PCWSTR chave, PCWSTR nome, DWORD v) {
+    Registro()[ChaveReg(raiz, chave, nome)] = std::vector<BYTE>((BYTE*)&v, (BYTE*)&v + 4);
+}
+inline void RegistrarTexto(HKEY raiz, PCWSTR chave, PCWSTR nome, PCWSTR v) {
+    Registro()[ChaveReg(raiz, chave, nome)] = std::vector<BYTE>((BYTE*)v, (BYTE*)(v + wcslen(v) + 1));
+}
+inline void DefinirModoEscuro(bool escuro) {
+    PCWSTR k = L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
+    RegistrarDword(HKEY_CURRENT_USER, k, L"AppsUseLightTheme", !escuro);
+    RegistrarDword(HKEY_CURRENT_USER, k, L"SystemUsesLightTheme", !escuro);
+}
+
+inline LSTATUS WINAPI RegGetValueW_(HKEY raiz, PCWSTR chave, PCWSTR nome, DWORD, LPDWORD tipo, PVOID dados, LPDWORD cb) {
+    auto i = Registro().find(ChaveReg(raiz, chave, nome));
+    if (i == Registro().end())
+        return ERROR_FILE_NOT_FOUND;
+    DWORD n = (DWORD)i->second.size();
+    if (tipo)
+        *tipo = 0;
+    if (dados) {
+        if (!cb || *cb < n)
+            return ERROR_MORE_DATA;
+        memcpy(dados, i->second.data(), n);
+    }
+    if (cb)
+        *cb = n;
+    return ERROR_SUCCESS;
+}
+inline LSTATUS WINAPI RegSetKeyValueW_(HKEY raiz, PCWSTR chave, PCWSTR nome, DWORD, LPCVOID dados, DWORD cb) {
+    Registro()[ChaveReg(raiz, chave, nome)] = std::vector<BYTE>((const BYTE*)dados, (const BYTE*)dados + cb);
+    Efeito(std::wstring(L"registro ") + (nome ? nome : L""));
+    return ERROR_SUCCESS;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Som: uma saída falsa, que aceita mudanças de volume sem tocar no computador
+
+struct VolumeFalso : winrt::implements<VolumeFalso, IAudioEndpointVolume> {
+    std::vector<IAudioEndpointVolumeCallback*> avisos;
+    HRESULT Avisar() {
+        AUDIO_VOLUME_NOTIFICATION_DATA d{};
+        d.bMuted = S().mudo;
+        d.fMasterVolume = std::max(0, S().volume) / 100.f;
+        for (auto* a : avisos)
+            a->OnNotify(&d);
+        return S_OK;
+    }
+    HRESULT __stdcall RegisterControlChangeNotify(IAudioEndpointVolumeCallback* c) noexcept override {
+        avisos.push_back(c);
+        return S_OK;
+    }
+    HRESULT __stdcall UnregisterControlChangeNotify(IAudioEndpointVolumeCallback* c) noexcept override {
+        std::erase(avisos, c);
+        return S_OK;
+    }
+    HRESULT __stdcall GetChannelCount(UINT* n) noexcept override { return *n = 2, S_OK; }
+    HRESULT __stdcall SetMasterVolumeLevel(float, LPCGUID) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall SetMasterVolumeLevelScalar(float v, LPCGUID) noexcept override {
+        S().volume = (int)(v * 100 + .5f);
+        return Avisar();
+    }
+    HRESULT __stdcall GetMasterVolumeLevel(float*) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall GetMasterVolumeLevelScalar(float* v) noexcept override { return *v = std::max(0, S().volume) / 100.f, S_OK; }
+    HRESULT __stdcall SetChannelVolumeLevel(UINT, float, LPCGUID) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall SetChannelVolumeLevelScalar(UINT, float, LPCGUID) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall GetChannelVolumeLevel(UINT, float*) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall GetChannelVolumeLevelScalar(UINT, float*) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall SetMute(BOOL m, LPCGUID) noexcept override {
+        S().mudo = !!m;
+        return Avisar();
+    }
+    HRESULT __stdcall GetMute(BOOL* m) noexcept override { return *m = S().mudo, S_OK; }
+    HRESULT __stdcall GetVolumeStepInfo(UINT* a, UINT* b) noexcept override { return *a = 0, *b = 51, S_OK; }
+    HRESULT __stdcall VolumeStepUp(LPCGUID) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall VolumeStepDown(LPCGUID) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall QueryHardwareSupport(DWORD* m) noexcept override { return *m = 0, S_OK; }
+    HRESULT __stdcall GetVolumeRange(float*, float*, float*) noexcept override { return E_NOTIMPL; }
+};
+
+struct SaidaFalsa : winrt::implements<SaidaFalsa, IMMDevice> {
+    HRESULT __stdcall Activate(REFIID iid, DWORD, PROPVARIANT*, void** p) noexcept override {
+        static auto& v = *new winrt::com_ptr<IAudioEndpointVolume>(winrt::make<VolumeFalso>());
+        return v->QueryInterface(iid, p);
+    }
+    HRESULT __stdcall OpenPropertyStore(DWORD, IPropertyStore**) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall GetId(LPWSTR*) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall GetState(DWORD* s) noexcept override { return *s = DEVICE_STATE_ACTIVE, S_OK; }
+};
+
+struct SomFalso : winrt::implements<SomFalso, IMMDeviceEnumerator> {
+    HRESULT __stdcall EnumAudioEndpoints(EDataFlow, DWORD, IMMDeviceCollection**) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall GetDefaultAudioEndpoint(EDataFlow, ERole, IMMDevice** d) noexcept override {
+        if (S().volume < 0)
+            return E_NOTFOUND;
+        *d = winrt::make<SaidaFalsa>().detach();
+        return S_OK;
+    }
+    HRESULT __stdcall GetDevice(LPCWSTR, IMMDevice**) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall RegisterEndpointNotificationCallback(IMMNotificationClient*) noexcept override { return S_OK; }
+    HRESULT __stdcall UnregisterEndpointNotificationCallback(IMMNotificationClient*) noexcept override { return S_OK; }
+};
+
+// Só o que não muda nada nem depende do computador. O resto (rádios, Wi-Fi, WMI, Não
+// Perturbe, busca de arquivos, operações em arquivos) responde que não existe.
+inline HRESULT WINAPI CoCreateInstance_(REFCLSID c, LPUNKNOWN fora, DWORD ctx, REFIID iid, LPVOID* p) {
+    if (IsEqualCLSID(c, __uuidof(MMDeviceEnumerator))) {
+        auto e = winrt::make<SomFalso>();
+        return e->QueryInterface(iid, p);
+    }
+    if (IsEqualCLSID(c, CLSID_ShellLink) || IsEqualCLSID(c, CLSID_WICImagingFactory))
+        return CoCreateInstance(c, fora, ctx, iid, p);
+    *p = nullptr;
+    return REGDB_E_CLASSNOTREG;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Relógio e região
+
+inline void WINAPI GetLocalTime_(SYSTEMTIME* t) { *t = S().agora; }
+inline void WINAPI GetSystemTimeAsFileTime_(FILETIME* f) { SystemTimeToFileTime(&S().agora, f); }
+inline LANGID WINAPI GetUserDefaultUILanguage_() { return Portugues() ? MAKELANGID(LANG_PORTUGUESE, 1) : MAKELANGID(LANG_ENGLISH, 1); }
+inline int WINAPI GetUserDefaultLocaleName_(LPWSTR b, int n) {
+    wcsncpy_s(b, (size_t)n, Regiao(), _TRUNCATE);
+    return (int)wcslen(b) + 1;
+}
+inline int WINAPI GetTimeFormatEx_(LPCWSTR l, DWORD f, const SYSTEMTIME* t, LPCWSTR fmt, LPWSTR b, int n) {
+    return GetTimeFormatEx(l ? l : Regiao(), f | LOCALE_NOUSEROVERRIDE, t, fmt, b, n);
+}
+inline int WINAPI GetDateFormatEx_(LPCWSTR l, DWORD f, const SYSTEMTIME* t, LPCWSTR fmt, LPWSTR b, int n, LPCWSTR cal) {
+    return GetDateFormatEx(l ? l : Regiao(), f, t, fmt, b, n, cal);
+}
+inline int WINAPI GetLocaleInfoEx_(LPCWSTR l, LCTYPE t, LPWSTR b, int n) { return GetLocaleInfoEx(l ? l : Regiao(), t | LOCALE_NOUSEROVERRIDE, b, n); }
+
+////////////////////////////////////////////////////////////////////////////////
+// Tela, foco, teclado e mouse
+
+inline BOOL WINAPI GetMonitorInfoW_(HMONITOR, LPMONITORINFO i) {
+    i->rcMonitor = i->rcWork = S().tela;
+    i->dwFlags = MONITORINFOF_PRIMARY;
+    return TRUE;
+}
+inline UINT WINAPI GetDpiForSystem_() { return (UINT)(96 * S().escala + .5f); }
+inline UINT WINAPI GetDpiForWindow_(HWND) { return GetDpiForSystem_(); }
+inline HWND WINAPI GetForegroundWindow_() { return IsWindow(S().emFoco) ? S().emFoco : nullptr; }
+inline BOOL WINAPI SetForegroundWindow_(HWND h) {
+    S().emFoco = h;
+    return TRUE;
+}
+inline BOOL WINAPI BringWindowToTop_(HWND) { return TRUE; }
+inline BOOL WINAPI AttachThreadInput_(DWORD, DWORD, BOOL) { return TRUE; }
+inline SHORT WINAPI GetAsyncKeyState_(int v) { return S().teclas.contains(v) ? (SHORT)0x8000 : 0; }
+inline BOOL WINAPI GetCursorPos_(POINT* p) {
+    *p = S().mouse;
+    return TRUE;
+}
+inline UINT WINAPI SendInput_(UINT n, LPINPUT, int) {
+    S().entradas += (int)n;
+    return n;
+}
+// Os ganchos de teclado e mouse nunca são instalados: os testes chamam as funções.
+inline HHOOK WINAPI SetWindowsHookExW_(int, HOOKPROC, HINSTANCE, DWORD) { return (HHOOK)1; }
+inline BOOL WINAPI UnhookWindowsHookEx_(HHOOK) { return TRUE; }
+inline BOOL WINAPI SystemParametersInfoW_(UINT a, UINT b, PVOID c, UINT d) {
+    if (a == SPI_GETCLIENTAREAANIMATION) {
+        *(BOOL*)c = S().animacoes;
+        return TRUE;
+    }
+    if (a == SPI_GETDESKWALLPAPER) {
+        if (b)
+            *(WCHAR*)c = 0;
+        return TRUE;
+    }
+    if (a == SPI_SETDESKWALLPAPER) {
+        Efeito(L"papel de parede");
+        return TRUE;
+    }
+    return SystemParametersInfoW(a, b, c, d);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Energia, rede e rádios
+
+inline BOOL WINAPI GetSystemPowerStatus_(LPSYSTEM_POWER_STATUS p) {
+    *p = {};
+    p->ACLineStatus = S().naTomada;
+    p->BatteryFlag = S().bateria < 0 ? 128 : S().naTomada ? 8 : 0;
+    p->BatteryLifePercent = (BYTE)(S().bateria < 0 ? 255 : S().bateria);
+    p->BatteryLifeTime = S().naTomada ? (DWORD)-1 : 3 * 3600 + 25 * 60;
+    return TRUE;
+}
+inline ULONG WINAPI GetAdaptersAddresses_(ULONG, ULONG, PVOID, PIP_ADAPTER_ADDRESSES a, PULONG) {
+    static IP_ADAPTER_GATEWAY_ADDRESS_LH saida;
+    *a = {};
+    a->OperStatus = IfOperStatusUp;
+    a->IfType = IF_TYPE_IEEE80211;
+    a->FirstGatewayAddress = &saida;
+    return NO_ERROR;
+}
+inline HBLUETOOTH_RADIO_FIND WINAPI BluetoothFindFirstRadio_(const BLUETOOTH_FIND_RADIO_PARAMS*, HANDLE* radio) {
+    *radio = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    return (HBLUETOOTH_RADIO_FIND)1;
+}
+inline BOOL WINAPI BluetoothFindRadioClose_(HBLUETOOTH_RADIO_FIND) { return TRUE; }
+inline DWORD WINAPI WlanOpenHandle_(DWORD, PVOID, PDWORD, PHANDLE) { return ERROR_SERVICE_NOT_ACTIVE; }
+inline CONFIGRET WINAPI CM_Get_Device_ID_List_SizeW_(PULONG n, PCWSTR, ULONG) {
+    *n = 0;
+    return CR_FAILURE;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Conta, pastas e apps do computador
+
+inline BOOL WINAPI GetUserNameW_(LPWSTR b, LPDWORD n) {
+    wcsncpy_s(b, *n, S().usuario.c_str(), _TRUNCATE);
+    return TRUE;
+}
+// Só a pasta de recentes falsa. O perfil e as demais pastas não são lidos.
+inline HRESULT WINAPI SHGetFolderPathW_(HWND, int pasta, HANDLE, DWORD, LPWSTR b) {
+    b[0] = 0;
+    if (pasta != CSIDL_RECENT || S().recentes.empty())
+        return E_FAIL;
+    wcsncpy_s(b, MAX_PATH, S().recentes.c_str(), _TRUNCATE);
+    return S_OK;
+}
+inline HRESULT WINAPI SHGetKnownFolderItem_(REFKNOWNFOLDERID, KNOWN_FOLDER_FLAG, HANDLE, REFIID, void** p) {
+    *p = nullptr;
+    return E_FAIL;
+}
+inline HRESULT WINAPI SHQueryRecycleBinW_(LPCWSTR, LPSHQUERYRBINFO r) {
+    r->i64NumItems = 0;
+    r->i64Size = 0;
+    return S_OK;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Ações que não podem acontecer durante um teste
+
+inline UINT_PTR WINAPI SHAppBarMessage_(DWORD m, PAPPBARDATA) {
+    if (m == ABM_NEW)
+        return ++S().barrasRegistradas, TRUE;
+    if (m == ABM_REMOVE)
+        S().barrasRemovidas++;
+    return m == ABM_GETSTATE ? ABS_ALWAYSONTOP : TRUE;
+}
+inline BOOL WINAPI ShellExecuteExW_(SHELLEXECUTEINFOW* x) {
+    Efeito(std::wstring(L"abrir ") + (x->lpFile ? x->lpFile : L""));
+    return TRUE;
+}
+inline HRESULT WINAPI SHEmptyRecycleBinW_(HWND, LPCWSTR, DWORD) { return Efeito(L"esvaziar Lixeira"), S_OK; }
+inline BOOL WINAPI SHObjectProperties_(HWND, DWORD, PCWSTR, PCWSTR) { return Efeito(L"propriedades"), TRUE; }
+inline HRESULT WINAPI SHOpenWithDialog_(HWND, const OPENASINFO*) { return Efeito(L"abrir com"), S_OK; }
+inline BOOL WINAPI LockWorkStation_() { return Efeito(L"bloquear"), TRUE; }
+inline BOOL WINAPI ExitWindowsEx_(UINT, DWORD) { return Efeito(L"encerrar sessão ou desligar"), TRUE; }
+inline BOOLEAN WINAPI SetSuspendState_(BOOLEAN, BOOLEAN, BOOLEAN) { return Efeito(L"suspender"), TRUE; }
+inline BOOL WINAPI CreateProcessW_(LPCWSTR, LPWSTR, LPSECURITY_ATTRIBUTES, LPSECURITY_ATTRIBUTES, BOOL, DWORD, LPVOID, LPCWSTR, LPSTARTUPINFOW, LPPROCESS_INFORMATION) {
+    return Efeito(L"criar processo"), FALSE;
+}
+inline LRESULT WINAPI SendMessageTimeoutW_(HWND h, UINT m, WPARAM w, LPARAM l, UINT f, UINT t, PDWORD_PTR r) {
+    if (h == HWND_BROADCAST)
+        return Efeito(L"aviso a todas as janelas"), TRUE;
+    return SendMessageTimeoutW(h, m, w, l, f, t, r);
+}
+inline BOOL WINAPI OpenClipboard_(HWND) { return Efeito(L"área de transferência"), FALSE; }
+// Placa de vídeo simulada pelo Windows (WARP): o mesmo desenho em qualquer computador.
+inline HRESULT WINAPI D3D11CreateDevice_(IDXGIAdapter* a, D3D_DRIVER_TYPE, HMODULE s, UINT f, const D3D_FEATURE_LEVEL* n, UINT c, UINT v, ID3D11Device** d,
+                                  D3D_FEATURE_LEVEL* o, ID3D11DeviceContext** x) {
+    return D3D11CreateDevice(a, D3D_DRIVER_TYPE_WARP, s, f, n, c, v, d, o, x);
+}
+
+// Para o teste rodar coisas na thread da interface: um gancho de verdade, nela só.
+inline HHOOK GanchoDeTeste(HOOKPROC p, DWORD thread) { return SetWindowsHookExW(WH_GETMESSAGE, p, nullptr, thread); }
+
+}  // namespace falso
+
+// O próprio mod declara esta função, então ela fica fora do namespace.
+extern "C" BOOLEAN WINAPI GetUserNameExW_(int, LPWSTR b, PULONG n) {
+    wcsncpy_s(b, *n, falso::S().usuario.c_str(), _TRUNCATE);
+    return TRUE;
+}
+
+#undef Wh_Log
+#define Wh_Log(m, ...) falso::Wh_Log_(m __VA_OPT__(,) __VA_ARGS__)
+#define Wh_GetIntSetting falso::Wh_GetIntSetting_
+#define Wh_GetStringSetting falso::Wh_GetStringSetting_
+#define Wh_FreeStringSetting falso::Wh_FreeStringSetting_
+#define Wh_GetIntValue falso::Wh_GetIntValue_
+#define Wh_SetIntValue falso::Wh_SetIntValue_
+#define Wh_GetStringValue falso::Wh_GetStringValue_
+#define Wh_SetStringValue falso::Wh_SetStringValue_
+#define Wh_SetFunctionHook falso::Wh_SetFunctionHook_
+#define Wh_GetUrlContent falso::Wh_GetUrlContent_
+#define Wh_FreeUrlContent falso::Wh_FreeUrlContent_
+
+#define RegGetValueW falso::RegGetValueW_
+#define RegSetKeyValueW falso::RegSetKeyValueW_
+#define CoCreateInstance falso::CoCreateInstance_
+#define GetLocalTime falso::GetLocalTime_
+#define GetSystemTimeAsFileTime falso::GetSystemTimeAsFileTime_
+#define GetUserDefaultUILanguage falso::GetUserDefaultUILanguage_
+#define GetUserDefaultLocaleName falso::GetUserDefaultLocaleName_
+#define GetTimeFormatEx falso::GetTimeFormatEx_
+#define GetDateFormatEx falso::GetDateFormatEx_
+#define GetLocaleInfoEx falso::GetLocaleInfoEx_
+#define GetMonitorInfoW falso::GetMonitorInfoW_
+#define GetDpiForSystem falso::GetDpiForSystem_
+#define GetDpiForWindow falso::GetDpiForWindow_
+#define GetForegroundWindow falso::GetForegroundWindow_
+#define SetForegroundWindow falso::SetForegroundWindow_
+#define BringWindowToTop falso::BringWindowToTop_
+#define AttachThreadInput falso::AttachThreadInput_
+#define GetAsyncKeyState falso::GetAsyncKeyState_
+#define GetCursorPos falso::GetCursorPos_
+#define SendInput falso::SendInput_
+#define SetWindowsHookExW falso::SetWindowsHookExW_
+#define UnhookWindowsHookEx falso::UnhookWindowsHookEx_
+#define SystemParametersInfoW falso::SystemParametersInfoW_
+#define GetSystemPowerStatus falso::GetSystemPowerStatus_
+#define GetAdaptersAddresses falso::GetAdaptersAddresses_
+#define BluetoothFindFirstRadio falso::BluetoothFindFirstRadio_
+#define BluetoothFindRadioClose falso::BluetoothFindRadioClose_
+#define WlanOpenHandle falso::WlanOpenHandle_
+#define CM_Get_Device_ID_List_SizeW falso::CM_Get_Device_ID_List_SizeW_
+#define GetUserNameExW GetUserNameExW_
+#define GetUserNameW falso::GetUserNameW_
+#define SHGetFolderPathW falso::SHGetFolderPathW_
+#define SHGetKnownFolderItem falso::SHGetKnownFolderItem_
+#define SHQueryRecycleBinW falso::SHQueryRecycleBinW_
+#define SHAppBarMessage falso::SHAppBarMessage_
+#define ShellExecuteExW falso::ShellExecuteExW_
+#define SHEmptyRecycleBinW falso::SHEmptyRecycleBinW_
+#define SHObjectProperties falso::SHObjectProperties_
+#define SHOpenWithDialog falso::SHOpenWithDialog_
+#define LockWorkStation falso::LockWorkStation_
+#define ExitWindowsEx falso::ExitWindowsEx_
+#define SetSuspendState falso::SetSuspendState_
+#define CreateProcessW falso::CreateProcessW_
+#define SendMessageTimeoutW falso::SendMessageTimeoutW_
+#define OpenClipboard falso::OpenClipboard_
+#define D3D11CreateDevice falso::D3D11CreateDevice_
