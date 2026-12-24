@@ -3,7 +3,7 @@
 // @name            MacUI
 // @description     Gives Windows 11 a macOS look: menu bar, Dock, Start menu, Control Center, context menus, File Explorer and window buttons, in light and dark modes
 // @description:pt-BR Deixa o Windows 11 no estilo macOS: barra de menus, Dock, menu Iniciar, Central de Controle, menus de contexto, Explorador e botões de janela, nos modos claro e escuro
-// @version         2.4.1
+// @version         2.4.2
 // @author          skylinedg
 // @github          https://github.com/skylinedg
 // @license         MIT
@@ -11282,10 +11282,61 @@ static void Uninit() {
 
 bool g_isToolModProcessLauncher;
 HANDLE g_toolModProcessMutex;
+HANDLE g_toolModStartThread;
+HANDLE g_toolModStopEvent;
+bool g_toolModStarted;
 
 void WINAPI EntryPoint_Hook() {
     Wh_Log(L">");
     ExitThread(0);
+}
+
+// Em uma atualização ou reinício, a interface anterior ainda pode estar saindo:
+// esta espera a vez, por até 20 s. A espera não pode ficar no Wh_ModInit,
+// porque enquanto ele não volta o Windhawk mostra a janela "Tarefas de
+// modificação em andamento".
+DWORD WINAPI ToolModStartThread(void*) {
+    for (int i = 0; i < 100; i++) {
+        // Nulo quando a outra é de administrador e esta não: também é esperar.
+        HANDLE mutex =
+            CreateMutex(nullptr, FALSE, L"windhawk-tool-mod_" WH_MOD_ID);
+        if (mutex && GetLastError() != ERROR_ALREADY_EXISTS) {
+            g_toolModProcessMutex = mutex;
+            if (!WhTool_ModInit()) {
+                ExitProcess(1);
+            }
+            g_toolModStarted = true;
+            return 0;
+        }
+
+        // O mutex só some quando o outro processo termina.
+        if (mutex) {
+            CloseHandle(mutex);
+        }
+        if (WaitForSingleObject(g_toolModStopEvent, 200) == WAIT_OBJECT_0) {
+            return 0;
+        }
+    }
+
+    Wh_Log(L"Tool mod already running (%s)", WH_MOD_ID);
+    ExitProcess(1);
+}
+
+// Administrador em uma conta que normalmente roda sem essa permissão. Com o UAC
+// desligado todos os processos são assim de origem, e não contam.
+bool IsElevatedProcess() {
+    HANDLE token;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+        return false;
+    }
+
+    TOKEN_ELEVATION_TYPE type;
+    DWORD size;
+    bool elevated = GetTokenInformation(token, TokenElevationType, &type,
+                                        sizeof(type), &size) &&
+                    type == TokenElevationTypeFull;
+    CloseHandle(token);
+    return elevated;
 }
 
 BOOL Wh_ModInit() {
@@ -11331,30 +11382,10 @@ BOOL Wh_ModInit() {
     }
 
     if (isCurrentToolModProcess) {
-        g_toolModProcessMutex =
-            CreateMutex(nullptr, TRUE, L"windhawk-tool-mod_" WH_MOD_ID);
-        // Em uma atualização ou reinício, a interface anterior ainda pode estar
-        // saindo. Desistir aqui deixaria o Windows sem nenhuma: espera a vez.
-        // (O mutex só some quando o outro processo termina.)
-        for (int i = 0; g_toolModProcessMutex &&
-                        GetLastError() == ERROR_ALREADY_EXISTS && i < 100;
-             i++) {
-            CloseHandle(g_toolModProcessMutex);
-            Sleep(200);
-            g_toolModProcessMutex =
-                CreateMutex(nullptr, TRUE, L"windhawk-tool-mod_" WH_MOD_ID);
-        }
-        if (!g_toolModProcessMutex) {
-            Wh_Log(L"CreateMutex failed");
-            ExitProcess(1);
-        }
-
-        if (GetLastError() == ERROR_ALREADY_EXISTS) {
-            Wh_Log(L"Tool mod already running (%s)", WH_MOD_ID);
-            ExitProcess(1);
-        }
-
-        if (!WhTool_ModInit()) {
+        g_toolModStopEvent = CreateEvent(nullptr, TRUE, FALSE, nullptr);
+        g_toolModStartThread =
+            CreateThread(nullptr, 0, ToolModStartThread, nullptr, 0, nullptr);
+        if (!g_toolModStopEvent || !g_toolModStartThread) {
             ExitProcess(1);
         }
 
@@ -11379,7 +11410,10 @@ BOOL Wh_ModInit() {
 }
 
 void Wh_ModAfterInit() {
-    if (!g_isToolModProcessLauncher) {
+    // Um processo elevado (como o "windhawk.exe -restart" do instalador) não
+    // abre a interface: ela e tudo o que o Dock abrisse virariam administrador.
+    // A bandeja do Windhawk, sem essa permissão, abre a dela.
+    if (!g_isToolModProcessLauncher || IsElevatedProcess()) {
         return;
     }
 
@@ -11452,7 +11486,12 @@ void Wh_ModUninit() {
         return;
     }
 
-    WhTool_ModUninit();
+    // Antes, encerra a espera: a interface não pode entrar durante a saída.
+    SetEvent(g_toolModStopEvent);
+    WaitForSingleObject(g_toolModStartThread, INFINITE);
+    if (g_toolModStarted) {
+        WhTool_ModUninit();
+    }
     ExitProcess(0);
 }
 
