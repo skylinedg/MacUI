@@ -4,6 +4,8 @@ Levantado em 24/12/2026 sobre a versão 2.4.3 (commit `ecb05d0`), com leitura do
 
 **Feito na 2.4.4 (etapa 1):** C-1, C-2, C-3, D-11, Q-1 e Q-2. Eles saíram do quadrante, e as fichas abaixo contam o que mudou.
 
+**Feito na etapa 2 (sem versão nova):** Q-3, e as três provas que I-1 e I-3 pediam. As respostas estão nas duas fichas.
+
 **Destaque: ilha dinâmica (I-1 a I-4).** É viável: os testes confirmaram que o processo da interface consegue ler notificações, dispositivos Bluetooth e mídia.
 
 ## Como ler
@@ -24,7 +26,7 @@ Códigos: **I** ilha, **D** desempenho, **F** funcionalidade, **C** correção e
 
 | | Esforço baixo (1 a 3) | Esforço alto (4 a 5) |
 | --- | --- | --- |
-| **Prioridade alta (4 a 5)** | **Fazer primeiro**<br>I-2 Ilha: dispositivos, energia e rede<br>D-2 Partida mais rápida<br>D-3 Indicadores por eventos<br>D-4 Central lê só o que mostra<br>D-5 Redesenhar menos<br>F-2 Reordenar o Dock arrastando<br>F-8 Busca mais esperta<br>F-9 Clima em °F e previsão<br>F-19 Aviso de versão nova<br>Q-3 Testes no repositório | **Planejar**<br>I-1 Ilha: base, animações, mídia e volume<br>I-3 Ilha: notificações<br>D-1 Animações na taxa da tela<br>F-1 Prévias das janelas no Dock<br>F-6 Vários monitores<br>F-14 Visualização rápida com Espaço |
+| **Prioridade alta (4 a 5)** | **Fazer primeiro**<br>I-2 Ilha: dispositivos, energia e rede<br>D-2 Partida mais rápida<br>D-3 Indicadores por eventos<br>D-4 Central lê só o que mostra<br>D-5 Redesenhar menos<br>F-2 Reordenar o Dock arrastando<br>F-8 Busca mais esperta<br>F-9 Clima em °F e previsão<br>F-19 Aviso de versão nova | **Planejar**<br>I-1 Ilha: base, animações, mídia e volume<br>I-3 Ilha: notificações<br>D-1 Animações na taxa da tela<br>F-1 Prévias das janelas no Dock<br>F-6 Vários monitores<br>F-14 Visualização rápida com Espaço |
 | **Prioridade baixa (1 a 3)** | **Encaixar quando der**<br>D-6 Explorador sem verificação periódica<br>D-7 Botões externos mais leves<br>D-8 Lista de apps sob demanda<br>D-9 Cache das pastas azuis<br>D-10 Lixeira por eventos<br>D-12 Limpar DLLs antigas<br>F-3 Soltar arquivos no Dock<br>F-5 Contadores no Dock<br>F-10 Modo escuro pelo pôr do sol<br>F-11 Primeiro dia da semana<br>F-12 Indicador de brilho<br>F-13 Volume por app<br>F-15 Cantos ativos<br>F-16 Cor de destaque<br>F-17 Mais idiomas<br>F-18 Senha do Wi-Fi no painel<br>C-5 Alto contraste<br>Q-4 Dividir o código-fonte<br>Q-5 Testar em ARM64<br>Q-6 Catálogo do Windhawk | **Adiar ou repensar**<br>I-4 Ilha: atividades extras<br>F-4 Listas de atalhos no Dock<br>F-7 Menus reais do app na barra<br>F-20 Visão geral das janelas<br>C-4 Leitor de tela e teclado |
 
 ## Ordem sugerida
@@ -35,7 +37,7 @@ A ilha depende de duas peças que também melhoram o resto do mod: animação fe
 | --- | --- | --- |
 | 1. Base segura (feita) | Q-1, Q-2, C-1, C-2, C-3, D-11 | Um push no `main` já chega a quem instala. Vale proteger isso antes de mudanças grandes |
 | 2. Ilha, primeira entrega | D-3, I-1, I-2 | Já entrega mídia, volume, Bluetooth, bateria e rede com animação |
-| 3. Ilha com notificações | I-3, Q-3 | Parte com mais risco técnico, isolada das outras |
+| 3. Ilha com notificações | I-3 (Q-3 já feito) | Parte com mais risco técnico, isolada das outras |
 | 4. Fluidez | D-1, D-2, D-4, D-5 | Leva a técnica de animação da ilha ao Dock e aos painéis |
 | 5. Uso diário | F-2, F-8, F-9, F-19, F-1 | Ganhos visíveis em telas que já existem |
 | 6. Depois | F-6, F-14 e o quadrante "Encaixar quando der" | F-6 muda a estrutura; convém fazer com os testes de Q-3 prontos |
@@ -101,6 +103,19 @@ Prioridade entre eventos: ação do usuário (volume), alerta (bateria fraca), n
 - Mídia: capa, título, onda animada e controles ao expandir. Hoje a mídia só é lida com a Central aberta (`ReadMedia`, linha 4698); passa a usar os eventos do sistema.
 - Volume: o indicador atual (`ShowOsd`, linha 5429) vai para a ilha quando ela estiver ligada. Com ela desligada, continua como está.
 
+**Prova da animação (etapa 2): a mola do compositor serve, com um cuidado na interrupção.** Cápsula com `CompositionRoundedRectangleGeometry` e `SpringVector2NaturalMotionAnimation` em `Size` (amortecimento 0,8, período 60 ms), programa de 32 bits, janela pequena na tela de 240 Hz, três voltas. Os quadros foram lidos pela duplicação de tela, só uma linha de pontos dentro da própria janela.
+
+| Pergunta | Medido |
+| --- | --- |
+| Acompanha a tela? | Intervalo mediano entre quadros de 4,16 a 4,18 ms (240 Hz); percentil 95 de até 4,5 ms, com uma exceção de 12,8 ms |
+| Depende da thread da interface? | Só para começar. O comando é entregue quando a thread volta ao laço de mensagens; depois disso a mola seguiu por 500 ms com a thread travada. Sem voltar ao laço, nada se move |
+| Aceita troca de destino sem salto? | A posição não salta. Mas a animação nova começa parada (de 12 px por quadro para 0), também quando se reaproveita o mesmo objeto |
+| Dá para manter a velocidade? | Sim, informando `InitialVelocity`. A mola segue ω0 = 1/`Period` (não 2π/`Period`) e ζ = `DampingRatio`, e aparece na tela cerca de 13,5 ms depois do comando; o modelo erra 0,5 a 0,7 px em 106 quadros. Fica um quadro repetido na troca |
+
+**Técnica escolhida:** molas do compositor. A interface guarda, de cada mola, o instante, a origem, o destino e a velocidade inicial, calcula a velocidade no momento da troca e a passa à animação nova. Nada demorado logo depois de `StartAnimation` na mesma thread. Vale também para D-1.
+
+Limites da prova: mede o que o compositor do Windows montou, não o que o monitor exibiu; uma forma só, sem carga na máquina.
+
 Pronto quando:
 - [ ] As transições acompanham a taxa da tela e podem ser interrompidas no meio sem salto.
 - [ ] Nenhuma sobreposição com os menus em 1366x768 a 100% e em 2560x1600 a 150%.
@@ -129,16 +144,39 @@ Pronto quando:
 
 Mostra app, título e texto do aviso. O clique abre o app e um botão dispensa a notificação.
 
-**Gatilho.** Como `NotificationChanged` não funciona sem pacote, a proposta é:
-1. Perceber a janela de aviso do Windows aparecendo. A interface já escuta janelas exibidas (linha 7117). Isso respeitaria o Não Perturbe sem código extra, porque nele o aviso não aparece na tela.
-2. Nesse momento, ler a lista com `GetNotificationsAsync` e mostrar o que for novo.
-3. Se o passo 1 não for confiável, consultar a lista a intervalos, ao custo de atraso e de mais CPU.
+**Gatilho (provado na etapa 2).** Como `NotificationChanged` não funciona sem pacote, a interface escuta as janelas do `ShellExperienceHost` que mostram o aviso, sem injetar nada:
+1. `EVENT_OBJECT_UNCLOAKED` na `Windows.UI.Core.CoreWindow` desse processo: o aviso apareceu. A interface já escuta esse evento (linha 7162). Identificar por processo e classe, não pelo título, que muda com o idioma.
+2. Ler a lista com `GetNotificationsAsync` e mostrar o que for novo.
+3. Enquanto a janela estiver visível, um aviso seguinte não gera esse evento, só `EVENT_OBJECT_LOCATIONCHANGE` (a altura muda). Escutar os dois, e reler a lista a cada 1 s, só com a janela visível, como garantia.
+
+| O que foi testado | Medido |
+| --- | --- |
+| A lista já tem o aviso quando a janela aparece? | Sim: na lista de 13 a 45 ms depois do envio (consulta a cada 10 ms; cada leitura leva uns 13 ms); a janela aparece entre 73 e 105 ms |
+| Aviso sozinho | `UNCLOAKED` nas três vezes; ao fechar, `CLOAKED` |
+| Segundo aviso com o primeiro na tela | Sem `UNCLOAKED`; `LOCATIONCHANGE` com a altura passando de 200 para 368 px, aos 166 ms |
+| Não Perturbe (ligado na máquina de teste) | O aviso comum entra na lista (29 ms) e a janela não aparece: o gatilho respeita o modo sem código. Um aviso do tipo alarme atravessa e é percebido |
+| Mensagem de um processo AppContainer, como o `ShellExperienceHost` | `PostMessage`, `SendMessage` e `WM_COPYDATA` são barrados (erro 5). Passam se a janela que recebe liberar a mensagem com `ChangeWindowMessageFilterEx`. `NotifyWinEvent` chega sem liberar nada |
+
+A DLL do mod dentro do `ShellExperienceHost` só é necessária para ocultar o aviso do Windows. Se ela precisar avisar a interface, `NotifyWinEvent` ou uma mensagem liberada servem.
+
+**Identidade do app (provada na etapa 2).**
+
+| Como o programa se registra | `AppInfo` | Nome e ícone |
+| --- | --- | --- |
+| Atalho no menu Iniciar com AppUserModelID (programa instalado comum) | Funciona | Nome do atalho. `GetLogo` volta vazio: o ícone vem de `shell:AppsFolder`, a lista que o mod já lê (`Db.byAumid`) |
+| Só no Registro (`HKCU\Software\Classes\AppUserModelId`, com nome e ícone) | Erro `80004001`, também 3 s depois | Nenhum. Título e texto são lidos |
+| Sem registro | Erro `80004001` | Nenhum. Título e texto são lidos |
+
+**Técnica escolhida:** nome de `AppInfo` e ícone da lista de apps. Quando `AppInfo` falhar, mostrar título e texto com um ícone genérico, sem nome de app (nem o nome vem).
 
 **Evitar aviso duplicado.** O Windows continuaria mostrando o dele no canto. O mod já alcança esse elemento (`ToastBackgroundBorder`, em `KindOf`, linha 7355) e poderia ocultá-lo. Só deve fazer isso com a ilha funcionando; senão a pessoa perderia avisos.
 
-**A validar antes de começar:**
-- [ ] O evento da janela de aviso chega à interface em todos os casos.
-- [ ] A leitura identifica o app também em programas comuns, não só nos da Store.
+**Ainda por verificar:**
+- [ ] Com o mod injetado: o `ToastBackgroundBorder` surge a cada aviso, inclusive empilhados, e pode ser ocultado.
+- [ ] Sem o Não Perturbe, com app em tela cheia, com a tela bloqueada e com mais de três avisos seguidos.
+- [ ] Nome e ícone de apps da Store e dos avisos do próprio Windows (a prova só leu avisos de teste).
+- [ ] Balão da área de notificação (programas antigos): não entrou na lista na prova, feita com o Não Perturbe ligado.
+- [ ] Com Não Perturbe, um app registrado só no Registro não exibiu nem o alarme. Causa não isolada.
 - [ ] O que acontece quando a permissão está negada, e como pedi-la.
 
 **Limites conhecidos:** a interface de leitura não aciona os botões do aviso nem a resposta rápida. Para isso, a pessoa abre a central do Windows.
@@ -288,9 +326,15 @@ Para publicar: subir a versão no mod, no README e no instalador, rodar `tests/v
 
 `.github/workflows/verificar.yml` roda `tests/verificar.ps1` em cada pull request e em cada push no `main`: sintaxe do instalador, versões, hash, opções e compilação para 32 bits, 64 bits e ARM64. O script usa as funções do próprio instalador e também roda localmente.
 
-### Q-3. Testes no repositório
+### Q-3. Testes no repositório (feito na etapa 2)
 
-**Prioridade 4, esforço 3.** O programa de teste e o gerador de imagens com dados fictícios não estão no repositório. Incluí-los, com imagens de referência nos dois modos e casos para busca, datas, leitura de configurações e, depois, a fila da ilha.
+`powershell -ExecutionPolicy Bypass -File tests\testar.ps1` compila o mod em 32 e 64 bits com um sistema falso em volta, sem instalar nada, e roda:
+
+- 18 casos de busca, datas, calendário e opções, em português e inglês;
+- 25 telas em claro e escuro, a 1366x768 a 100% e 2560x1600 a 150%, comparadas com as referências de `tests/referencia` (cerca de 6 MB);
+- o teste de uso em uma área de trabalho isolada: teclado, volume, painéis, menus, mudança de resolução e de tema, vazamentos e a volta da barra de tarefas.
+
+A rodada completa levou 99 s nesta máquina. Os casos da fila da ilha entram com a I-1. Como acrescentar telas e casos está em `tests/README.md`. No GitHub rodam o `verificar.ps1` e os casos; as imagens, que dependem das fontes do Windows 11, rodam só no computador.
 
 ### Q-4. Dividir o código-fonte
 

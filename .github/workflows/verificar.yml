@@ -25,3 +25,8 @@ jobs:
       # No main, a versão que o instalador baixa já precisa existir.
       - shell: powershell
         run: .\tests\verificar.ps1 -InstalarWindhawk -ExigirTag:($env:GITHUB_REF -eq 'refs/heads/main')
+
+      # Os casos de lógica (busca, datas, opções). As imagens dependem das fontes do Windows 11
+      # e rodam só no computador, com o mesmo programa.
+      - shell: powershell
+        run: .\tests\testar.ps1 -So casos

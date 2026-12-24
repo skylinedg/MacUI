@@ -8,7 +8,8 @@ powershell -ExecutionPolicy Bypass -File tests\testar.ps1
 
 Ele precisa do Windows 11 e do Windhawk instalado (usa o compilador que vem com ele), e
 compila em 32 e 64 bits. O código de saída é 0 quando tudo passa e 1 quando algo falha.
-Programas, imagens geradas e diferenças ficam em `%TEMP%\macui-testes`.
+Programas, imagens geradas e diferenças ficam em `%TEMP%\macui-testes`. O GitHub
+roda só os casos.
 
 | Parte | O que faz |
 | --- | --- |
