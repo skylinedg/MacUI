@@ -17,7 +17,11 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
 & {
     $ErrorActionPreference = 'Stop'
 
-    $RepoRaw = 'https://raw.githubusercontent.com/skylinedg/MacUI/main'
+    $RepoRaw = 'https://raw.githubusercontent.com/skylinedg/MacUI'
+    # A versão que este instalador baixa e o SHA-256 do macui.wh.cpp dela. Mudam juntos, no
+    # commit que recebe a tag; tests/verificar.ps1 confere os dois.
+    $ModVersion = '2.4.4'
+    $ModHash = '8a07f4eeec88f7d4e74e052010c94fbba8280a2e4ba5d28c600f7fdecf1b7083'
     $ModId = 'local@macui'
     $OldModIds = 'local@macui-shell', 'local@macui-windows'
     $Portuguese = (Get-UICulture).TwoLetterISOLanguageName -eq 'pt'
@@ -279,8 +283,8 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
         }
     }
 
-    # Roda um programa sem mostrar a saída dele, só a animação.
-    function Invoke-Quietly($file, $arguments, $folder, $id, $detail, [scriptblock]$progress) {
+    # Inicia um programa sem janela, lendo a saída dele enquanto roda.
+    function Start-Quietly($file, $arguments, $folder) {
         $info = New-Object Diagnostics.ProcessStartInfo $file, $arguments
         if ($folder) { $info.WorkingDirectory = $folder }
         $info.UseShellExecute = $false
@@ -288,11 +292,23 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
         $info.RedirectStandardOutput = $true
         $info.RedirectStandardError = $true
         $process = [Diagnostics.Process]::Start($info)
-        $output = $process.StandardOutput.ReadToEndAsync()
-        $errors = $process.StandardError.ReadToEndAsync()
-        Wait-Step $id $detail { $process.HasExited } $progress
-        $process.WaitForExit()
-        [pscustomobject]@{ Code = $process.ExitCode; Text = $output.Result + $errors.Result }
+        [pscustomobject]@{
+            Process = $process
+            Output  = $process.StandardOutput.ReadToEndAsync()
+            Errors  = $process.StandardError.ReadToEndAsync()
+        }
+    }
+
+    function Get-RunResult($run) {
+        $run.Process.WaitForExit()
+        [pscustomobject]@{ Code = $run.Process.ExitCode; Text = $run.Output.Result + $run.Errors.Result }
+    }
+
+    # Roda um programa sem mostrar a saída dele, só a animação.
+    function Invoke-Quietly($file, $arguments, $folder, $id, $detail, [scriptblock]$progress) {
+        $run = Start-Quietly $file $arguments $folder
+        Wait-Step $id $detail { $run.Process.HasExited } $progress
+        Get-RunResult $run
     }
 
     function Install-Windhawk {
@@ -400,37 +416,77 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
         $settings
     }
 
+    # Quantas compilações cabem ao mesmo tempo. Cada uma usa até cerca de 1 GB de memória.
+    function Get-BuildSlots {
+        if ([Environment]::ProcessorCount -lt 4) { return 1 }
+        $freeMB = try { (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024 } catch { 0 }
+        [Math]::Max(1, [int][Math]::Floor(($freeMB - 512) / 1024))
+    }
+
     # Compila como o editor do Windhawk, uma DLL por arquitetura, em uma pasta temporária.
     function Build-Mod($wh, $meta, $sourcePath, $folder, $dllName) {
         $targets = [ordered]@{ '32' = 'i686-w64-mingw32'; '64' = 'x86_64-w64-mingw32' }
         if (Get-Arm64) { $targets['arm64'] = 'aarch64-w64-mingw32' }
         $clang = Join-Path $wh.Compiler 'bin\clang++.exe'
-        $label = T 'preparando... (cerca de 1 minuto)' 'preparing... (about 1 minute)'
-        $done = 0
-        foreach ($arch in $targets.Keys) {
-            [void](New-Item -ItemType Directory -Force (Join-Path $folder $arch))
-            $dll = Join-Path $folder "$arch\$dllName"
-            $lib = Join-Path $wh.Engine "$arch\windhawk.lib"
-            $arguments = @(
-                '-std=c++23 -O2 -shared -DUNICODE -D_UNICODE'
-                '-DWINVER=0x0A00 -D_WIN32_WINNT=0x0A00 -D_WIN32_IE=0x0A00 -DNTDDI_VERSION=0x0A000008'
-                '-D__USE_MINGW_ANSI_STDIO=0 -DWH_MOD'
-                "-DWH_MOD_ID=L\`"$ModId\`" -DWH_MOD_VERSION=L\`"$($meta.version)\`""
-                "`"$lib`" -x c++ `"$sourcePath`" -include windhawk_api.h -target $($targets[$arch])"
-                "-Wl,--export-all-symbols -o `"$dll`""
-                $meta.compilerOptions
-            ) -join ' '
-            # O compilador não informa o andamento: a barra segue o tempo habitual de cada parte.
-            $clock = [Diagnostics.Stopwatch]::StartNew()
-            $result = Invoke-Quietly $clang $arguments $wh.Compiler 'mod' $label {
-                ($done + [Math]::Min(0.95, $clock.Elapsed.TotalSeconds / 25)) / $targets.Count
+        $label = T 'preparando... (menos de 1 minuto)' 'preparing... (under 1 minute)'
+        $slots = Get-BuildSlots
+        $waiting = [Collections.Queue]@($targets.Keys)
+        $builds = @{}
+        # O compilador não informa o andamento: a barra segue o tempo habitual de cada parte.
+        $progress = {
+            $sum = 0
+            foreach ($b in $builds.Values) {
+                $sum += if ($b.Run.Process.HasExited) { 1 } else { [Math]::Min(0.95, $b.Clock.Elapsed.TotalSeconds / 28) }
             }
-            if ($result.Code -ne 0 -or !(Test-Path $dll)) {
-                $log = Join-Path $env:TEMP 'MacUI-erro.log'
-                [IO.File]::WriteAllText($log, $result.Text)
-                throw (T "O MacUI não compilou ($arch bits). Detalhes em $log" "MacUI did not compile ($arch-bit). Details in $log")
+            $sum / $targets.Count
+        }
+        try {
+            while ($waiting.Count -or @($builds.Values | Where-Object { !$_.Checked }).Count) {
+                while ($waiting.Count -and @($builds.Values | Where-Object { !$_.Checked }).Count -lt $slots) {
+                    $arch = $waiting.Dequeue()
+                    [void](New-Item -ItemType Directory -Force (Join-Path $folder $arch))
+                    $dll = Join-Path $folder "$arch\$dllName"
+                    $lib = Join-Path $wh.Engine "$arch\windhawk.lib"
+                    $arguments = @(
+                        '-std=c++23 -O2 -shared -DUNICODE -D_UNICODE'
+                        '-DWINVER=0x0A00 -D_WIN32_WINNT=0x0A00 -D_WIN32_IE=0x0A00 -DNTDDI_VERSION=0x0A000008'
+                        '-D__USE_MINGW_ANSI_STDIO=0 -DWH_MOD'
+                        "-DWH_MOD_ID=L\`"$ModId\`" -DWH_MOD_VERSION=L\`"$($meta.version)\`""
+                        "`"$lib`" -x c++ `"$sourcePath`" -include windhawk_api.h -target $($targets[$arch])"
+                        "-Wl,--export-all-symbols -o `"$dll`""
+                        $meta.compilerOptions
+                    ) -join ' '
+                    $builds[$arch] = @{
+                        Dll     = $dll
+                        Run     = Start-Quietly $clang $arguments $wh.Compiler
+                        Clock   = [Diagnostics.Stopwatch]::StartNew()
+                        Checked = $false
+                    }
+                }
+                Wait-Step 'mod' $label {
+                    @($builds.Values | Where-Object { !$_.Checked -and $_.Run.Process.HasExited }).Count
+                } $progress
+                foreach ($arch in @($builds.Keys)) {
+                    $build = $builds[$arch]
+                    if ($build.Checked -or !$build.Run.Process.HasExited) { continue }
+                    $build.Checked = $true
+                    $result = Get-RunResult $build.Run
+                    if ($result.Code -ne 0 -or !(Test-Path $build.Dll)) {
+                        $log = Join-Path $env:TEMP 'MacUI-erro.log'
+                        [IO.File]::WriteAllText($log, $result.Text)
+                        $name = if ($arch -eq 'arm64') { 'ARM64' } else { "$arch bits" }
+                        throw (T "O MacUI não compilou ($name). Detalhes em $log" "MacUI did not compile ($name). Details in $log")
+                    }
+                }
             }
-            $done++
+        } finally {
+            # Se uma parte falhou, as outras não têm mais utilidade.
+            foreach ($build in $builds.Values) {
+                if (!$build.Run.Process.HasExited) {
+                    # Com /T, para incluir o processo que o clang abre para compilar.
+                    [void](Invoke-Quietly "$env:SystemRoot\System32\taskkill.exe" "/T /F /PID $($build.Run.Process.Id)" $null 'mod' $label)
+                }
+            }
         }
         @($targets.Keys)
     }
@@ -534,6 +590,17 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
         }
     }
 
+    # Baixa a versão publicada e só segue se o arquivo for exatamente o que foi publicado.
+    function Get-ModSource($path) {
+        $download = (New-Object Net.WebClient).DownloadFileTaskAsync("$RepoRaw/v$ModVersion/macui.wh.cpp", $path)
+        Wait-Step 'mod' (T 'baixando...' 'downloading...') { $download.IsCompleted }
+        $download.GetAwaiter().GetResult()
+        if ((Get-FileHash $path -Algorithm SHA256).Hash -ne $ModHash) {
+            throw (T 'O arquivo do MacUI chegou diferente do publicado, e nada foi instalado. Tente de novo mais tarde.' `
+                    'The MacUI file does not match the published one, so nothing was installed. Try again later.')
+        }
+    }
+
     function Install-Mod($wh, $work) {
         $sourcePath = Join-Path $work 'macui.wh.cpp'
         # Em um clone do repositório, usa o código que está ao lado do instalador.
@@ -541,9 +608,7 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
         if ($local -and (Test-Path $local)) {
             Copy-Item $local $sourcePath
         } else {
-            $download = (New-Object Net.WebClient).DownloadFileTaskAsync("$RepoRaw/macui.wh.cpp", $sourcePath)
-            Wait-Step 'mod' (T 'baixando...' 'downloading...') { $download.IsCompleted }
-            $download.GetAwaiter().GetResult()
+            Get-ModSource $sourcePath
         }
         $source = [IO.File]::ReadAllText($sourcePath)
         $meta = Get-ModMetadata $source
@@ -624,7 +689,7 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
             $run = "& '$($ScriptFile -replace "'", "''")'"
         } else {
             $policy = ''
-            $run = "irm $RepoRaw/install.ps1 | iex"
+            $run = "irm $RepoRaw/main/install.ps1 | iex"
         }
         $stopped = T 'O instalador parou antes de terminar. Rode o comando de novo.' `
                      'The installer stopped before finishing. Run the command again.'

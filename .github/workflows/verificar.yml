@@ -1,0 +1,27 @@
+name: Verificar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verificar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # traz as tags, para conferir o hash da versão publicada
+          persist-credentials: false
+      # No main, a versão que o instalador baixa já precisa existir.
+      - shell: powershell
+        run: .\tests\verificar.ps1 -InstalarWindhawk -ExigirTag:($env:GITHUB_REF -eq 'refs/heads/main')

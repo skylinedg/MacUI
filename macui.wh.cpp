@@ -3,7 +3,7 @@
 // @name            MacUI
 // @description     Gives Windows 11 a macOS look: menu bar, Dock, Start menu, Control Center, context menus, File Explorer and window buttons, in light and dark modes
 // @description:pt-BR Deixa o Windows 11 no estilo macOS: barra de menus, Dock, menu Iniciar, Central de Controle, menus de contexto, Explorador e botões de janela, nos modos claro e escuro
-// @version         2.4.3
+// @version         2.4.4
 // @author          skylinedg
 // @github          https://github.com/skylinedg
 // @license         MIT
@@ -3051,6 +3051,12 @@ static bool ForegroundCoversDock() {
     return pid != GetCurrentProcessId() && IntersectRect(&both, &r, &dock);
 }
 
+// "Efeitos de animação" desligado no Windows: tudo muda de estado sem movimento.
+static bool ReduceMotion() {
+    BOOL on = TRUE;
+    return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0) && !on;
+}
+
 static void UpdateDockVisibility() {
     if (!D.win.hwnd)
         return;
@@ -3070,9 +3076,10 @@ static void DockAnimate() {
     ULONGLONG now = GetTickCount64();
     float dt = last && now - last < 100 ? (now - last) / 1000.f : .016f;
     last = now;
+    bool still = ReduceMotion();
     auto step = [&](float& v, float to, float speed) {
         v += (to - v) * (1 - expf(-dt * speed));
-        if (fabsf(to - v) < .004f)
+        if (still || fabsf(to - v) < .004f)
             v = to;
         return v != to;
     };
@@ -3086,6 +3093,8 @@ static void DockAnimate() {
 }
 
 static void Bounce(DockItem& it) {
+    if (ReduceMotion())
+        return;
     auto a = G->comp.CreateScalarKeyFrameAnimation();
     float h = it.vis.Size().y * .4f;
     auto up = G->comp.CreateCubicBezierEasingFunction({.2f, .6f}, {.4f, 1});
@@ -3260,6 +3269,17 @@ static void CheckTrash(bool force) {
 
 std::vector<HWND> g_appWindows;  // as que o Dock já conhece
 
+// No modo sempre visível, reserva o espaço que o Dock ocupa de fato.
+static void SetDockSpace() {
+    if (!D.appbar)
+        return;
+    APPBARDATA d{sizeof d};
+    d.hWnd = D.hit;
+    d.uEdge = ABE_BOTTOM;
+    d.rc = {g_mon.left, g_mon.bottom - (int)(DockHeight() + DockMargin() * 1.5f), g_mon.right, g_mon.bottom};
+    SHAppBarMessage(ABM_SETPOS, &d);
+}
+
 static void PaintDockFrame();
 static void SetDockInsets();
 static float DockFit();
@@ -3345,6 +3365,7 @@ static void RefreshDock() {
         D.fit = fit;
         PaintDockFrame();
         SetDockInsets();
+        SetDockSpace();
         for (auto& i : D.items)
             i->drawn = false;
     }
@@ -3592,9 +3613,7 @@ static void CreateDock() {
         d.hWnd = D.hit;
         d.uCallbackMessage = WM_APP_APPBAR;
         D.appbar = SHAppBarMessage(ABM_NEW, &d);
-        d.uEdge = ABE_BOTTOM;
-        d.rc = {g_mon.left, g_mon.bottom - (int)(DockHeight() + DockMargin() * 1.5f), g_mon.right, g_mon.bottom};
-        SHAppBarMessage(ABM_SETPOS, &d);
+        SetDockSpace();
     }
     RefreshDock();
     ShowWindow(vis, SW_SHOWNOACTIVATE);
@@ -4056,10 +4075,14 @@ static void FadeOut(GlassWin& win) {
     SetWindowLongW(h, GWL_EXSTYLE, GetWindowLongW(h, GWL_EXSTYLE) | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE);
     if (GetForegroundWindow() == h)
         SetForegroundWindow(TargetReady() ? g_fg : GetShellWindow());
-    auto a = G->comp.CreateScalarKeyFrameAnimation();
-    a.InsertKeyFrame(1, 0);
-    a.Duration(std::chrono::milliseconds(110));
-    win.root.StartAnimation(L"Opacity", a);
+    if (ReduceMotion()) {
+        win.root.Opacity(0);
+    } else {
+        auto a = G->comp.CreateScalarKeyFrameAnimation();
+        a.InsertKeyFrame(1, 0);
+        a.Duration(std::chrono::milliseconds(110));
+        win.root.StartAnimation(L"Opacity", a);
+    }
     g_fading.push_back(win);
     win = GlassWin();
     SetTimer(h, 99, 130, EndFade);
@@ -4187,18 +4210,20 @@ void Panel::Show(float nw, float nh, int nx, int ny, bool focus) {
     win.root.Children().InsertAtBottom(shadow);
     Place(nw, nh, nx, ny);
     Paint();
-    auto ease = G->comp.CreateCubicBezierEasingFunction({.2f, .8f}, {.2f, 1});
-    auto a = G->comp.CreateScalarKeyFrameAnimation();
-    a.InsertKeyFrame(0, 0);
-    a.InsertKeyFrame(1, 1, ease);
-    a.Duration(std::chrono::milliseconds(140));
-    auto z = G->comp.CreateVector3KeyFrameAnimation();
-    z.InsertKeyFrame(0, {.965f, .965f, 1});
-    z.InsertKeyFrame(1, {1, 1, 1}, ease);
-    z.Duration(std::chrono::milliseconds(190));
-    win.root.CenterPoint({(w / 2 + kMargin) * g_scale, (h / 2 + kMargin) * g_scale, 0});
-    win.root.StartAnimation(L"Opacity", a);
-    win.root.StartAnimation(L"Scale", z);
+    if (!ReduceMotion()) {
+        auto ease = G->comp.CreateCubicBezierEasingFunction({.2f, .8f}, {.2f, 1});
+        auto a = G->comp.CreateScalarKeyFrameAnimation();
+        a.InsertKeyFrame(0, 0);
+        a.InsertKeyFrame(1, 1, ease);
+        a.Duration(std::chrono::milliseconds(140));
+        auto z = G->comp.CreateVector3KeyFrameAnimation();
+        z.InsertKeyFrame(0, {.965f, .965f, 1});
+        z.InsertKeyFrame(1, {1, 1, 1}, ease);
+        z.Duration(std::chrono::milliseconds(190));
+        win.root.CenterPoint({(w / 2 + kMargin) * g_scale, (h / 2 + kMargin) * g_scale, 0});
+        win.root.StartAnimation(L"Opacity", a);
+        win.root.StartAnimation(L"Scale", z);
+    }
     SetWindowPos(h_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
     if (focus)
         ForceForeground(h_);
@@ -5570,6 +5595,10 @@ static void UpdateWidgetVisibility() {
         if (to == shown[i])
             continue;
         shown[i] = to;
+        if (ReduceMotion()) {
+            w[i]->root.Opacity(to);
+            continue;
+        }
         auto a = G->comp.CreateScalarKeyFrameAnimation();
         a.InsertKeyFrame(1, to);
         a.Duration(std::chrono::milliseconds(covered ? 120 : 220));
@@ -6468,7 +6497,7 @@ static void StartKey(UINT m, WPARAM w) {
             N.q.blink = !N.q.blink;
         if (w == 2) {
             N.scroll += (N.target - N.scroll) * .32f;
-            if (fabsf(N.target - N.scroll) < .5f) {
+            if (fabsf(N.target - N.scroll) < .5f || ReduceMotion()) {
                 N.scroll = N.target;
                 KillTimer(N.p.win.hwnd, 2);
             }
@@ -6692,6 +6721,13 @@ static void OnHotkey(int k) {
     }
 }
 
+// Ao bloquear a tela, a tecla Windows é solta fora do alcance do gancho.
+std::atomic<bool> g_desktopSwitched;
+
+static void CALLBACK DesktopSwitched(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD) {
+    g_desktopSwitched = true;
+}
+
 static LRESULT CALLBACK KeyHook(int code, WPARAM w, LPARAM l) {
     static bool win, combo, swallowed;
     auto* k = (KBDLLHOOKSTRUCT*)l;
@@ -6701,7 +6737,11 @@ static LRESULT CALLBACK KeyHook(int code, WPARAM w, LPARAM l) {
     bool down = w == WM_KEYDOWN || w == WM_SYSKEYDOWN;
     auto held = [](int v) { return GetAsyncKeyState(v) < 0; };
     auto post = [](int what) { PostMessageW(g_ctl, WM_APP_HOTKEY, (WPARAM)what, 0); };
-    if (vk == VK_LWIN || vk == VK_RWIN) {
+    bool isWin = vk == VK_LWIN || vk == VK_RWIN;
+    // Uma soltura perdida deixaria a tecla Windows "presa" até o próximo toque.
+    if (g_desktopSwitched.exchange(false) || (win && (down || !isWin) && !held(VK_LWIN) && !held(VK_RWIN)))
+        win = combo = swallowed = false;
+    if (isWin) {
         if (down && !win) {
             win = true;
             swallowed = false;
@@ -6747,9 +6787,12 @@ static LRESULT CALLBACK KeyHook(int code, WPARAM w, LPARAM l) {
 
 static DWORD WINAPI KeyThread(void*) {
     HHOOK h = SetWindowsHookExW(WH_KEYBOARD_LL, KeyHook, g_inst, 0);
+    HWINEVENTHOOK desk = SetWinEventHook(EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_DESKTOPSWITCH, nullptr, DesktopSwitched, 0, 0, WINEVENT_OUTOFCONTEXT);
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0)
         DispatchMessageW(&m);
+    if (desk)
+        UnhookWinEvent(desk);
     UnhookWindowsHookEx(h);
     return 0;
 }
