@@ -3,7 +3,7 @@
 // @name            MacUI
 // @description     Gives Windows 11 a macOS look: menu bar, Dock, Start menu, Control Center, context menus, File Explorer and window buttons, in light and dark modes
 // @description:pt-BR Deixa o Windows 11 no estilo macOS: barra de menus, Dock, menu Iniciar, Central de Controle, menus de contexto, Explorador e botões de janela, nos modos claro e escuro
-// @version         2.3
+// @version         2.4
 // @author          skylinedg
 // @github          https://github.com/skylinedg
 // @license         MIT
@@ -31,6 +31,8 @@ Turns Windows 11 into a macOS-style environment, in light and dark modes.
 * Finder-style **File Explorer**: single toolbar, tabs, sidebar and blue folders.
 * **Red, yellow and green buttons** on windows.
 * Weather and calendar **widgets**, a volume indicator and an *About Windows* window.
+* The MacUI glass on the Windows **notifications, calendar, Project and Cast** panels.
+* Right-click a recent file to copy, cut, share, compress, or send it to the Recycle Bin.
 
 When disabled, the mod restores the taskbar, the theme and the wallpaper.
 
@@ -63,10 +65,11 @@ when Windows is in Portuguese, and in English for all other languages.
 
 ## Privacy
 
-The weather widget queries the public API of open-meteo.com and sends only the name of
-the configured city. *Search the web*, in the Start menu, opens a Google search for the
-typed text in the browser, and only when you choose that option. No other data leaves the
-computer.
+The weather widget gets the forecast from open-meteo.com. To find where you are, it uses
+the Windows location, when that is on, or your internet address, looked up at
+bigdatacloud.net; with a city set in the options, only the city name is sent. *Search the
+web*, in the Start menu, opens a Google search for the typed text in the browser, and only
+when you choose that option. No other data leaves the computer.
 
 ---
 
@@ -87,6 +90,10 @@ Transforma o Windows 11 em um ambiente no estilo macOS, nos modos claro e escuro
   pastas azuis.
 * **Botões vermelho, amarelo e verde** nas janelas.
 * **Widgets** de clima e calendário, indicador de volume e *Sobre o Windows*.
+* O vidro do MacUI nos painéis de **notificações, calendário, Projetar e Transmitir** do
+  Windows.
+* Com o botão direito em um arquivo recente: copiar, recortar, compartilhar, compactar ou
+  mandar para a Lixeira.
 
 Ao ser desativado, o mod restaura a barra de tarefas, o tema e o papel de parede.
 
@@ -119,10 +126,11 @@ está em português e em inglês nos demais.
 
 ## Privacidade
 
-O widget de clima consulta a API pública open-meteo.com e envia somente o nome da
-cidade configurada. *Buscar na Web*, no menu Iniciar, abre no navegador uma pesquisa do
-Google com o texto digitado, e só quando você escolhe essa opção. Nenhum outro dado sai do
-computador.
+O widget de clima busca a previsão no open-meteo.com. Para saber onde você está, usa a
+localização do Windows, quando ligada, ou o seu endereço de internet, consultado no
+bigdatacloud.net; com uma cidade informada nas opções, envia somente o nome dela. *Buscar
+na Web*, no menu Iniciar, abre no navegador uma pesquisa do Google com o texto digitado, e
+só quando você escolhe essa opção. Nenhum outro dado sai do computador.
 */
 // ==/WindhawkModReadme==
 
@@ -179,6 +187,11 @@ computador.
 - volumeIndicator: true
   $name: MacUI volume indicator
   $name:pt-BR: Indicador de volume do MacUI
+- windowsPanels: true
+  $name: MacUI look on the Windows panels
+  $name:pt-BR: Visual do MacUI nos painéis do Windows
+  $description: Notifications, calendar, Project (Win+P) and Cast (Win+K)
+  $description:pt-BR: Notificações, calendário, Projetar (Win+P) e Transmitir (Win+K)
 - dock: true
   $name: Dock
   $name:pt-BR: Dock
@@ -210,23 +223,29 @@ computador.
 - dockTaskbarPins: true
   $name: Include the apps pinned to the taskbar
   $name:pt-BR: Incluir os apps fixados na barra de tarefas
-- dockItems: [start, explorer, copilot, settings, terminal, photos]
-  $name: Dock apps
-  $name:pt-BR: Apps do Dock
+- dockExtraApps: [start]
+  $name: Dock apps besides the taskbar ones
+  $name:pt-BR: Apps do Dock além dos da barra de tarefas
   $description: >-
-    Ready-made names: start, explorer, edge, word, excel, copilot, store, settings,
-    terminal, photos. Also accepts the path of a program or an AppUserModelID.
-    Apps that are not installed are ignored
+    They come before the apps pinned to the taskbar. Ready-made names: start, explorer,
+    edge, word, excel, copilot, store, settings, terminal, photos. Also accepts the path
+    of a program or an AppUserModelID. Apps that are not installed are ignored
   $description:pt-BR: >-
-    Nomes prontos: start, explorer, edge, word, excel, copilot, store, settings,
-    terminal, photos. Também aceita o caminho de um programa ou um AppUserModelID.
-    Apps não instalados são ignorados
+    Aparecem antes dos apps fixados na barra de tarefas. Nomes prontos: start, explorer,
+    edge, word, excel, copilot, store, settings, terminal, photos. Também aceita o caminho
+    de um programa ou um AppUserModelID. Apps não instalados são ignorados
 - widgetWeather: true
   $name: Weather widget
   $name:pt-BR: Widget de clima
-- weatherCity: Rio de Janeiro
+- weatherLocation: ""
   $name: Weather city
   $name:pt-BR: Cidade do clima
+  $description: >-
+    Empty finds where you are: the Windows location, when it is on, or your internet
+    address. Type a city name to pin it
+  $description:pt-BR: >-
+    Vazio descobre onde você está: a localização do Windows, quando ligada, ou o seu
+    endereço de internet. Informe o nome de uma cidade para fixá-la
 - widgetCalendar: true
   $name: Calendar widget
   $name:pt-BR: Widget de calendário
@@ -325,18 +344,34 @@ computador.
 #include <windows.ui.composition.interop.h>
 #include <winioctl.h>
 #include <wlanapi.h>
+#ifdef _WIN64
+#include <ocidl.h>
+#include <xamlom.h>
+#endif
+#undef GetCurrentTime  // colide com um método dos cabeçalhos do XAML
 
+#include <winrt/Windows.ApplicationModel.DataTransfer.h>
+#include <winrt/Windows.Data.Json.h>
 #include <winrt/Windows.Devices.Enumeration.h>
+#include <winrt/Windows.Devices.Geolocation.h>
 #include <winrt/Windows.Devices.Radios.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Foundation.Numerics.h>
 #include <winrt/Windows.Graphics.DirectX.h>
 #include <winrt/Windows.Media.Control.h>
+#include <winrt/Windows.Storage.h>
 #include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Windows.UI.Composition.Desktop.h>
 #include <winrt/Windows.UI.Composition.h>
 #include <winrt/Windows.UI.h>
+#ifdef _WIN64
+#include <winrt/Windows.UI.Core.h>
+#include <winrt/Windows.UI.Xaml.h>
+#include <winrt/Windows.UI.Xaml.Controls.h>
+#include <winrt/Windows.UI.Xaml.Controls.Primitives.h>
+#include <winrt/Windows.UI.Xaml.Media.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -363,6 +398,12 @@ struct ICompDesktopInterop : IUnknown {
     virtual HRESULT __stdcall EnsureOnThread(DWORD) = 0;
 };
 __CRT_UUID_DECL(ICompDesktopInterop, 0x29E691FA, 0x4567, 0x4DCA, 0xB3, 0x19, 0xD0, 0xF2, 0x07, 0xEB, 0x68, 0x07)
+
+struct IShareInterop : IUnknown {  // IDataTransferManagerInterop
+    virtual HRESULT __stdcall GetForWindow(HWND, REFIID, void**) = 0;
+    virtual HRESULT __stdcall ShowShareUIForWindow(HWND) = 0;
+};
+__CRT_UUID_DECL(IShareInterop, 0x3A3DCD6C, 0x3EAB, 0x43DC, 0xBC, 0xDE, 0x45, 0x67, 0x1C, 0xE8, 0x00, 0xC8)
 
 struct ICompSurfaceInterop : IUnknown {
     virtual HRESULT __stdcall BeginDraw(const RECT*, REFIID, void**, POINT*) = 0;
@@ -902,7 +943,13 @@ static void LoadSettings() {
     S.wallpaper = StrSetting(L"wallpaper");
     S.font = StrSetting(L"font");
     S.dockMode = StrSetting(L"dockBehavior");
-    S.city = StrSetting(L"weatherCity");
+    S.city = StrSetting(L"weatherLocation");
+    if (S.city.empty()) {
+        // Quem já tinha escolhido outra cidade na versão anterior continua com ela.
+        std::wstring old = StrSetting(L"weatherCity");
+        if (old != L"Rio de Janeiro")
+            S.city = old;
+    }
     S.aboutModel = StrSetting(L"aboutModel");
     S.aboutVersion = StrSetting(L"aboutVersion");
     S.aboutTagline = StrSetting(L"aboutTagline");
@@ -917,14 +964,14 @@ static void LoadSettings() {
     S.indicators = Wh_GetIntSetting(L"dockIndicators");
     S.runningApps = Wh_GetIntSetting(L"dockRunningApps");
     S.taskbarPins = Wh_GetIntSetting(L"dockTaskbarPins");
-    S.weather = Wh_GetIntSetting(L"widgetWeather") && !S.city.empty();
+    S.weather = Wh_GetIntSetting(L"widgetWeather");
     S.calendar = Wh_GetIntSetting(L"widgetCalendar");
     S.barHeight = std::clamp(Wh_GetIntSetting(L"menuBarHeight"), 24, 60);
     S.iconSize = std::clamp(Wh_GetIntSetting(L"dockSize"), 24, 128);
     S.magnification = std::clamp(Wh_GetIntSetting(L"dockMagnification"), 100, 250);
     S.dockApps.clear();
     for (int i = 0; i < 100; i++) {
-        PCWSTR p = Wh_GetStringSetting(L"dockItems[%d]", i);
+        PCWSTR p = Wh_GetStringSetting(L"dockExtraApps[%d]", i);
         std::wstring s = p ? p : L"";
         Wh_FreeStringSetting(p);
         if (s.empty())
@@ -2313,7 +2360,7 @@ static void OpenAbout() {
     }
     LoadAboutInfo();
     int w = (int)(kAboutW * g_scale), h = (int)(kAboutH * g_scale);
-    int x = (g_mon.left + g_mon.right - w) / 2, y = (g_mon.top + g_mon.bottom - h) / 2;
+    int x = (g_mon.left + g_mon.right - w) / 2, y = g_mon.top + (int)((g_mon.bottom - g_mon.top - h) * .4f);
     HWND wnd = MakeWindow(L"MacUI.About", SafeProc<AboutProc>, WS_EX_NOREDIRECTIONBITMAP | WS_EX_APPWINDOW,
                           WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, {x, y, x + w, y + h});
     SetWindowTextW(wnd, Tr(L"Sobre o Windows", L"About Windows"));
@@ -2843,11 +2890,12 @@ struct Dock {
     bool inside = false, trashFull = false, appbar = false;
     float mouseX = 0, mag = 0, slide = 0, slideTo = 0;  // slide: 0 visível, 1 oculto
     float left = 0, width = 0;
+    float fit = 1;  // encolhe os ícones quando eles não cabem na largura da tela
     int W = 0, H = 0;
     RECT hitRect{};
 } D;
 
-static float IconPx() { return S.iconSize * g_scale; }
+static float IconPx() { return S.iconSize * g_scale * D.fit; }
 static float DockPadY() { return IconPx() * .29f; }
 static float DockHeight() { return IconPx() + DockPadY() * 2; }
 static float DockMargin() { return 10 * g_scale; }
@@ -3125,25 +3173,33 @@ static AppPtr AppFromToken(const std::wstring& t) {
     return AppFromExe(p);
 }
 
-FILETIME g_pinsStamp;  // versão da pasta de fixados já lida
+std::vector<BYTE> g_pinsData;  // a lista de fixados já lida
 
+// Os fixados da barra de tarefas, na ordem em que estão nela. A lista oficial fica
+// no registro e inclui os apps da Store, que não criam atalho na pasta TaskBar.
+// Cada item é um byte, o tamanho e o identificador do shell; 0xFF termina.
 static std::vector<AppPtr> TaskbarPins() {
-    std::vector<AppPtr> v;
-    WCHAR dir[MAX_PATH];
-    if (FAILED(SHGetFolderPathW(nullptr, CSIDL_APPDATA, nullptr, 0, dir)))
-        return v;
-    std::wstring base = std::wstring(dir) + L"\\Microsoft\\Internet Explorer\\Quick Launch\\User Pinned\\TaskBar\\";
+    constexpr PCWSTR key = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Taskband";
     static std::vector<AppPtr> cache;
-    WIN32_FILE_ATTRIBUTE_DATA fa{};
-    if (GetFileAttributesExW(base.c_str(), GetFileExInfoStandard, &fa) && !CompareFileTime(&fa.ftLastWriteTime, &g_pinsStamp))
+    DWORD cb = 0;
+    if (RegGetValueW(HKEY_CURRENT_USER, key, L"Favorites", RRF_RT_REG_BINARY, nullptr, nullptr, &cb) || !cb)
+        return {};
+    std::vector<BYTE> data(cb);
+    if (RegGetValueW(HKEY_CURRENT_USER, key, L"Favorites", RRF_RT_REG_BINARY, nullptr, data.data(), &cb))
+        return {};
+    data.resize(cb);
+    if (data == g_pinsData)
         return cache;
-    WIN32_FIND_DATAW fd;
-    HANDLE f = FindFirstFileW((base + L"*.lnk").c_str(), &fd);
-    if (f == INVALID_HANDLE_VALUE)
-        return v;
-    do {
+    std::vector<AppPtr> v;
+    for (size_t i = 0; i + 5 < data.size() && data[i] != 0xFF;) {
+        DWORD size;
+        memcpy(&size, &data[i + 1], sizeof size);
+        if (size < 2 || size > data.size() - i - 5)
+            break;
+        std::vector<BYTE> id(data.begin() + i + 5, data.begin() + i + 5 + size);
+        i += 5 + size;
         com_ptr<IShellItem2> it;
-        if (FAILED(SHCreateItemFromParsingName((base + fd.cFileName).c_str(), nullptr, IID_PPV_ARGS(it.put()))))
+        if (FAILED(SHCreateItemFromIDList((PCIDLIST_ABSOLUTE)id.data(), IID_PPV_ARGS(it.put()))))
             continue;
         AppPtr a = FindAumid(PropStr(it.get(), kPropAumid));
         if (!a)
@@ -3151,9 +3207,8 @@ static std::vector<AppPtr> TaskbarPins() {
                 a = AppFromExe(t);
         if (a)
             v.push_back(a);
-    } while (FindNextFileW(f, &fd));
-    FindClose(f);
-    g_pinsStamp = fa.ftLastWriteTime;
+    }
+    g_pinsData = std::move(data);
     cache = v;
     return v;
 }
@@ -3204,6 +3259,10 @@ static void CheckTrash(bool force) {
 }
 
 std::vector<HWND> g_appWindows;  // as que o Dock já conhece
+
+static void PaintDockFrame();
+static void SetDockInsets();
+static float DockFit();
 
 static void RefreshDock() {
     std::erase_if(g_resolved, [](auto& i) { return !IsWindow(i.first); });
@@ -3282,6 +3341,13 @@ static void RefreshDock() {
                 D.body.Children().Remove(i->dot);
         }
     D.items = std::move(next);
+    if (float fit = DockFit(); fabsf(fit - D.fit) > .005f) {
+        D.fit = fit;
+        PaintDockFrame();
+        SetDockInsets();
+        for (auto& i : D.items)
+            i->drawn = false;
+    }
     for (auto& i : D.items) {
         if (!i->box) {
             i->box = G->comp.CreateContainerVisual();
@@ -3447,10 +3513,44 @@ static void PaintDockFrame() {
         cv.dc->DrawRoundedRectangle({{o, o, bw - o, bh - o}, rad - o, rad - o}, g.get(), g_scale);
     });
     D.dotSurf.Draw(dp, dp, 1, [&](Canvas& cv) { cv.Dot(dp / 2.f, dp / 2.f, 2.1f * g_scale, T.dark ? C(0xFFFFFF, .85f) : C(0x0B1B33, .75f)); });
+    float m = 40 * g_scale, H = DockHeight();
+    D.shadowSurf.Draw((int)(bw + m * 2), (int)(H + m * 2), 1, [&](Canvas& cv) {
+        for (int i = 14; i >= 0; i--) {
+            float e = i * 2.f * g_scale;
+            cv.Fill({m - e, m - e + 6 * g_scale, m + bw + e, m + H + e + 4 * g_scale}, rad + e, C(0x04142E, .011f));
+        }
+    });
+}
+
+// Onde a borda e a sombra podem ser esticadas depende do tamanho dos cantos.
+static void SetDockInsets() {
+    float rad = IconPx() * .46f, m = 40 * g_scale;
+    auto set = [](const wuc::SpriteVisual& v, float side, float top) {
+        if (auto n = v.Brush().try_as<wuc::CompositionNineGridBrush>()) {
+            n.LeftInset(side + 2);
+            n.RightInset(side + 2);
+            n.TopInset(top);
+            n.BottomInset(top);
+        }
+    };
+    set(D.border, rad, rad);
+    set(D.shadow, m + rad, m + rad);
+}
+
+// Com muitos apps, os ícones diminuem até o Dock caber, sobrando lugar para a ampliação.
+static float DockFit() {
+    float icons = 0, seps = 0;
+    for (auto& i : D.items)
+        (i->kind == Kind::Sep ? seps : icons)++;
+    float full = S.iconSize * g_scale, n = icons + seps;
+    float units = icons + .35f * std::max(n - 1, 0.f) + .6f + (S.magnification / 100.f - 1) * 2.2f;
+    float room = D.W - 2 * DockMargin() - seps * 2 * g_scale;
+    return full > 0 && units > 0 ? std::clamp(room / (units * full), std::min(1.f, 16 * g_scale / full), 1.f) : 1.f;
 }
 
 static void CreateDock() {
     D.W = g_mon.right - g_mon.left;
+    D.fit = 1;
     D.H = (int)(DockHeight() + IconPx() * (S.magnification / 100.f - 1) + DockMargin() + 90 * g_scale);
     RECT r{g_mon.left, g_mon.bottom - D.H, g_mon.right, g_mon.bottom};
     HWND vis = MakeWindow(L"MacUI.Dock", SafeProc<PlainProc>, kOverlayEx | WS_EX_LAYERED | WS_EX_TRANSPARENT, WS_POPUP, r);
@@ -3475,31 +3575,14 @@ static void CreateDock() {
         b.Stretch(wuc::CompositionStretch::Fill);  // exigido pelo NineGridBrush
         return b;
     };
-    float rad = IconPx() * .46f, H = DockHeight();
-    int bw = (int)(rad * 2 + 8);
     PaintDockFrame();
     auto nine = c.CreateNineGridBrush();
     nine.Source(stretched(D.borderSurf));
-    nine.LeftInset(rad + 2);
-    nine.RightInset(rad + 2);
-    nine.TopInset(rad);
-    nine.BottomInset(rad);
     D.border.Brush(nine);
-
-    float m = 40 * g_scale;
-    D.shadowSurf.Draw((int)(bw + m * 2), (int)(H + m * 2), 1, [&](Canvas& cv) {
-        for (int i = 14; i >= 0; i--) {
-            float e = i * 2.f * g_scale;
-            cv.Fill({m - e, m - e + 6 * g_scale, m + bw + e, m + H + e + 4 * g_scale}, rad + e, C(0x04142E, .011f));
-        }
-    });
     auto ns = c.CreateNineGridBrush();
     ns.Source(stretched(D.shadowSurf));
-    ns.LeftInset(m + rad + 2);
-    ns.RightInset(m + rad + 2);
-    ns.TopInset(m + rad);
-    ns.BottomInset(m + rad);
     D.shadow.Brush(ns);
+    SetDockInsets();
 
     // Alfa 1: invisível, mas ainda recebe o mouse.
     D.hit = MakeWindow(L"MacUI.DockInput", SafeProc<DockProc>, WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, WS_POPUP, {0, 0, 1, 1});
@@ -3575,42 +3658,142 @@ static std::wstring UrlEncode(const std::wstring& s) {
     return r;
 }
 
-static bool JsonNumber(const std::string& s, size_t from, const char* key, double& out) {
-    size_t i = s.find(std::string("\"") + key + "\":", from);
-    if (i == s.npos)
-        return false;
-    out = strtod(s.c_str() + i + strlen(key) + 3, nullptr);
-    return true;
+namespace wdj = winrt::Windows::Data::Json;
+
+static wdj::JsonObject GetJson(const std::wstring& url) {
+    std::string body = HttpGet(url);
+    wdj::JsonObject o{nullptr};
+    if (!body.empty() && !wdj::JsonObject::TryParse(winrt::to_hstring(body), o))
+        return nullptr;
+    return o;
 }
 
-static void WeatherThread(std::wstring city, HWND notify, HANDLE stop) {
+struct Place {
+    bool ok = false;
     double lat = 0, lon = 0;
-    bool located = false;
+    std::wstring name;
+};
+
+static std::wstring Coordinate(double v) {
+    WCHAR b[32];
+    swprintf_s(b, L"%.3f", v);
+    return b;
+}
+
+// Só usa a localização do Windows se ela já estiver liberada, para um widget
+// não provocar um pedido de permissão.
+static bool LocationAllowed() {
+    constexpr PCWSTR key = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\location";
+    auto allows = [](HKEY root, const std::wstring& path) {
+        WCHAR v[16]{};
+        DWORD cb = sizeof v;
+        return !RegGetValueW(root, path.c_str(), L"Value", RRF_RT_REG_SZ, nullptr, v, &cb) && !wcscmp(v, L"Allow");
+    };
+    return allows(HKEY_LOCAL_MACHINE, key) && allows(HKEY_CURRENT_USER, key) && allows(HKEY_CURRENT_USER, key + std::wstring(L"\\NonPackaged"));
+}
+
+static bool WindowsLocation(double& lat, double& lon) {
+    if (!LocationAllowed())
+        return false;
+    try {
+        winrt::Windows::Devices::Geolocation::Geolocator locator;
+        auto op = locator.GetGeopositionAsync();
+        if (op.wait_for(std::chrono::seconds(15)) != winrt::Windows::Foundation::AsyncStatus::Completed) {
+            op.Cancel();
+            return false;
+        }
+        auto p = op.GetResults().Coordinate().Point().Position();
+        lat = p.Latitude;
+        lon = p.Longitude;
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+// Onde o computador está: pelas coordenadas do Windows ou, sem elas, pelo
+// endereço de internet. O mesmo serviço dá o nome do lugar.
+static Place Locate() {
+    Place r;
+    std::wstring url = L"https://api.bigdatacloud.net/data/reverse-geocode-client?localityLanguage=";
+    url += Tr(L"pt", L"en");
+    bool gps = WindowsLocation(r.lat, r.lon);
+    if (gps)
+        url += L"&latitude=" + Coordinate(r.lat) + L"&longitude=" + Coordinate(r.lon);
+    if (auto o = GetJson(url)) {
+        r.name = o.GetNamedString(L"locality", L"");
+        if (r.name.empty())
+            r.name = o.GetNamedString(L"city", L"");
+        if (!gps) {
+            r.lat = o.GetNamedNumber(L"latitude", 1000);
+            r.lon = o.GetNamedNumber(L"longitude", 1000);
+        }
+    }
+    r.ok = gps || (!r.name.empty() && fabs(r.lat) <= 90 && fabs(r.lon) <= 180);
+    return r;
+}
+
+static Place FindCity(const std::wstring& city, bool& unknown) {
+    Place r;
+    if (auto o = GetJson(L"https://geocoding-api.open-meteo.com/v1/search?count=1&format=json&language=" + std::wstring(Tr(L"pt", L"en")) + L"&name=" + UrlEncode(city))) {
+        auto list = o.GetNamedArray(L"results", nullptr);
+        if (list && list.Size()) {
+            auto first = list.GetObjectAt(0);
+            r = {true, first.GetNamedNumber(L"latitude", 0), first.GetNamedNumber(L"longitude", 0), std::wstring(first.GetNamedString(L"name", winrt::hstring(city)))};
+        } else {
+            unknown = true;  // o serviço respondeu, mas não conhece a cidade
+        }
+    }
+    return r;
+}
+
+// `city` vazia acompanha a localização do computador.
+static void WeatherThread(std::wstring city, HWND notify, HANDLE stop) {
+    // Mantém o COM vivo depois que a thread sai: o C++/WinRT guarda as fábricas
+    // que usou, e elas não podem ser descarregadas por baixo dele.
+    static void* mta;
+    if (!mta)  // pelo endereço: a biblioteca de 32 bits do compilador não a declara
+        if (auto keep = (HRESULT(WINAPI*)(void**))GetProcAddress(GetModuleHandleW(L"combase.dll"), "CoIncrementMTAUsage"))
+            keep(&mta);
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    Place place;
     for (;;) {
         bool ok = false, unknown = false;
-        if (!located) {
-            std::string g = HttpGet(L"https://geocoding-api.open-meteo.com/v1/search?count=1&format=json&name=" + UrlEncode(city));
-            located = JsonNumber(g, 0, "latitude", lat) && JsonNumber(g, 0, "longitude", lon);
-            unknown = !located && !g.empty();  // o serviço respondeu, mas não conhece a cidade
-        }
-        if (located) {
-            WCHAR u[256];
-            swprintf_s(u, L"https://api.open-meteo.com/v1/forecast?latitude=%.3f&longitude=%.3f&current=temperature_2m,weather_code,is_day", lat, lon);
-            std::string f = HttpGet(u);
-            size_t cur = f.find("\"current\":");
-            double t, code, day;
-            if (cur != f.npos && JsonNumber(f, cur, "temperature_2m", t) && JsonNumber(f, cur, "weather_code", code) && JsonNumber(f, cur, "is_day", day)) {
-                std::lock_guard l(g_weatherLock);
-                g_weather = {true, day != 0, (int)lround(t), (int)code, city};
-                ok = true;
+        try {
+            if (city.empty()) {
+                Place now = Locate();  // a cada atualização, pois o computador muda de lugar
+                if (now.ok)
+                    place = now;
+            } else if (!place.ok) {
+                place = FindCity(city, unknown);
             }
+            if (place.ok) {
+                auto o = GetJson(L"https://api.open-meteo.com/v1/forecast?latitude=" + Coordinate(place.lat) + L"&longitude=" + Coordinate(place.lon) +
+                                 L"&current=temperature_2m,weather_code,is_day");
+                auto cur = o ? o.GetNamedObject(L"current", nullptr) : nullptr;
+                // Um pedido já cancelado não pode sobrescrever o da cidade nova.
+                if (cur && cur.HasKey(L"temperature_2m") && WaitForSingleObject(stop, 0) == WAIT_TIMEOUT) {
+                    std::lock_guard l(g_weatherLock);
+                    g_weather = {true, cur.GetNamedNumber(L"is_day", 1) != 0, (int)lround(cur.GetNamedNumber(L"temperature_2m")),
+                                 (int)cur.GetNamedNumber(L"weather_code", 0), place.name};
+                    ok = true;
+                }
+            }
+        } catch (...) {
+            Wh_Log(L"Clima: resposta inesperada");
         }
         if (ok)
             PostMessageW(notify, WM_APP_WEATHER, 0, 0);
-        if (WaitForSingleObject(stop, ok || unknown ? 30 * 60000 : 60000) != WAIT_TIMEOUT)
+        // Pelo relógio, para atualizar logo depois de o computador acordar.
+        ULONGLONG next = GetTickCount64() + (ok || unknown ? 30 * 60000 : 60000);
+        DWORD wait = WAIT_TIMEOUT;
+        while (wait == WAIT_TIMEOUT && GetTickCount64() < next)
+            wait = WaitForSingleObject(stop, 60000);
+        if (wait != WAIT_TIMEOUT)
             break;
     }
     CloseHandle(stop);
+    CoUninitialize();
 }
 
 static PCWSTR WeatherText(int c, bool day) {
@@ -3676,7 +3859,9 @@ static void PaintWidgets() {
         }
         W1.Paint(px, px, [&](Canvas& c) {
             WidgetFrame(c);
-            c.Text(S.city + L" •", {14, 11, kWidget - 6, 31}, 14, w, 600);
+            // O nome é o do lugar que respondeu, não o texto digitado.
+            std::wstring name = !v.city.empty() ? v.city : !S.city.empty() ? S.city : Tr(L"Localizando…", L"Locating…");
+            c.Text(name + L" •", {14, 11, kWidget - 6, 31}, 14, w, 600);
             c.Text(v.ok ? std::to_wstring(v.temp) + L"°" : L"--°", {13, 28, kWidget - 6, 74}, 36, w, 400);
             if (v.ok) {
                 DrawWeatherIcon(c, 14, 75, v.code, v.day);
@@ -5319,6 +5504,7 @@ static void ConfirmSignOut() {
 struct Recent {
     std::wstring name, path, when;
     std::shared_ptr<IconImage> icon;
+    std::wstring link;  // o atalho em Recentes, para poder tirar da lista
 };
 struct Hit {
     AppPtr app;                 // quando for um app
@@ -5610,7 +5796,7 @@ static void LoadRecent() {
             ULONGLONG min = (now - links[i].first) / 600000000ull;
             auto ago = [](ULONGLONG v, PCWSTR unit) { return Tr(L"Há ", L"") + std::to_wstring(v) + unit + Tr(L"", L" ago"); };
             std::wstring when = min < 2 ? Tr(L"Agora", L"Now") : min < 60 ? ago(min, L" min") : min < 1440 ? ago(min / 60, L" h") : min < 2880 ? Tr(L"Ontem", L"Yesterday") : ago(min / 1440, Tr(L" dias", L" days"));
-            out->push_back({PathFindFileNameW(path), path, when, LoadIconImage(path, 64, true)});
+            out->push_back({PathFindFileNameW(path), path, when, LoadIconImage(path, 64, true), links[i].second});
         }
         if (!PostMessageW(g_ctl, WM_APP_ICONS, DATA_RECENT, (LPARAM)out))
             delete out;
@@ -5860,6 +6046,204 @@ static void AppMenu(AppPtr a) {
     OpenPopup(m, pt.x, pt.y, 2000, false);
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// Ações sobre um arquivo
+
+static BOOL CALLBACK AnyVisible(HWND h, LPARAM found) {
+    if (!IsWindowVisible(h))
+        return TRUE;
+    *(bool*)found = true;
+    return FALSE;
+}
+
+// Várias ações do shell (compactar, propriedades, mover) continuam depois da
+// chamada: a thread fica até ninguém mais precisar dela.
+static void ShellJob(std::function<void()> job) {
+    std::thread([job] {
+        if (FAILED(OleInitialize(nullptr)))
+            return;
+        long refs = 0;
+        {
+            com_ptr<IUnknown> ref;
+            if (SUCCEEDED(SHCreateThreadRef(&refs, ref.put())))
+                SHSetThreadRef(ref.get());
+            job();
+            SHSetThreadRef(nullptr);
+        }
+        auto open = [] {
+            bool any = false;
+            EnumThreadWindows(GetCurrentThreadId(), AnyVisible, (LPARAM)&any);
+            return any;
+        };
+        ULONGLONG settle = GetTickCount64() + 2000;  // tempo para a janela aparecer
+        while (refs > 0 || GetTickCount64() < settle || open()) {
+            MsgWaitForMultipleObjects(0, nullptr, FALSE, 200, QS_ALLINPUT);
+            MSG m;
+            while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
+                TranslateMessage(&m);
+                DispatchMessageW(&m);
+            }
+        }
+        OleUninitialize();
+    }).detach();
+}
+
+static HGLOBAL GlobalCopy(const void* data, size_t bytes) {
+    HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, bytes);
+    if (g) {
+        memcpy(GlobalLock(g), data, bytes);
+        GlobalUnlock(g);
+    }
+    return g;
+}
+
+static void SetClipboard(std::initializer_list<std::pair<UINT, HGLOBAL>> formats) {
+    bool open = false;
+    for (int i = 0; i < 10 && !(open = OpenClipboard(g_ctl)); i++)
+        Sleep(20);  // outro programa pode estar usando
+    if (open)
+        EmptyClipboard();
+    for (auto& [format, data] : formats)
+        if (!open || !SetClipboardData(format, data))
+            GlobalFree(data);
+    if (open)
+        CloseClipboard();
+}
+
+// Do jeito que o Explorador faz: a lista de arquivos e a intenção de copiar ou mover.
+static void CopyFileToClipboard(const std::wstring& path, bool cut) {
+    std::vector<BYTE> drop(sizeof(DROPFILES) + (path.size() + 2) * sizeof(WCHAR));
+    auto* d = (DROPFILES*)drop.data();
+    d->pFiles = sizeof(DROPFILES);
+    d->fWide = TRUE;
+    memcpy(d + 1, path.c_str(), path.size() * sizeof(WCHAR));
+    DWORD effect = cut ? DROPEFFECT_MOVE : DROPEFFECT_COPY | DROPEFFECT_LINK;
+    SetClipboard({{CF_HDROP, GlobalCopy(drop.data(), drop.size())}, {RegisterClipboardFormatW(CFSTR_PREFERREDDROPEFFECT), GlobalCopy(&effect, sizeof effect)}});
+}
+
+static void CopyPathToClipboard(const std::wstring& path) {
+    std::wstring quoted = L"\"" + path + L"\"";
+    SetClipboard({{CF_UNICODETEXT, GlobalCopy(quoted.c_str(), (quoted.size() + 1) * sizeof(WCHAR))}});
+}
+
+static com_ptr<IShellItem> ItemOf(const std::wstring& path) {
+    com_ptr<IShellItem> it;
+    SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(it.put()));
+    return it;
+}
+
+// A mesma "Pasta compactada" do menu Enviar para: cria o .zip ao lado do arquivo.
+static void CompressFile(const std::wstring& path) {
+    ShellJob([path] {
+        static const CLSID zipFolder = {0x888DCA60, 0xFC0A, 0x11CF, {0x8F, 0x0F, 0x00, 0xC0, 0x4F, 0xD7, 0xD0, 0x62}};
+        auto item = ItemOf(path);
+        com_ptr<IDataObject> data;
+        com_ptr<IDropTarget> zip;
+        if (!item || FAILED(item->BindToHandler(nullptr, BHID_DataObject, IID_PPV_ARGS(data.put()))) ||
+            FAILED(CoCreateInstance(zipFolder, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(zip.put()))))
+            return;
+        DWORD effect = DROPEFFECT_COPY;
+        if (SUCCEEDED(zip->DragEnter(data.get(), MK_LBUTTON, {}, &effect))) {
+            effect = DROPEFFECT_COPY;
+            zip->Drop(data.get(), MK_LBUTTON, {}, &effect);
+        }
+    });
+}
+
+static void RecycleFile(const std::wstring& path) {
+    ShellJob([path] {
+        com_ptr<IFileOperation> op;
+        auto item = ItemOf(path);
+        if (!item || FAILED(CoCreateInstance(CLSID_FileOperation, nullptr, CLSCTX_ALL, IID_PPV_ARGS(op.put()))))
+            return;
+        // Avisa antes se o arquivo não couber na Lixeira e fosse apagado de vez.
+        op->SetOperationFlags(FOFX_RECYCLEONDELETE | FOF_ALLOWUNDO | FOF_WANTNUKEWARNING);
+        if (SUCCEEDED(op->DeleteItem(item.get(), nullptr)))
+            op->PerformOperations();
+    });
+}
+
+// A tela de compartilhamento do Windows, a mesma do Explorador.
+static void ShareFile(const std::wstring& path) {
+    namespace dt = winrt::Windows::ApplicationModel::DataTransfer;
+    static HWND owner;
+    static dt::DataTransferManager manager{nullptr};
+    static winrt::event_token token;
+    try {
+        if (owner) {
+            manager.DataRequested(token);
+            DestroyWindow(owner);
+        }
+        // A tela se abre sobre uma janela nossa; esta fica invisível no centro.
+        owner = CreateWindowExW(WS_EX_TOOLWINDOW, L"STATIC", L"", WS_POPUP, (g_mon.left + g_mon.right) / 2, (g_mon.top + g_mon.bottom) / 2, 1, 1, nullptr, nullptr, g_inst, nullptr);
+        ShowWindow(owner, SW_SHOW);
+        SetForegroundWindow(owner);
+        auto interop = winrt::get_activation_factory<dt::DataTransferManager, IShareInterop>();
+        manager = nullptr;
+        winrt::check_hresult(interop->GetForWindow(owner, winrt::guid_of<dt::IDataTransferManager>(), winrt::put_abi(manager)));
+        token = manager.DataRequested([path](auto&&, dt::DataRequestedEventArgs const& args) {
+            auto request = args.Request();
+            request.Data().Properties().Title(PathFindFileNameW(path.c_str()));
+            auto deferral = request.GetDeferral();
+            winrt::Windows::Storage::StorageFile::GetFileFromPathAsync(path).Completed([request, deferral](auto&& op, auto status) {
+                try {
+                    if (status == winrt::Windows::Foundation::AsyncStatus::Completed) {
+                        auto items = winrt::single_threaded_vector<winrt::Windows::Storage::IStorageItem>();
+                        items.Append(op.GetResults());
+                        request.Data().SetStorageItems(items);
+                    } else {
+                        request.FailWithDisplayText(Tr(L"Não foi possível abrir o arquivo.", L"The file could not be opened."));
+                    }
+                } catch (...) {
+                }
+                deferral.Complete();
+            });
+        });
+        winrt::check_hresult(interop->ShowShareUIForWindow(owner));
+    } catch (winrt::hresult_error const& e) {
+        Wh_Log(L"Compartilhar falhou: %08x", (unsigned)e.code());
+    }
+}
+
+// O menu de contexto de um arquivo; `link` é o atalho em Recentes, se houver.
+static void FileMenu(const std::wstring& path, const std::wstring& link) {
+    auto close = [](std::function<void()> f) {
+        return [f] {
+            CloseStart();
+            f();
+        };
+    };
+    Menu m{{Tr(L"Abrir", L"Open"), L"", [path] { Launch(path); }},
+           {Tr(L"Abrir Com…", L"Open With…"), L"", close([path] {
+                ShellJob([path] {
+                    OPENASINFO info{path.c_str(), nullptr, OAIF_EXEC | OAIF_ALLOW_REGISTRATION};
+                    SHOpenWithDialog(nullptr, &info);
+                });
+            })},
+           {},
+           {Tr(L"Copiar", L"Copy"), L"", close([path] { CopyFileToClipboard(path, false); })},
+           {Tr(L"Recortar", L"Cut"), L"", close([path] { CopyFileToClipboard(path, true); })},
+           {Tr(L"Copiar como Caminho", L"Copy as Path"), L"", close([path] { CopyPathToClipboard(path); })},
+           {},
+           {Tr(L"Compartilhar…", L"Share…"), L"", close([path] { ShareFile(path); })},
+           {Tr(L"Compactar em ZIP", L"Compress to ZIP"), L"", close([path] { CompressFile(path); }), !std::wstring_view(PathFindExtensionW(path.c_str())).ends_with(L".zip")},
+           {},
+           {Tr(L"Mostrar no Explorador", L"Show in File Explorer"), L"", close([path] { Open(L"explorer.exe", (L"/select,\"" + path + L"\"").c_str()); })},
+           {Tr(L"Propriedades", L"Properties"), L"", close([path] { ShellJob([path] { SHObjectProperties(nullptr, SHOP_FILEPATH, path.c_str(), nullptr); }); })},
+           {}};
+    if (!link.empty())
+        m.push_back({Tr(L"Remover dos Recentes", L"Remove from Recent"), L"", [link] {
+                         DeleteFileW(link.c_str());
+                         std::erase_if(N.recent, [&](const Recent& r) { return r.link == link; });
+                         SizeStart();
+                         N.p.Paint();
+                     }});
+    m.push_back({Tr(L"Mover para a Lixeira", L"Move to Recycle Bin"), L"", close([path] { RecycleFile(path); })});
+    POINT pt;
+    GetCursorPos(&pt);
+    OpenPopup(m, pt.x, pt.y, 2002, false);
+}
+
 static void AppCell(Canvas& c, const AppPtr& a, float x, float y, bool sel) {
     Panel& p = N.p;
     Rect r{x + 3, y + 1, x + kCell - 3, y + kCellH - 3};
@@ -5887,7 +6271,13 @@ static void HitRow(Canvas& c, const Hit& h, Rect r, bool sel) {
     }
     c.Text(h.title, {r.left + 52, r.top, r.right - 82, r.bottom - 1}, 14, col, 500);
     c.Right(h.kind, {r.left, r.top, r.right - 14, r.bottom - 1}, 12, sel ? C(0xFFFFFF, .8f) : T.dim);
-    p.Add(r, [h] { OpenHit(h); }, {}, h.app ? std::function<void()>([a = h.app] { AppMenu(a); }) : nullptr);
+    std::function<void()> context;
+    DWORD at = h.app || h.kind == L"Web" ? INVALID_FILE_ATTRIBUTES : GetFileAttributesW(h.target.c_str());
+    if (h.app)
+        context = [a = h.app] { AppMenu(a); };
+    else if (at != INVALID_FILE_ATTRIBUTES && !(at & FILE_ATTRIBUTE_DIRECTORY))
+        context = [path = h.target] { FileMenu(path, L""); };
+    p.Add(r, [h] { OpenHit(h); }, {}, context);
 }
 
 static void PowerMenu(float x, float y) {
@@ -6021,15 +6411,7 @@ static void PaintStart(Canvas& c) {
                     DrawBitmap(c, *f.icon, {r.left + 10, r.top + 8, r.left + 41, r.top + 39});
                 c.Text(f.name, {r.left + 51, r.top + 6, r.right - 8, r.top + 25}, 13, T.text, 500);
                 c.Text(f.when, {r.left + 51, r.top + 23, r.right - 8, r.top + 41}, 11.5f, T.dim);
-                p.Add(r, [path = f.path] { Launch(path); }, {}, [path = f.path] {
-                    POINT pt;
-                    GetCursorPos(&pt);
-                    OpenPopup({{Tr(L"Abrir", L"Open"), L"", [path] { Launch(path); }},
-                               {Tr(L"Mostrar no Explorador", L"Show in File Explorer"), L"", [path] {
-                                    CloseStart();
-                                    Open(L"explorer.exe", (L"/select,\"" + path + L"\"").c_str());
-                                }}}, pt.x, pt.y, 2002, false);
-                });
+                p.Add(r, [path = f.path] { Launch(path); }, {}, [path = f.path, link = f.link] { FileMenu(path, link); });
             }
             y += LinesFor(N.recent.size(), 2) * 50.f;
         }
@@ -6259,7 +6641,7 @@ static void OnStartData(int kind, LPARAM l) {
             if (!MergeApps(std::move(*m)))
                 return;
             g_resolved.clear();
-            g_pinsStamp = {};
+            g_pinsData.clear();
             LoadStartPins();
             RefreshDock();
             break;
@@ -6527,6 +6909,12 @@ static void CreateUi() {
         CreateWidget(W2, S.weather ? 1 : 0);
     PaintWidgets();
     if (S.weather) {
+        static std::wstring city;
+        if (city != S.city) {
+            std::lock_guard l(g_weatherLock);
+            g_weather = {};
+            city = S.city;
+        }
         g_weatherStop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         std::thread(WeatherThread, S.city, g_ctl, g_weatherStop).detach();
     }
@@ -6808,6 +7196,430 @@ void WhTool_ModUninit() {
         RestoreTaskbar();
     }
 }
+
+////////////////////////////////////////////////////////////////////////////////
+// Painéis do próprio Windows: Notificações, calendário, Projetar e Transmitir
+//
+// Eles são XAML dentro do ShellHost e do ShellExperienceHost. O mod usa o
+// diagnóstico de XAML do sistema para receber os elementos conforme são criados
+// e troca o fundo, os cantos, o destaque e a fonte pelos do MacUI. Continuam
+// sendo os painéis do Windows, com tudo o que eles fazem.
+
+#ifdef _WIN64
+namespace Flyouts {
+
+namespace wf = winrt::Windows::Foundation;
+namespace wux = winrt::Windows::UI::Xaml;
+namespace wuxc = winrt::Windows::UI::Xaml::Controls;
+namespace wuxm = winrt::Windows::UI::Xaml::Media;
+using winrt::Windows::UI::Color;
+using winrt::Windows::UI::Core::CoreDispatcher;
+
+static const CLSID kTapId = {0x3d6f2c8a, 0x51b4, 0x4f0e, {0x8b, 0x27, 0x6a, 0x90, 0x1c, 0xe4, 0x7d, 0x35}};
+
+enum class Kind { None, Card, ControlCard, Toast, Calendar, ListItem, Link, LinkText, Toggle, Progress, Text };
+
+struct Target {
+    winrt::weak_ref<wux::FrameworkElement> element;
+    CoreDispatcher dispatcher{nullptr};
+    Kind kind;
+};
+struct Saved {
+    winrt::weak_ref<wux::DependencyObject> object;
+    CoreDispatcher dispatcher{nullptr};
+    wux::DependencyProperty property{nullptr};
+    wf::IInspectable value{nullptr};
+};
+
+std::mutex g_mutex;
+std::vector<Target> g_targets;
+std::vector<Saved> g_saved;
+std::wstring g_font;
+std::atomic<bool> g_enabled, g_quit;
+com_ptr<IVisualTreeService3> g_service;
+com_ptr<IVisualTreeServiceCallback> g_callback;
+HMODULE g_module;
+
+static void Set(wux::DependencyObject const& o, wux::DependencyProperty const& p, wf::IInspectable const& v) {
+    auto old = o.ReadLocalValue(p);
+    o.SetValue(p, v);
+    std::lock_guard l(g_mutex);
+    g_saved.push_back({winrt::make_weak(o), o.Dispatcher(), p, old});
+}
+
+static wuxm::SolidColorBrush Solid(Color c) {
+    return wuxm::SolidColorBrush(c);
+}
+static const Color kBlue{255, 0x0A, 0x7A, 0xFF};
+static const Color kWhite{255, 255, 255, 255};
+
+// O mesmo vidro das janelas do MacUI: a cor dos painéis sobre o fundo desfocado.
+static wuxm::Brush Glass(bool dark) {
+    wuxm::AcrylicBrush b;
+    b.BackgroundSource(wuxm::AcrylicBackgroundSource::HostBackdrop);
+    Color tint = dark ? Color{255, 30, 32, 39} : Color{255, 236, 240, 247};
+    b.TintColor(tint);
+    b.TintOpacity(dark ? .72 : .82);
+    b.TintLuminosityOpacity(dark ? .82 : .94);
+    b.FallbackColor(tint);
+    return b;
+}
+
+static void Apply(wux::FrameworkElement const& e, Kind kind) {
+    bool dark = e.ActualTheme() == wux::ElementTheme::Dark;
+    Color edge = dark ? Color{0x30, 255, 255, 255} : Color{0xB0, 255, 255, 255};
+    wux::CornerRadius round{18, 18, 18, 18};
+    wux::Thickness one{1, 1, 1, 1};
+    switch (kind) {
+        case Kind::Card:
+        case Kind::ControlCard:
+            if (auto g = e.try_as<wuxc::Grid>()) {
+                Set(g, wuxc::Panel::BackgroundProperty(), Glass(dark));
+                Set(g, wuxc::Grid::CornerRadiusProperty(), winrt::box_value(round));
+                Set(g, wuxc::Grid::BorderBrushProperty(), Solid(edge));
+                Set(g, wuxc::Grid::BorderThicknessProperty(), winrt::box_value(one));
+            }
+            break;
+        case Kind::Toast:
+            if (auto b = e.try_as<wuxc::Border>()) {
+                Set(b, wuxc::Border::BackgroundProperty(), Glass(dark));
+                Set(b, wuxc::Border::CornerRadiusProperty(), winrt::box_value(round));
+                Set(b, wuxc::Border::BorderBrushProperty(), Solid(edge));
+            }
+            break;
+        case Kind::Calendar:
+            if (auto c = e.try_as<wuxc::CalendarView>()) {
+                Set(c, wuxc::CalendarView::TodayBackgroundProperty(), Solid(kBlue));
+                Set(c, wuxc::CalendarView::TodayForegroundProperty(), Solid(kWhite));
+            }
+            break;
+        case Kind::ListItem:
+            if (auto p = e.try_as<wuxc::Primitives::ListViewItemPresenter>()) {
+                // Como nos menus do macOS: a linha escolhida fica azul com o texto branco.
+                Set(p, wuxc::Primitives::ListViewItemPresenter::SelectedBackgroundProperty(), Solid(kBlue));
+                Set(p, wuxc::Primitives::ListViewItemPresenter::SelectedPointerOverBackgroundProperty(), Solid(kBlue));
+                Set(p, wuxc::Primitives::ListViewItemPresenter::SelectedPressedBackgroundProperty(), Solid(kBlue));
+                Set(p, wuxc::Primitives::ListViewItemPresenter::SelectedForegroundProperty(), Solid(kWhite));
+                Set(p, wuxc::Primitives::ListViewItemPresenter::SelectionIndicatorBrushProperty(), Solid({0, 0, 0, 0}));
+            }
+            break;
+        case Kind::Link:
+            if (auto c = e.try_as<wuxc::Control>())
+                Set(c, wuxc::Control::ForegroundProperty(), Solid(dark ? Color{255, 0x4A, 0x9E, 0xFF} : kBlue));
+            break;
+        case Kind::LinkText:
+            if (auto t = e.try_as<wuxc::TextBlock>())
+                Set(t, wuxc::TextBlock::ForegroundProperty(), Solid(dark ? Color{255, 0x4A, 0x9E, 0xFF} : kBlue));
+            break;
+        case Kind::Toggle: {
+            // As cores de "ligado" vêm de recursos, lidos quando o estado é aplicado.
+            auto r = e.Resources();
+            for (PCWSTR k : {L"ToggleButtonBackgroundChecked", L"ToggleButtonBackgroundCheckedPointerOver", L"ToggleButtonBackgroundCheckedPressed"})
+                r.Insert(winrt::box_value(k), Solid(kBlue));
+            for (PCWSTR k : {L"ToggleButtonForegroundChecked", L"ToggleButtonForegroundCheckedPointerOver", L"ToggleButtonForegroundCheckedPressed"})
+                r.Insert(winrt::box_value(k), Solid(kWhite));
+            // Se já estava ligado, sai e volta ao estado para ler as cores novas.
+            auto t = e.try_as<wuxc::Primitives::ToggleButton>();
+            if (t && t.IsChecked() && t.IsChecked().Value()) {
+                wux::VisualStateManager::GoToState(t, L"Normal", false);
+                wux::VisualStateManager::GoToState(t, L"Checked", false);
+            }
+            break;
+        }
+        case Kind::Progress:
+            if (auto c = e.try_as<wuxc::Control>())
+                Set(c, wuxc::Control::ForegroundProperty(), Solid(kBlue));
+            break;
+        case Kind::Text: {
+            auto t = e.try_as<wuxc::TextBlock>();
+            std::wstring font;
+            {
+                std::lock_guard l(g_mutex);
+                font = g_font;
+            }
+            if (!t || font.empty())
+                break;
+            auto current = t.FontFamily();
+            std::wstring source(current ? current.Source() : L"");
+            // Os glifos vêm de fontes de ícones, que não podem ser trocadas.
+            if (source.find(L"Icon") == std::wstring::npos && source.find(L"MDL2") == std::wstring::npos &&
+                source.find(L"Symbol") == std::wstring::npos && source.find(L"Emoji") == std::wstring::npos)
+                Set(t, wuxc::TextBlock::FontFamilyProperty(), wuxm::FontFamily(font));
+            break;
+        }
+        default:
+            break;
+    }
+}
+
+static Kind KindOf(std::wstring_view type, std::wstring_view name) {
+    if (name == L"NotificationCenterGrid" || name == L"CalendarCenterGrid")
+        return Kind::Card;
+    if (name == L"ControlCenterRegion" || name == L"MediaTransportControlsRegion")
+        return Kind::ControlCard;
+    if (name == L"ToastBackgroundBorder")
+        return Kind::Toast;
+    if (name == L"NotificationSettingsButtonText")
+        return Kind::LinkText;
+    if (name == L"DoNotDisturbButton")
+        return Kind::Toggle;
+    if (name == L"CalendarControl")
+        return Kind::Calendar;
+    if (type == L"Windows.UI.Xaml.Controls.Primitives.ListViewItemPresenter")
+        return Kind::ListItem;
+    if (type.ends_with(L"HyperlinkButton"))
+        return Kind::Link;
+    if (type.ends_with(L".ProgressBar"))
+        return Kind::Progress;
+    if (type == L"Windows.UI.Xaml.Controls.TextBlock")
+        return Kind::Text;
+    return Kind::None;
+}
+
+struct Tap : winrt::implements<Tap, IObjectWithSite, IVisualTreeServiceCallback2, winrt::non_agile> {
+    com_ptr<IXamlDiagnostics> diag;
+
+    HRESULT __stdcall SetSite(IUnknown* site) noexcept override {
+        if (!site)
+            return S_OK;
+        site->QueryInterface(__uuidof(IXamlDiagnostics), diag.put_void());
+        if (!diag)
+            return E_NOINTERFACE;
+        diag->QueryInterface(__uuidof(IVisualTreeService3), g_service.put_void());
+        if (!g_service)
+            return E_NOINTERFACE;
+        g_callback.copy_from(static_cast<IVisualTreeServiceCallback2*>(this));
+        // Em outra thread: o aviso percorre a árvore e voltaria a esta, travando.
+        std::thread([] {
+            auto s = g_service;
+            auto c = g_callback;
+            if (s && c && !g_quit)
+                s->AdviseVisualTreeChange(c.get());
+        }).detach();
+        return S_OK;
+    }
+    HRESULT __stdcall GetSite(REFIID, void** s) noexcept override {
+        *s = nullptr;
+        return E_NOTIMPL;
+    }
+    HRESULT __stdcall OnVisualTreeChange(ParentChildRelation, VisualElement element, VisualMutationType mutation) noexcept override {
+        if (mutation != Add || g_quit)
+            return S_OK;
+        Kind kind = KindOf(element.Type ? element.Type : L"", element.Name ? element.Name : L"");
+        if (kind == Kind::None)
+            return S_OK;
+        try {
+            wf::IInspectable o{nullptr};
+            diag->GetIInspectableFromHandle(element.Handle, (::IInspectable**)winrt::put_abi(o));
+            auto e = o.try_as<wux::FrameworkElement>();
+            if (!e)
+                return S_OK;
+            {
+                std::lock_guard l(g_mutex);
+                // Os painéis são recriados a cada abertura: descarta os que sumiram.
+                std::erase_if(g_targets, [](const Target& t) { return !t.element.get(); });
+                std::erase_if(g_saved, [](const Saved& s) { return !s.object.get(); });
+                g_targets.push_back({winrt::make_weak(e), e.Dispatcher(), kind});
+            }
+            // Ao alternar entre claro e escuro, refaz o vidro com a outra cor.
+            if (kind != Kind::Text)
+                e.ActualThemeChanged([kind](wux::FrameworkElement const& s, auto&&) {
+                    if (g_enabled && !g_quit)
+                        try {
+                            Apply(s, kind);
+                        } catch (...) {
+                        }
+                });
+            if (g_enabled)
+                Apply(e, kind);
+        } catch (...) {
+        }
+        return S_OK;
+    }
+    HRESULT __stdcall OnElementStateChanged(InstanceHandle, VisualElementState, LPCWSTR) noexcept override { return S_OK; }
+};
+
+struct Factory : winrt::implements<Factory, IClassFactory, winrt::non_agile> {
+    HRESULT __stdcall CreateInstance(IUnknown* outer, REFIID iid, void** out) noexcept override {
+        *out = nullptr;
+        if (outer)
+            return CLASS_E_NOAGGREGATION;
+        try {
+            return winrt::make<Tap>().as(winrt::guid(iid), out), S_OK;
+        } catch (...) {
+            return winrt::to_hresult();
+        }
+    }
+    HRESULT __stdcall LockServer(BOOL) noexcept override { return S_OK; }
+};
+
+static HRESULT GetClass(REFCLSID clsid, REFIID iid, void** out) {
+    if (clsid != kTapId)
+        return CLASS_E_CLASSNOTAVAILABLE;
+    try {
+        return winrt::make<Factory>().as(winrt::guid(iid), out), S_OK;
+    } catch (...) {
+        return winrt::to_hresult();
+    }
+}
+
+// Executa na thread de cada painel e espera, sem ficar preso se ela não responder.
+static void OnPanelThreads(std::function<void(CoreDispatcher const&)> work) {
+    std::vector<CoreDispatcher> all;
+    {
+        std::lock_guard l(g_mutex);
+        for (auto& t : g_targets)
+            if (std::find(all.begin(), all.end(), t.dispatcher) == all.end())
+                all.push_back(t.dispatcher);
+    }
+    for (auto& d : all) {
+        try {
+            std::shared_ptr<void> done(CreateEventW(nullptr, TRUE, FALSE, nullptr), CloseHandle);
+            d.RunAsync(winrt::Windows::UI::Core::CoreDispatcherPriority::Normal, [work, d, done] {
+                try {
+                    work(d);
+                } catch (...) {
+                }
+                SetEvent(done.get());
+            });
+            WaitForSingleObject(done.get(), 2000);
+        } catch (...) {
+        }
+    }
+}
+
+static void Restore(CoreDispatcher const& d) {
+    std::vector<Saved> mine;
+    {
+        std::lock_guard l(g_mutex);
+        for (auto& s : g_saved)
+            if (s.dispatcher == d)
+                mine.push_back(s);
+        std::erase_if(g_saved, [&](const Saved& s) { return s.dispatcher == d; });
+    }
+    for (auto it = mine.rbegin(); it != mine.rend(); ++it) {
+        auto o = it->object.get();
+        if (!o)
+            continue;
+        try {
+            if (it->value == wux::DependencyProperty::UnsetValue())
+                o.ClearValue(it->property);
+            else
+                o.SetValue(it->property, it->value);
+        } catch (...) {
+        }
+    }
+}
+
+static void Refresh() {
+    OnPanelThreads([](CoreDispatcher const& d) {
+        Restore(d);
+        if (!g_enabled)
+            return;
+        std::vector<Target> mine;
+        {
+            std::lock_guard l(g_mutex);
+            for (auto& t : g_targets)
+                if (t.dispatcher == d)
+                    mine.push_back(t);
+        }
+        for (auto& t : mine)
+            if (auto e = t.element.get())
+                try {
+                    Apply(e, t.kind);
+                } catch (...) {
+                }
+    });
+}
+
+static void LoadSettings() {
+    g_enabled = Wh_GetIntSetting(L"windowsPanels");
+    std::wstring found;
+    com_ptr<IDWriteFactory> dw;
+    com_ptr<IDWriteFontCollection> fonts;
+    if (SUCCEEDED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), (IUnknown**)dw.put())) &&
+        SUCCEEDED(dw->GetSystemFontCollection(fonts.put(), FALSE))) {
+        for (const std::wstring& f : {StrSetting(L"font"), std::wstring(L"SF Pro Text"), std::wstring(L"SF Pro Display"), std::wstring(L"SF Pro"), std::wstring(L"Inter")}) {
+            UINT32 i;
+            BOOL ok = FALSE;
+            if (!f.empty() && SUCCEEDED(fonts->FindFamilyName(f.c_str(), &i, &ok)) && ok) {
+                found = f;
+                break;
+            }
+        }
+    }
+    std::lock_guard l(g_mutex);
+    g_font = found;
+}
+
+// O XAML pode ainda não existir quando o mod é carregado: tenta até conseguir.
+static void Connect() {
+    typedef HRESULT(WINAPI * Init_t)(LPCWSTR, DWORD, LPCWSTR, LPCWSTR, CLSID, LPCWSTR);
+    WCHAR path[MAX_PATH]{};
+    if (!GetModuleFileNameW(g_module, path, MAX_PATH))
+        return;
+    while (!g_quit) {
+        HMODULE xaml = GetModuleHandleW(L"Windows.UI.Xaml.dll");
+        auto init = xaml ? (Init_t)GetProcAddress(xaml, "InitializeXamlDiagnosticsEx") : nullptr;
+        if (init) {
+            HRESULT hr = E_FAIL;
+            for (int i = 1; i <= 64 && !g_quit; i++) {
+                WCHAR name[64];
+                swprintf_s(name, L"VisualDiagConnection%d", i);
+                hr = init(name, GetCurrentProcessId(), L"", path, kTapId, nullptr);
+                if (hr != HRESULT_FROM_WIN32(ERROR_NOT_FOUND))
+                    break;
+            }
+            if (SUCCEEDED(hr))
+                return;
+        }
+        for (int i = 0; i < 10 && !g_quit; i++)
+            Sleep(100);
+    }
+}
+
+static void Start() {
+    WCHAR exe[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    PCWSTR name = wcsrchr(exe, L'\\');
+    name = name ? name + 1 : exe;
+    if (_wcsicmp(name, L"ShellHost.exe") && _wcsicmp(name, L"ShellExperienceHost.exe"))
+        return;
+    LoadSettings();
+    // O diagnóstico de XAML guarda ponteiros para este código: ele não pode ser
+    // descarregado enquanto o processo existir.
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (PCWSTR)&kTapId, &g_module);
+    if (g_module)
+        std::thread(Connect).detach();
+}
+
+static void SettingsChanged() {
+    if (!g_module)
+        return;
+    LoadSettings();
+    Refresh();
+}
+
+static void Stop() {
+    if (!g_module)
+        return;
+    g_quit = true;
+    g_enabled = false;
+    if (g_service && g_callback)
+        g_service->UnadviseVisualTreeChange(g_callback.get());
+    OnPanelThreads(Restore);
+}
+
+}  // namespace Flyouts
+
+// O sistema já declara a função sem exportá-la; aqui o XAML precisa achá-la.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdll-attribute-on-redeclaration"
+extern "C" __declspec(dllexport) HRESULT WINAPI DllGetClassObject(REFCLSID clsid, REFIID iid, LPVOID* out) {
+    return Flyouts::GetClass(clsid, iid, out);
+}
+#pragma clang diagnostic pop
+#endif  // _WIN64
 
 ////////////////////////////////////////////////////////////////////////////////
 // Parte 3: janelas, menus e Explorador, dentro de cada app
@@ -10652,13 +11464,34 @@ BOOL Wh_ModInit() {
 }
 
 void Wh_ModAfterInit() {
-    g_shellSide ? ToolMod_ModAfterInit() : Win::AfterInit();
+    if (g_shellSide) {
+        ToolMod_ModAfterInit();
+        return;
+    }
+    Win::AfterInit();
+#ifdef _WIN64
+    Flyouts::Start();
+#endif
 }
 
 void Wh_ModSettingsChanged() {
-    g_shellSide ? ToolMod_ModSettingsChanged() : Win::SettingsChanged();
+    if (g_shellSide) {
+        ToolMod_ModSettingsChanged();
+        return;
+    }
+    Win::SettingsChanged();
+#ifdef _WIN64
+    Flyouts::SettingsChanged();
+#endif
 }
 
 void Wh_ModUninit() {
-    g_shellSide ? ToolMod_ModUninit() : Win::Uninit();
+    if (g_shellSide) {
+        ToolMod_ModUninit();
+        return;
+    }
+#ifdef _WIN64
+    Flyouts::Stop();
+#endif
+    Win::Uninit();
 }

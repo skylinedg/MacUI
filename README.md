@@ -9,7 +9,7 @@
 <p align="center">
   <img alt="Windows 11 22H2 ou mais recente" src="https://img.shields.io/badge/Windows%2011-22H2%2B-0078D4">
   <img alt="Windhawk 1.7 ou mais recente" src="https://img.shields.io/badge/Windhawk-1.7%2B-5C2D91">
-  <img alt="Versão 2.3" src="https://img.shields.io/badge/vers%C3%A3o-2.3-2ea44f">
+  <img alt="Versão 2.4" src="https://img.shields.io/badge/vers%C3%A3o-2.4-2ea44f">
   <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-lightgrey"></a>
 </p>
 
@@ -19,8 +19,9 @@
 
 ## Instalação
 
-Abra o **Terminal** ou o **PowerShell** (tecla Windows, digite `powershell`, Enter), cole o
-comando e confirme o pedido de administrador:
+Abra o **Terminal** ou o **PowerShell** (tecla Windows, digite `powershell`, Enter) e cole o
+comando. O instalador explica o que vai fazer e só começa depois que você aperta Enter. Em
+seguida o Windows pede permissão de administrador, o que é esperado:
 
 ```powershell
 irm https://raw.githubusercontent.com/skylinedg/MacUI/main/install.ps1 | iex
@@ -91,13 +92,14 @@ demonstração, sobre o papel de parede do Windows 11. O Explorador é uma captu
 | Parte | Como fica |
 | --- | --- |
 | Barra de menus | App ativo, menus, Wi-Fi, Bluetooth, bateria, volume, busca, central, relógio e notificações |
-| Dock | Oculto até o mouse tocar a borda inferior da tela. Vidro, ampliação, indicadores e menus de contexto |
-| Menu Iniciar | Fixados, todos os apps, recentes e busca de apps, ajustes e arquivos |
+| Dock | Oculto até o mouse tocar a borda inferior da tela. Vidro, ampliação, indicadores e menus de contexto. Mostra os apps fixados na sua barra de tarefas e encolhe os ícones quando eles não cabem |
+| Menu Iniciar | Fixados, todos os apps, recentes e busca de apps, ajustes e arquivos. Nos recentes, o botão direito copia, recorta, compartilha, compacta em ZIP e mais |
 | Central de Controle | Wi-Fi, Bluetooth, modo avião, não perturbe, modo escuro, brilho, som e mídia |
 | Bluetooth | Ícone de cada dispositivo e um anel com a carga da bateria |
 | Janelas | Botões vermelho, amarelo e verde, com título centralizado |
 | Menus | Menus de contexto, das barras de menus e do sistema em vidro, com ícones |
 | Explorador | Barra única, quatro modos de exibição, abas, barra lateral, busca e pastas azuis |
+| Painéis do Windows | Notificações, calendário, Projetar (Win+P) e Transmitir (Win+K) com o vidro, os cantos e o azul do MacUI |
 | Extras | Widgets de clima e calendário, indicador de volume e "Sobre o Windows" |
 
 A interface fica em português quando o Windows está em português e em inglês nos demais
@@ -118,7 +120,8 @@ idiomas. As opções do mod no Windhawk também estão nos dois.
 
 Abra o Windhawk, escolha o MacUI e entre em **Configurações**. Dá para ajustar, entre
 outras coisas, o modo claro ou escuro, o papel de parede, os apps e o comportamento do Dock,
-a cidade do clima e cada parte do mod, que pode ser ligada ou desligada separadamente.
+a cidade do clima (vazia, ela é detectada) e cada parte do mod, que pode ser ligada ou
+desligada separadamente.
 
 ## Bom saber
 
@@ -173,8 +176,9 @@ substitui os dois.
 
 ## Privacidade
 
-O widget de clima consulta a API pública open-meteo.com e envia somente o nome da cidade
-configurada. *Buscar na Web*, no menu Iniciar, abre no navegador uma pesquisa do Google com o
+O widget de clima busca a previsão no open-meteo.com. Para saber onde você está, usa a
+localização do Windows, quando ela está ligada, ou o seu endereço de internet, consultado no
+bigdatacloud.net. Se você informar uma cidade nas opções, só o nome dela é enviado. *Buscar na Web*, no menu Iniciar, abre no navegador uma pesquisa do Google com o
 texto digitado, e só quando você escolhe essa opção. Nenhum outro dado sai do computador.
 
 ## Licença
