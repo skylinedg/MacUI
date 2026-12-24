@@ -5530,6 +5530,7 @@ static void OnSystemState() {
         std::lock_guard l(g_sysLock);
         ready.swap(g_readings);
     }
+    bool changed = false;  // vários recados podem chegar para um mesmo lote de leituras
     for (auto& r : ready) {
         if (r.seen != g_edits[r.part] + 1)
             continue;  // pedida antes da última mudança: não pode desfazê-la
@@ -5538,8 +5539,9 @@ static void OnSystemState() {
         if (r.part == PART_BRIGHT && (Q.p.dragging || r.at < g_brightAt + 1500))
             continue;
         CopyPart(r.part, r.state, Y);
+        changed = true;
     }
-    if (Q.p.Open()) {
+    if (changed && Q.p.Open()) {
         PlaceControl();
         Q.p.Paint();
     }

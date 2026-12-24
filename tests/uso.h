@@ -220,11 +220,7 @@ inline void Rodada() {
     Sleep(100);
     On("fecha", [] { CloseStart(); N.closedAt = 0; });
     for (int p : {PAGE_MAIN, PAGE_WIFI, PAGE_BLUETOOTH, PAGE_SOUND, PAGE_BATTERY, PAGE_CALENDAR}) {
-        On("central", [p] {
-            ToggleControl(p, B_CONTROL);
-            Y = ficticio::Sistema();  // como se a leitura tivesse terminado
-            OnSystemState();
-        });
+        On("central", [p] { ToggleControl(p, B_CONTROL); });  // os dados chegam das leituras falsas
         Sleep(60);
         On("fecha", [p] {
             Confere(Q.p.Open(), "a página %d da Central não abriu", p);
