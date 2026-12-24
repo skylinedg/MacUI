@@ -61,6 +61,56 @@ $Portuguese = $true
 $Editor = @{ Since = $null }
 function Set-Step { }
 
+Write-Host 'DLLs antigas'
+# Em uma pasta de mentira, com o registro e o pedido ao Windows trocados: nada é marcado aqui.
+$fake = Join-Path ([IO.Path]::GetTempPath()) "MacUI_$([guid]::NewGuid().ToString('N'))"
+$mods = Join-Path $fake 'Engine\Mods\64'
+[void](New-Item -ItemType Directory -Force $mods, (Join-Path $fake 'Engine\Mods\32'), (Join-Path $mods 'local@macui_2.3_123456.dll'))
+$marked = New-Object Collections.ArrayList
+$renames = New-Object Collections.ArrayList
+function Get-PendingRenames { $renames }
+function Register-DeleteOnReboot($path) {
+    [void]$marked.Add($path)
+    [void]$renames.Add("\??\$path")
+    [void]$renames.Add('')
+    $true
+}
+$current = 'local@macui_9.9_111111.dll'
+$free = 'local@macui_2.4_414437.dll', 'LOCAL@MACUI_2.4.4_5.DLL'
+$busy = 'local@macui_2.4.4_643632.dll'
+$others = 'local@macui-shell_1.0_123456.dll', 'local@macui_2.4_414437.dll.bak', 'local@macuix_2.4_414437.dll', 'local@macui_antigo.dll',
+    'local@macui_2.4_414437_copia.dll', 'outro-mod_1.0_123456.dll'
+foreach ($name in @($free) + $busy + $current + $others) { [IO.File]::WriteAllText((Join-Path $mods $name), 'x') }
+$held = [IO.File]::Open((Join-Path $mods $busy), 'Open', 'Read', 'Read')
+try {
+    Remove-OldDlls $mods $current
+    $left = @(Get-ChildItem -LiteralPath $mods -Force | ForEach-Object Name)
+    Confirm-That (!@($free | Where-Object { $left -contains $_ }).Count) 'as que não estão em uso saem na hora'
+    Confirm-That (!@(@($others) + $current + $busy + 'local@macui_2.3_123456.dll' | Where-Object { $left -notcontains $_ }).Count) `
+        'a atual, outros arquivos e pastas ficam'
+    Confirm-That ($marked.Count -eq 1 -and $marked[0] -eq (Join-Path $mods $busy)) 'a que está em uso fica marcada para o reinício'
+    Remove-OldDlls $mods $current
+    Confirm-That ($marked.Count -eq 1) 'instalar de novo não marca a mesma DLL outra vez'
+
+    # Entradas como as que o Windows e outros programas deixam, que têm de ser entendidas.
+    $renames.Clear()
+    $renames.AddRange(@('\??\C:\a\um.dll', '', '*1\??\C:\b\dois.dll', '!\??\C:\c\tres.dll'))
+    Confirm-That ((@(Get-PendingFiles) -join '|') -eq 'C:\a\um.dll|C:\b\dois.dll|C:\c\tres.dll') 'as entradas do registro são lidas sem o prefixo'
+
+    # Um nome já usado em outra arquitetura ou marcado para sair não é repetido.
+    $renames.Clear()
+    $renames.AddRange(@("\??\$fake\Engine\Mods\32\local@macui_9.9_222222.dll", ''))
+    $draws = New-Object Collections.Queue
+    111111, 222222, 333333 | ForEach-Object { $draws.Enqueue($_) }
+    function Get-Random { $draws.Dequeue() }
+    $name = New-DllName @{ AppData = $fake } '9.9'
+    Remove-Item function:Get-Random
+    Confirm-That ($name -eq 'local@macui_9.9_333333.dll') 'a DLL nova não usa um nome ocupado ou marcado' "Veio $name"
+} finally {
+    $held.Close()
+    Remove-Item -LiteralPath $fake -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 Write-Host 'Versão'
 $source = [IO.File]::ReadAllText("$root\macui.wh.cpp")
 $meta = Get-ModMetadata $source

@@ -548,6 +548,59 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
         }
     }
 
+    # As entradas que o Windows vai tratar no próximo reinício, como estão no registro.
+    function Get-PendingRenames {
+        $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Control\Session Manager')
+        if (!$key) { return }
+        foreach ($name in 'PendingFileRenameOperations', 'PendingFileRenameOperations2') { $key.GetValue($name) }
+        $key.Close()
+    }
+
+    # Os arquivos citados nelas, sem o prefixo \??\ do registro.
+    function Get-PendingFiles {
+        foreach ($entry in @(Get-PendingRenames)) {
+            if ($entry) { $entry -replace '^.*?\\\?\?\\', '' }
+        }
+    }
+
+    # Pede ao Windows para apagar o arquivo no próximo reinício (MOVEFILE_DELAY_UNTIL_REBOOT).
+    function Register-DeleteOnReboot($path) {
+        if (!('MacUI.Files' -as [type])) {
+            Add-Type -Namespace MacUI -Name Files -MemberDefinition '[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool MoveFileEx(string from, IntPtr to, int flags);'
+        }
+        [MacUI.Files]::MoveFileEx($path, [IntPtr]::Zero, 4)
+    }
+
+    # DLLs de instalações anteriores. A que está em uso não sai agora: o Windows a apaga no
+    # próximo reinício. Só saem arquivos com o nome que as DLLs do MacUI têm.
+    function Remove-OldDlls($folder, $current) {
+        $pattern = "^$([regex]::Escape($ModId))_\d+(\.\d+){1,3}_\d{1,10}\.dll$"
+        $old = Get-ChildItem -LiteralPath $folder | Where-Object {
+            !$_.PSIsContainer -and $_.Name -match $pattern -and $_.Name -ne $current
+        }
+        foreach ($file in $old) {
+            try {
+                Remove-Item -LiteralPath $file.FullName -Force -ErrorAction Stop
+            } catch {
+                # Sem repetir o que já foi marcado. Se falhar, a próxima instalação tenta de novo.
+                try {
+                    if (@(Get-PendingFiles) -notcontains $file.FullName) { [void](Register-DeleteOnReboot $file.FullName) }
+                } catch { }
+            }
+        }
+    }
+
+    # Um nome que não exista nem esteja marcado para sair no reinício: senão, o Windows
+    # apagaria a DLL recém-instalada.
+    function New-DllName($wh, $version) {
+        $pending = @(try { Get-PendingFiles | ForEach-Object { ($_ -split '\\')[-1] } } catch { })
+        do {
+            $name = '{0}_{1}_{2}.dll' -f $ModId, $version, (Get-Random -Minimum 100000 -Maximum 999999)
+            $used = @('32', '64', 'arm64' | Where-Object { Test-Path -LiteralPath (Join-Path $wh.AppData "Engine\Mods\$_\$name") })
+        } while ($used.Count -or $pending -contains $name)
+        $name
+    }
+
     function Register-Mod($wh, $meta, $defaults, $sourcePath, $folder, $architectures, $dllName) {
         foreach ($arch in $architectures) {
             $mods = Join-Path $wh.AppData "Engine\Mods\$arch"
@@ -572,11 +625,8 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
         $key.SetValue('Disabled', 0, 'DWord')
         $key.Close()
 
-        # DLLs de instalações anteriores. A que estiver em uso fica para a próxima vez.
         foreach ($arch in $architectures) {
-            Get-ChildItem (Join-Path $wh.AppData "Engine\Mods\$arch") -Filter "${ModId}_*.dll" |
-                Where-Object { $_.Name -ne $dllName } |
-                ForEach-Object { Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue }
+            Remove-OldDlls (Join-Path $wh.AppData "Engine\Mods\$arch") $dllName
         }
 
         foreach ($id in $OldModIds) {
@@ -613,7 +663,7 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
         $source = [IO.File]::ReadAllText($sourcePath)
         $meta = Get-ModMetadata $source
         $defaults = Get-DefaultSettings $source
-        $dllName = '{0}_{1}_{2}.dll' -f $ModId, $meta.version, (Get-Random -Minimum 100000 -Maximum 999999)
+        $dllName = New-DllName $wh $meta.version
         $architectures = Build-Mod $wh $meta $sourcePath $work $dllName
         # O Windhawk sai antes de receber a versão nova. Rodando, ele recarregaria o mod no
         # meio do reinício, e a interface nasceria sem ele, o que abre o editor na tela.
