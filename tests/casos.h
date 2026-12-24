@@ -477,6 +477,161 @@ CASO(central_espera_interrompivel) {
         CONFERE(!g_lanes[i].thread);
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// Avisos do Windows, relógio e verificação lenta
+
+// A interface com os avisos pedidos, sem as filas de leitura.
+struct ComAvisos {
+    ComAvisos() {
+        CreateUi();
+        StartNotices();
+        ambiente::Esperar(50);
+    }
+    ~ComAvisos() {
+        CloseControl();
+        StopNotices();
+        DestroyUi();
+    }
+};
+
+static void Verificacao() { SendMessageW(g_ctl, WM_TIMER, TIMER_STATUS, 0); }
+
+CASO(avisos_de_volume_e_saida) {
+    ComAvisos ui;
+    IGUAL(falso::A().volume.size(), 1u);
+    IGUAL(B.volume, 58);
+    falso::S().volume = 20;  // outro app mudou
+    falso::AvisarVolume();
+    Aguardar(1000, [] { return B.volume == 20; });
+    IGUAL(B.volume, 20);
+    CONFERE(!g_osd.Open());  // só as teclas abrem o indicador
+    falso::S().mudo = true;
+    falso::AvisarVolume();
+    Aguardar(1000, [] { return B.muted; });
+    CONFERE(B.muted);
+    // Outra saída passa a ser a padrão: o volume dela aparece, e os pedidos não se acumulam.
+    falso::S().volume = 70;
+    falso::S().mudo = false;
+    for (auto* s : std::vector(falso::A().saida))
+        s->OnDefaultDeviceChanged(eRender, eMultimedia, L"outra");
+    Aguardar(1000, [] { return B.volume == 70; });
+    IGUAL(B.volume, 70);
+    CONFERE(!B.muted);
+    IGUAL(falso::A().volume.size(), 1u);
+    IGUAL(falso::A().saida.size(), 1u);
+}
+
+CASO(avisos_de_energia) {
+    ComAvisos ui;
+    CONFERE(!B.charging);
+    falso::S().naTomada = true;
+    SendMessageW(g_ctl, WM_POWERBROADCAST, PBT_APMPOWERSTATUSCHANGE, 0);
+    CONFERE(B.charging);  // na hora
+    falso::S().bateria = 19;
+    POWERBROADCAST_SETTING s{kBatteryLevel, 4, {19}};
+    SendMessageW(g_ctl, WM_POWERBROADCAST, PBT_POWERSETTINGCHANGE, (LPARAM)&s);
+    IGUAL(B.battery, 19);
+}
+
+CASO(avisos_de_bluetooth) {
+    ComAvisos ui;
+    CONFERE(B.bt);
+    CONFERE(falso::A().radio != nullptr);
+    falso::S().bluetooth = false;
+    if (falso::A().radio)
+        falso::A().radio(nullptr, nullptr, CM_NOTIFY_ACTION_DEVICEINTERFACEREMOVAL, nullptr, 0);
+    Aguardar(1000, [] { return !B.bt; });
+    CONFERE(!B.bt);
+    falso::S().bluetooth = true;
+    PostNotice(WM_APP_BLUETOOTH);  // o aviso de rádio ligado
+    Aguardar(1000, [] { return B.bt; });
+    CONFERE(B.bt);
+}
+
+CASO(relogio_na_virada_do_minuto) {
+    IGUAL(ClockDelay(Em(2026, 12, 24, 14, 7)), 60030u);
+    SYSTEMTIME t = Em(2026, 12, 24, 14, 7);
+    t.wSecond = 59;
+    t.wMilliseconds = 999;
+    IGUAL(ClockDelay(t), 31u);
+    ComAvisos ui;
+    t.wMilliseconds = 700;
+    falso::S().agora = t;
+    SendMessageW(g_ctl, WM_TIMECHANGE, 0, 0);  // arma o temporizador a 330 ms da virada
+    falso::S().agora = Em(2026, 12, 24, 14, 8);
+    DWORD ms = Aguardar(2000, [] { return B.clock.find(Tr(L"14:08", L"2:08")) != std::wstring::npos; });
+    CONFERE(ms > 150 && ms < 900);
+}
+
+CASO(relogio_depois_do_repouso_e_de_acertar_a_hora) {
+    ComAvisos ui;
+    auto mostra = [](PCWSTR pt, PCWSTR en) { return B.clock.find(Tr(pt, en)) != std::wstring::npos; };
+    CONFERE(mostra(L"14:07", L"2:07"));
+    falso::S().agora = Em(2026, 12, 24, 17, 30);
+    SendMessageW(g_ctl, WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC, 0);
+    CONFERE(mostra(L"17:30", L"5:30"));
+    falso::S().agora = Em(2026, 12, 25, 9, 15);  // hora acertada, ou outro fuso
+    SendMessageW(g_ctl, WM_TIMECHANGE, 0, 0);
+    CONFERE(mostra(L"09:15", L"9:15"));
+    IGUAL((int)B.day, 25);
+    // A tela que apaga e volta, no repouso moderno.
+    POWERBROADCAST_SETTING s{kDisplayState, 4, {0}};
+    SendMessageW(g_ctl, WM_POWERBROADCAST, PBT_POWERSETTINGCHANGE, (LPARAM)&s);
+    falso::S().agora = Em(2026, 12, 25, 11, 0);
+    s.Data[0] = 1;
+    SendMessageW(g_ctl, WM_POWERBROADCAST, PBT_POWERSETTINGCHANGE, (LPARAM)&s);
+    CONFERE(mostra(L"11:00", L"11:00"));
+}
+
+// O que o temporizador de 2 s fazia continua sendo feito, agora a cada 5 s.
+CASO(verificacao_lenta_mantem_as_funcoes) {
+    ComAvisos ui;
+    CONFERE(kGuardMs <= 5000);
+
+    HWND barra = MakeWindow(L"Shell_TrayWnd", DefWindowProcW, WS_EX_TOOLWINDOW, WS_POPUP, {0, 720, 1366, 768});
+    ShowWindow(barra, SW_SHOWNOACTIVATE);
+    g_showTaskbar = false;
+    Verificacao();
+    ambiente::Esperar(30);
+    CONFERE(!IsWindowVisible(barra));
+    DestroyWindow(barra);
+
+    HWND app = ambiente::JanelaDeExemplo(L"Outro app");
+    falso::S().emFoco = app;  // sem o aviso de troca de janela
+    Verificacao();
+    CONFERE(g_lastForeground == app);
+    falso::S().emFoco = nullptr;
+    DestroyWindow(app);
+
+    // Volume e energia sem aviso: a garantia cobre em até meio minuto.
+    falso::S().volume = 33;
+    falso::S().naTomada = true;
+    for (int i = 0; i < 6; i++)
+        Verificacao();
+    IGUAL(B.volume, 33);
+    CONFERE(B.charging);
+
+    ambiente::Esperar(100);
+    falso::S().consultasLixeira = 0;
+    for (int i = 0; i < 60; i++) {
+        Verificacao();
+        ambiente::Esperar(5);
+    }
+    ambiente::Esperar(200);
+    CONFERE(falso::S().consultasLixeira >= 1);  // forçada a cada 20 verificações
+
+    S.appearance = L"schedule";
+    falso::DefinirModoEscuro(false);
+    falso::S().agora = Em(2026, 12, 24, 17, 59);
+    Verificacao();
+    falso::S().efeitos.clear();
+    falso::S().agora = Em(2026, 12, 24, 18, 0);
+    SendMessageW(g_ctl, WM_TIMER, TIMER_CLOCK, 0);  // na virada do minuto
+    Aguardar(2000, [] { return AppsDark(); });
+    CONFERE(AppsDark() && SystemDark());
+    falso::DefinirModoEscuro(false);
+}
+
 inline int Rodar(const wchar_t* mod) {
     g_mod = mod;
     ambiente::Opcoes(mod);
@@ -491,6 +646,7 @@ inline int Rodar(const wchar_t* mod) {
         LoadSettings();
         ficticio::Apps();
         Y = SysState();
+        g_scheduleDay = -1;
         g_readings.clear();
         Q.closedAt = 0;
         N.q = {};

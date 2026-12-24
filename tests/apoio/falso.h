@@ -19,6 +19,8 @@ struct Sistema {
     bool naTomada = false;
     int volume = 58;  // -1: sem saída de som
     bool mudo = false;
+    bool bluetooth = true;  // há um rádio ligado
+    int consultasLixeira = 0;
     bool animacoes = false;
     std::wstring regiao;  // vazio: pt-BR ou en-US, conforme o idioma
     std::wstring usuario = L"Usuário";
@@ -36,6 +38,19 @@ inline Sistema& S() {
 }
 
 inline void Efeito(const std::wstring& o) { S().efeitos.push_back(o); }
+
+// Avisos que o mod pediu ao Windows: guardados para o teste disparar, e contados para
+// conferir que todos são desfeitos. Não zeram de um caso para o outro.
+struct Avisos {
+    int energia = 0, rede = 0, aparelhos = 0;
+    std::vector<IAudioEndpointVolumeCallback*> volume;
+    std::vector<IMMNotificationClient*> saida;
+    PCM_NOTIFY_CALLBACK radio = nullptr;
+};
+inline Avisos& A() {
+    static Avisos a;
+    return a;
+}
 
 inline bool Portugues() {
     static const bool pt = [] {
@@ -230,29 +245,30 @@ inline LSTATUS WINAPI RegSetKeyValueW_(HKEY raiz, PCWSTR chave, PCWSTR nome, DWO
 ////////////////////////////////////////////////////////////////////////////////
 // Som: uma saída falsa, que aceita mudanças de volume sem tocar no computador
 
+// Como o Windows: depois de qualquer mudança, avisa quem pediu.
+inline HRESULT AvisarVolume() {
+    AUDIO_VOLUME_NOTIFICATION_DATA d{};
+    d.bMuted = S().mudo;
+    d.fMasterVolume = std::max(0, S().volume) / 100.f;
+    for (auto* a : A().volume)
+        a->OnNotify(&d);
+    return S_OK;
+}
+
 struct VolumeFalso : winrt::implements<VolumeFalso, IAudioEndpointVolume> {
-    std::vector<IAudioEndpointVolumeCallback*> avisos;
-    HRESULT Avisar() {
-        AUDIO_VOLUME_NOTIFICATION_DATA d{};
-        d.bMuted = S().mudo;
-        d.fMasterVolume = std::max(0, S().volume) / 100.f;
-        for (auto* a : avisos)
-            a->OnNotify(&d);
-        return S_OK;
-    }
     HRESULT __stdcall RegisterControlChangeNotify(IAudioEndpointVolumeCallback* c) noexcept override {
-        avisos.push_back(c);
+        A().volume.push_back(c);
         return S_OK;
     }
     HRESULT __stdcall UnregisterControlChangeNotify(IAudioEndpointVolumeCallback* c) noexcept override {
-        std::erase(avisos, c);
+        std::erase(A().volume, c);
         return S_OK;
     }
     HRESULT __stdcall GetChannelCount(UINT* n) noexcept override { return *n = 2, S_OK; }
     HRESULT __stdcall SetMasterVolumeLevel(float, LPCGUID) noexcept override { return E_NOTIMPL; }
     HRESULT __stdcall SetMasterVolumeLevelScalar(float v, LPCGUID) noexcept override {
         S().volume = (int)(v * 100 + .5f);
-        return Avisar();
+        return AvisarVolume();
     }
     HRESULT __stdcall GetMasterVolumeLevel(float*) noexcept override { return E_NOTIMPL; }
     HRESULT __stdcall GetMasterVolumeLevelScalar(float* v) noexcept override { return *v = std::max(0, S().volume) / 100.f, S_OK; }
@@ -262,7 +278,7 @@ struct VolumeFalso : winrt::implements<VolumeFalso, IAudioEndpointVolume> {
     HRESULT __stdcall GetChannelVolumeLevelScalar(UINT, float*) noexcept override { return E_NOTIMPL; }
     HRESULT __stdcall SetMute(BOOL m, LPCGUID) noexcept override {
         S().mudo = !!m;
-        return Avisar();
+        return AvisarVolume();
     }
     HRESULT __stdcall GetMute(BOOL* m) noexcept override { return *m = S().mudo, S_OK; }
     HRESULT __stdcall GetVolumeStepInfo(UINT* a, UINT* b) noexcept override { return *a = 0, *b = 51, S_OK; }
@@ -291,8 +307,14 @@ struct SomFalso : winrt::implements<SomFalso, IMMDeviceEnumerator> {
         return S_OK;
     }
     HRESULT __stdcall GetDevice(LPCWSTR, IMMDevice**) noexcept override { return E_NOTIMPL; }
-    HRESULT __stdcall RegisterEndpointNotificationCallback(IMMNotificationClient*) noexcept override { return S_OK; }
-    HRESULT __stdcall UnregisterEndpointNotificationCallback(IMMNotificationClient*) noexcept override { return S_OK; }
+    HRESULT __stdcall RegisterEndpointNotificationCallback(IMMNotificationClient* c) noexcept override {
+        A().saida.push_back(c);
+        return S_OK;
+    }
+    HRESULT __stdcall UnregisterEndpointNotificationCallback(IMMNotificationClient* c) noexcept override {
+        std::erase(A().saida, c);
+        return S_OK;
+    }
 };
 
 // Só o que não muda nada nem depende do computador. O resto (rádios, Wi-Fi, WMI, Não
@@ -392,10 +414,25 @@ inline ULONG WINAPI GetAdaptersAddresses_(ULONG, ULONG, PVOID, PIP_ADAPTER_ADDRE
     return NO_ERROR;
 }
 inline HBLUETOOTH_RADIO_FIND WINAPI BluetoothFindFirstRadio_(const BLUETOOTH_FIND_RADIO_PARAMS*, HANDLE* radio) {
+    if (!S().bluetooth)
+        return nullptr;
     *radio = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     return (HBLUETOOTH_RADIO_FIND)1;
 }
 inline BOOL WINAPI BluetoothFindRadioClose_(HBLUETOOTH_RADIO_FIND) { return TRUE; }
+inline HPOWERNOTIFY WINAPI RegisterPowerSettingNotification_(HANDLE, LPCGUID, DWORD) { return ++A().energia, (HPOWERNOTIFY)1; }
+inline BOOL WINAPI UnregisterPowerSettingNotification_(HPOWERNOTIFY) { return --A().energia, TRUE; }
+inline HPOWERNOTIFY WINAPI RegisterSuspendResumeNotification_(HANDLE, DWORD) { return ++A().energia, (HPOWERNOTIFY)1; }
+inline BOOL WINAPI UnregisterSuspendResumeNotification_(HPOWERNOTIFY) { return --A().energia, TRUE; }
+inline DWORD WINAPI NotifyIpInterfaceChange_(ADDRESS_FAMILY, PIPINTERFACE_CHANGE_CALLBACK, PVOID, BOOLEAN, HANDLE* h) { return ++A().rede, *h = (HANDLE)1, NO_ERROR; }
+inline DWORD WINAPI CancelMibChangeNotify2_(HANDLE) { return --A().rede, NO_ERROR; }
+inline CONFIGRET WINAPI CM_Register_Notification_(PCM_NOTIFY_FILTER, PVOID, PCM_NOTIFY_CALLBACK f, PHCMNOTIFICATION h) {
+    A().aparelhos++;
+    A().radio = f;
+    *h = (HCMNOTIFICATION)1;
+    return CR_SUCCESS;
+}
+inline CONFIGRET WINAPI CM_Unregister_Notification_(HCMNOTIFICATION) { return --A().aparelhos, A().radio = nullptr, CR_SUCCESS; }
 inline DWORD WINAPI WlanOpenHandle_(DWORD, PVOID, PDWORD, PHANDLE) { return ERROR_SERVICE_NOT_ACTIVE; }
 inline CONFIGRET WINAPI CM_Get_Device_ID_List_SizeW_(PULONG n, PCWSTR, ULONG) {
     *n = 0;
@@ -422,6 +459,7 @@ inline HRESULT WINAPI SHGetKnownFolderItem_(REFKNOWNFOLDERID, KNOWN_FOLDER_FLAG,
     return E_FAIL;
 }
 inline HRESULT WINAPI SHQueryRecycleBinW_(LPCWSTR, LPSHQUERYRBINFO r) {
+    S().consultasLixeira++;
     r->i64NumItems = 0;
     r->i64Size = 0;
     return S_OK;
@@ -514,6 +552,14 @@ extern "C" BOOLEAN WINAPI GetUserNameExW_(int, LPWSTR b, PULONG n) {
 #define BluetoothFindFirstRadio falso::BluetoothFindFirstRadio_
 #define BluetoothFindRadioClose falso::BluetoothFindRadioClose_
 #define WlanOpenHandle falso::WlanOpenHandle_
+#define RegisterPowerSettingNotification falso::RegisterPowerSettingNotification_
+#define UnregisterPowerSettingNotification falso::UnregisterPowerSettingNotification_
+#define RegisterSuspendResumeNotification falso::RegisterSuspendResumeNotification_
+#define UnregisterSuspendResumeNotification falso::UnregisterSuspendResumeNotification_
+#define NotifyIpInterfaceChange falso::NotifyIpInterfaceChange_
+#define CancelMibChangeNotify2 falso::CancelMibChangeNotify2_
+#define CM_Register_Notification falso::CM_Register_Notification_
+#define CM_Unregister_Notification falso::CM_Unregister_Notification_
 #define CM_Get_Device_ID_List_SizeW falso::CM_Get_Device_ID_List_SizeW_
 #define GetUserNameExW GetUserNameExW_
 #define GetUserNameW falso::GetUserNameW_

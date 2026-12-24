@@ -922,8 +922,15 @@ struct Theme {
     D2D1_COLOR_F tile, tileHot, off, edge;  // blocos e bordas dos painéis
 } T;
 
-enum { WM_APP_STOP = WM_APP + 1, WM_APP_REBUILD, WM_APP_APPBAR, WM_APP_RUN, WM_APP_WEATHER, WM_APP_REFRESH, WM_APP_TRASH, WM_APP_SYS, WM_APP_HOTKEY, WM_APP_ICONS, WM_APP_DONE };
-enum { TIMER_STATUS = 1, TIMER_WINDOWS, TIMER_ANIM, TIMER_GUARD, TIMER_REBUILD, TIMER_OSD, TIMER_SYS };
+enum { WM_APP_STOP = WM_APP + 1, WM_APP_REBUILD, WM_APP_APPBAR, WM_APP_RUN, WM_APP_WEATHER, WM_APP_REFRESH, WM_APP_TRASH, WM_APP_SYS, WM_APP_HOTKEY, WM_APP_ICONS, WM_APP_DONE,
+       WM_APP_SOUND, WM_APP_NET, WM_APP_BLUETOOTH, WM_APP_RADIO };  // os quatro últimos: avisos do Windows
+enum { TIMER_STATUS = 1, TIMER_WINDOWS, TIMER_ANIM, TIMER_GUARD, TIMER_REBUILD, TIMER_OSD, TIMER_SYS, TIMER_CLOCK, TIMER_NET, TIMER_RECHECK };
+
+// O temporizador lento só garante o que os avisos e os ganchos não cobrem: um aviso
+// perdido, a barra de tarefas que volta sem avisar, a Lixeira e o modo por horário. A 5 s,
+// ele acorda o processo 12 vezes por minuto, contra 30 antes, e o pior caso para consertar
+// um aviso perdido passa de 2 s para 5 s. A Lixeira continua a cada 15 s.
+constexpr UINT kGuardMs = 5000;
 
 HANDLE g_thread;
 HWND g_ctl;              // janela de controle, oculta
@@ -2425,44 +2432,94 @@ static std::wstring ClockText() {
     return Replace(DateText(t, L"ddd d 'de' MMM", L"ddd MMM d", L"ddd d MMM"), L".", L"") + L"    " + h;
 }
 
-std::atomic<bool> g_audioChanged;
+// Os avisos chegam em threads do Windows: elas só deixam um recado para a thread da
+// interface, um por assunto de cada vez, por mais que se repitam.
+std::atomic<unsigned> g_pending;
+
+static void PostNotice(UINT msg) {
+    unsigned bit = 1u << (msg - WM_APP_SOUND);
+    if (!(g_pending.fetch_or(bit) & bit) && !PostMessageW(g_ctl, msg, 0, 0))
+        g_pending &= ~bit;
+}
+
+// Antes de ler, para uma mudança durante a leitura deixar outro recado.
+static void NoticeTaken(UINT msg) {
+    g_pending &= ~(1u << (msg - WM_APP_SOUND));
+}
+
+std::atomic<bool> g_audioChanged, g_outputChanged;
 
 // O Windows avisa, em outra thread, quando a saída de som muda.
 struct AudioWatch : winrt::implements<AudioWatch, IMMNotificationClient> {
-    HRESULT __stdcall OnDefaultDeviceChanged(EDataFlow, ERole, LPCWSTR) noexcept override { return Changed(); }
+    HRESULT __stdcall OnDefaultDeviceChanged(EDataFlow flow, ERole role, LPCWSTR) noexcept override {
+        if (flow == eRender && role == eMultimedia)
+            g_outputChanged = true;
+        return Changed();
+    }
     HRESULT __stdcall OnDeviceStateChanged(LPCWSTR, DWORD) noexcept override { return Changed(); }
     HRESULT __stdcall OnDeviceAdded(LPCWSTR) noexcept override { return Changed(); }
     HRESULT __stdcall OnDeviceRemoved(LPCWSTR) noexcept override { return Changed(); }
     HRESULT __stdcall OnPropertyValueChanged(LPCWSTR, const PROPERTYKEY) noexcept override { return S_OK; }
     static HRESULT Changed() {
         g_audioChanged = true;
+        PostNotice(WM_APP_SOUND);
+        return S_OK;
+    }
+};
+
+// E quando o volume ou o mudo mudam, por quem for.
+struct VolumeWatch : winrt::implements<VolumeWatch, IAudioEndpointVolumeCallback> {
+    HRESULT __stdcall OnNotify(PAUDIO_VOLUME_NOTIFICATION_DATA) noexcept override {
+        PostNotice(WM_APP_SOUND);
         return S_OK;
     }
 };
 
 // Volume da saída padrão. Fica guardado até a saída mudar ou parar de responder. As
 // referências nunca são destruídas: no fim do processo, o serviço de som já se foi.
+struct Sound {
+    com_ptr<IMMDeviceEnumerator> devices;
+    com_ptr<IAudioEndpointVolume> volume;
+    com_ptr<IMMNotificationClient> deviceWatch;
+    com_ptr<IAudioEndpointVolumeCallback> volumeWatch;
+};
+Sound& g_sound = *new Sound;  // nunca destruído: no fim do processo, o serviço de som já se foi
+
+static void ReleaseVolume() {
+    if (g_sound.volume)
+        g_sound.volume->UnregisterControlChangeNotify(g_sound.volumeWatch.get());
+    g_sound.volume = nullptr;
+}
+
+static void ReleaseDevices() {
+    if (g_sound.devices)
+        g_sound.devices->UnregisterEndpointNotificationCallback(g_sound.deviceWatch.get());
+    g_sound.devices = nullptr;
+}
+
 static com_ptr<IAudioEndpointVolume> Endpoint() {
-    static auto& e = *new com_ptr<IMMDeviceEnumerator>;
-    static auto& v = *new com_ptr<IAudioEndpointVolume>;
-    static auto& watch = *new com_ptr<IMMNotificationClient>(winrt::make<AudioWatch>());
+    auto& e = g_sound.devices;
+    auto& v = g_sound.volume;
+    if (!g_sound.deviceWatch) {
+        g_sound.deviceWatch = winrt::make<AudioWatch>();
+        g_sound.volumeWatch = winrt::make<VolumeWatch>();
+    }
     float f;
     if (!g_audioChanged.exchange(false) && v && SUCCEEDED(v->GetMasterVolumeLevelScalar(&f)))
         return v;
-    v = nullptr;
+    ReleaseVolume();
     com_ptr<IMMDevice> d;
     if (!e || FAILED(e->GetDefaultAudioEndpoint(eRender, eMultimedia, d.put()))) {
-        if (e)
-            e->UnregisterEndpointNotificationCallback(watch.get());
-        e = nullptr;
+        ReleaseDevices();
         d = nullptr;
         if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(e.put()))))
             return v;
-        e->RegisterEndpointNotificationCallback(watch.get());
+        e->RegisterEndpointNotificationCallback(g_sound.deviceWatch.get());
         if (FAILED(e->GetDefaultAudioEndpoint(eRender, eMultimedia, d.put())))
             return v;
     }
-    d->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr, v.put_void());
+    if (SUCCEEDED(d->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr, v.put_void())))
+        v->RegisterControlChangeNotify(g_sound.volumeWatch.get());
     return v;
 }
 
@@ -2493,6 +2550,7 @@ std::atomic<int> g_netChecks;  // leituras da rede que faltam depois de uma muda
 
 static void WINAPI NetChanged(void*, MIB_IPINTERFACE_ROW*, MIB_NOTIFICATION_TYPE) {
     g_netChecks = 5;  // o endereço e o gateway podem chegar alguns segundos depois
+    PostNotice(WM_APP_NET);
 }
 
 static bool BluetoothOn() {
@@ -2508,8 +2566,23 @@ static bool BluetoothOn() {
 
 static void PaintWidgets();
 
-// Devolve verdadeiro quando o volume mudou.
-static bool ReadVolume() {
+// O que mudou no sistema. Todo aviso, venha do Windows ou da verificação de garantia,
+// passa por Publish, na thread da interface: é o único lugar em que a ilha vai precisar
+// entrar.
+enum : unsigned {
+    NEWS_CLOCK = 1,
+    NEWS_DAY = 2,
+    NEWS_VOLUME = 4,  // volume ou mudo
+    NEWS_OUTPUT = 8,  // a saída de som padrão é outra
+    NEWS_POWER = 16,  // carga ou carregador
+    NEWS_NETWORK = 32,
+    NEWS_BLUETOOTH = 64,  // rádio ligado ou desligado
+    NEWS_ALL = ~0u,
+};
+
+static void Publish(unsigned news);
+
+static unsigned ReadSound() {
     int volume = -1;
     BOOL muted = FALSE;
     if (auto v = Endpoint()) {
@@ -2518,48 +2591,115 @@ static bool ReadVolume() {
         v->GetMute(&muted);
         volume = (int)(f * 100 + .5f);
     }
-    bool changed = volume != B.volume || !!muted != B.muted;
+    unsigned news = volume != B.volume || !!muted != B.muted ? NEWS_VOLUME : 0;
     B.volume = volume;
     B.muted = muted;
-    return changed;
+    if (g_outputChanged.exchange(false))
+        news |= NEWS_OUTPUT;
+    return news;
 }
 
-// À parte de UpdateStatus porque o controle de som chama a cada movimento do mouse.
-static void UpdateVolume() {
-    if (ReadVolume())
-        PaintBar();
-}
-
-static void UpdateStatus() {
-    static int tick = 0;
+static unsigned ReadPower() {
     SYSTEM_POWER_STATUS ps{};
     GetSystemPowerStatus(&ps);
     int battery = (ps.BatteryFlag & 128) || ps.BatteryLifePercent > 100 ? -1 : ps.BatteryLifePercent;
     bool charging = ps.ACLineStatus == 1;
-    bool sound = ReadVolume(), fresh = B.clock.empty();
-    int net = B.net;
-    if (fresh || g_netChecks > 0 || tick % 15 == 0) {
-        if (g_netChecks > 0)
-            g_netChecks--;
-        net = NetworkKind();
-    }
-    bool bt = fresh || tick % 5 == 0 ? BluetoothOn() : B.bt;
-    tick++;
+    if (battery == B.battery && charging == B.charging)
+        return 0;
+    B.battery = battery;
+    B.charging = charging;
+    return NEWS_POWER;
+}
+
+static unsigned ReadNetwork() {
+    int net = NetworkKind();
+    if (net == B.net)
+        return 0;
+    B.net = net;
+    return NEWS_NETWORK;
+}
+
+static unsigned ReadBluetoothState() {
+    bool bt = BluetoothOn();
+    if (bt == B.bt)
+        return 0;
+    B.bt = bt;
+    return NEWS_BLUETOOTH;
+}
+
+static unsigned ReadClock() {
+    unsigned news = 0;
     std::wstring clock = ClockText();
-    if (sound || std::tie(battery, charging, net, bt, clock) != std::tie(B.battery, B.charging, B.net, B.bt, B.clock)) {
-        B.battery = battery;
-        B.charging = charging;
-        B.net = net;
-        B.bt = bt;
+    if (clock != B.clock) {
         B.clock = clock;
-        PaintBar();
+        news = NEWS_CLOCK;
     }
     SYSTEMTIME t;
     GetLocalTime(&t);
     if (t.wDay != B.day) {
         B.day = t.wDay;
-        PaintWidgets();
+        news |= NEWS_DAY;
     }
+    return news;
+}
+
+static void UpdateStatus(unsigned what = NEWS_ALL) {
+    unsigned news = 0;
+    if (what & NEWS_VOLUME)
+        news |= ReadSound();
+    if (what & NEWS_POWER)
+        news |= ReadPower();
+    if (what & NEWS_NETWORK)
+        news |= ReadNetwork();
+    if (what & NEWS_BLUETOOTH)
+        news |= ReadBluetoothState();
+    if (what & NEWS_CLOCK)
+        news |= ReadClock();
+    Publish(news);
+}
+
+// À parte porque o controle de som chama a cada movimento do mouse.
+static void UpdateVolume() {
+    Publish(ReadSound());
+}
+
+// Milissegundos até a virada do minuto, com uma folga porque o temporizador pode adiantar.
+static UINT ClockDelay(const SYSTEMTIME& t) {
+    return 60000 - (t.wSecond * 1000 + t.wMilliseconds) + 30;
+}
+
+static void ArmClock() {
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    SetTimer(g_ctl, TIMER_CLOCK, ClockDelay(t), nullptr);
+}
+
+int g_scheduleDay = -1;  // no modo por horário, se era dia na última verificação
+
+static void CheckSchedule() {
+    if (S.appearance != L"schedule") {
+        g_scheduleDay = -1;
+        return;
+    }
+    bool day = DayTime();
+    if (g_scheduleDay >= 0 && day != !!g_scheduleDay)
+        ApplyLook();
+    g_scheduleDay = day;
+}
+
+// Depois do repouso, de a tela ligar ou de o relógio ser acertado, nada do que estava
+// marcado vale mais.
+static void Wake() {
+    UpdateStatus();
+    ArmClock();
+    CheckSchedule();
+    g_netChecks = 5;  // a rede leva alguns segundos para voltar
+    SetTimer(g_ctl, TIMER_NET, 2000, nullptr);
+}
+
+static void PowerChanged() {
+    UpdateStatus(NEWS_POWER);
+    SetTimer(g_ctl, TIMER_RECHECK, 2000, nullptr);  // a carga informada pode demorar um pouco
 }
 
 static void PaintBar() {
@@ -4238,6 +4378,7 @@ void Panel::Show(float nw, float nh, int nx, int ny, bool focus) {
 // uma thread própria, que publica uma cópia do estado para a interface.
 
 static void RefreshSystem(bool scan);
+static void RequestParts(unsigned parts);
 static unsigned PageParts(int page);
 static void OnToggle();
 static void MediaCommand(int what);
@@ -4361,6 +4502,8 @@ struct Worker {
     media::GlobalSystemMediaTransportControlsSessionManager remote{nullptr};  // só pela de comandos
     std::wstring artKey;
     std::shared_ptr<IconImage> art;
+    radios::Radio radio{nullptr};  // o rádio Bluetooth vigiado
+    winrt::event_token radioToken;
 };
 Worker& K = *new Worker;  // sem destrutor, pelo mesmo motivo de `G`
 
@@ -4897,9 +5040,11 @@ struct SystemCalls {
     void (*setWifi)(bool on);
     void (*setBluetooth)(bool on);
     void (*media)(int what);
+    void (*watchRadio)(bool on);
 };
+static void WatchRadio(bool on);
 SystemCalls g_calls = {{ReadWifi, ReadNetworks, ReadBluetoothRadio, ReadDevices, ReadAirplane, ReadQuiet, ReadBright, ReadOutputs, ReadMedia},
-                       SetWifi, SetBluetooth, SendMedia};
+                       SetWifi, SetBluetooth, SendMedia, WatchRadio};
 
 // Uma leitura pronta, à espera da thread da interface.
 struct Reading {
@@ -4972,6 +5117,72 @@ static unsigned PageParts(int page) {
     return 1 << PART_WIFI | 1 << PART_BT | 1 << PART_AIR | 1 << PART_QUIET | 1 << PART_BRIGHT | 1 << PART_MEDIA;
 }
 
+// O Windows avisa, em outra thread, quando o rádio Bluetooth é ligado ou desligado. Roda
+// na fila do Bluetooth; com `on` falso, só desfaz.
+static void WatchRadio(bool on) {
+    if (K.radio)
+        K.radio.StateChanged(K.radioToken);
+    K.radio = nullptr;
+    if (on && (K.radio = BluetoothRadio()))
+        K.radioToken = K.radio.StateChanged([](auto&&, auto&&) { PostNotice(WM_APP_BLUETOOTH); });
+}
+
+// Um adaptador Bluetooth ligado ou retirado.
+static DWORD CALLBACK RadioArrived(HCMNOTIFICATION, PVOID, CM_NOTIFY_ACTION, PCM_NOTIFY_EVENT_DATA, DWORD) {
+    PostNotice(WM_APP_RADIO);
+    return ERROR_SUCCESS;
+}
+
+static const GUID kBluetoothRadio = {0x0850302A, 0xB344, 0x4FDA, {0x9B, 0xE9, 0x90, 0x57, 0x6B, 0x8D, 0x46, 0xF0}};
+static const GUID kPowerSource = {0x5D3E9A59, 0xE9D5, 0x4B00, {0xA6, 0xBD, 0xFF, 0x34, 0xFF, 0x51, 0x65, 0x48}};
+static const GUID kBatteryLevel = {0xA7AD8041, 0xB45A, 0x4CAE, {0x87, 0xA3, 0xEE, 0xCB, 0xB4, 0x68, 0xA9, 0xE1}};
+static const GUID kDisplayState = {0x6FE69556, 0x704A, 0x47A0, {0x8F, 0x24, 0xC2, 0x8D, 0x93, 0x6F, 0xDA, 0x47}};
+
+struct Notices {
+    HANDLE net = nullptr;
+    HPOWERNOTIFY power[3]{}, suspend{};
+    HCMNOTIFICATION radio{};
+} g_notices;
+
+// Pede ao Windows para avisar as mudanças, em vez de perguntar a toda hora. O volume e a
+// saída de som são pedidos em Endpoint.
+static void StartNotices() {
+    g_pending = 0;
+    NotifyIpInterfaceChange(AF_UNSPEC, NetChanged, nullptr, FALSE, &g_notices.net);
+    const GUID* what[] = {&kPowerSource, &kBatteryLevel, &kDisplayState};
+    for (int i = 0; i < 3; i++)
+        g_notices.power[i] = RegisterPowerSettingNotification(g_ctl, what[i], DEVICE_NOTIFY_WINDOW_HANDLE);
+    g_notices.suspend = RegisterSuspendResumeNotification(g_ctl, DEVICE_NOTIFY_WINDOW_HANDLE);
+    CM_NOTIFY_FILTER f{};
+    f.cbSize = sizeof f;
+    f.FilterType = CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE;
+    f.u.DeviceInterface.ClassGuid = kBluetoothRadio;
+    if (CM_Register_Notification(&f, nullptr, RadioArrived, &g_notices.radio) != CR_SUCCESS)
+        g_notices.radio = nullptr;
+    Job(LANE_BT, [] { g_calls.watchRadio(true); });
+}
+
+// Depois de StopWorkers, para a fila do Bluetooth não refazer o que se desfaz aqui.
+static void StopNotices() {
+    if (g_notices.net)
+        CancelMibChangeNotify2(g_notices.net);
+    for (auto p : g_notices.power)
+        if (p)
+            UnregisterPowerSettingNotification(p);
+    if (g_notices.suspend)
+        UnregisterSuspendResumeNotification(g_notices.suspend);
+    if (g_notices.radio)
+        CM_Unregister_Notification(g_notices.radio);
+    g_notices = {};
+    try {
+        g_calls.watchRadio(false);
+    } catch (const winrt::hresult_error& e) {
+        Wh_Log(L"Bluetooth: %08X", (int)e.code());
+    }
+    ReleaseVolume();
+    ReleaseDevices();
+}
+
 static void StartWorkers() {
     if (!g_stopEvent)
         g_stopEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
@@ -5037,6 +5248,27 @@ struct Control {
 } Q;
 
 Panel g_osd, g_alert;
+
+// O ponto único por onde passam as mudanças do sistema: redesenha o que as mostra.
+static void Publish(unsigned news) {
+    if (!news)
+        return;
+    PaintBar();
+    if (news & NEWS_DAY)
+        PaintWidgets();
+    if (!Q.p.Open())
+        return;
+    unsigned shown = Q.page == PAGE_CALENDAR  ? NEWS_DAY
+                     : Q.page == PAGE_BATTERY ? NEWS_POWER
+                     : Q.page == PAGE_MAIN || Q.page == PAGE_SOUND ? NEWS_VOLUME
+                                                                   : 0;
+    if (news & shown && !Q.p.dragging)  // durante um arraste, o painel já se redesenha
+        Q.p.Paint();
+    if (news & NEWS_OUTPUT && Q.page == PAGE_SOUND)
+        RefreshSystem(false);
+    if (news & NEWS_BLUETOOTH)
+        RequestParts(PageParts(Q.page) & (1 << PART_BT | 1 << PART_DEVICES));
+}
 
 static void RequestParts(unsigned parts) {
     for (int p = 0; p < PART_COUNT; p++)
@@ -7227,6 +7459,8 @@ static void CreateUi() {
     }
     LoadStartPins();
     UpdateStatus();
+    ArmClock();
+    CheckSchedule();
     UpdateForeground();
 }
 
@@ -7284,21 +7518,34 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
         case WM_TIMER:
             switch (w) {
-                case TIMER_STATUS:
+                case TIMER_STATUS: {
+                    static int tick = 0;
+                    tick++;
                     if (TaskbarHiddenByUs())
                         if (HWND t = TaskbarWindow(); t && IsWindowVisible(t))
                             ShowTaskbars(false);
                     if (GetForegroundWindow() != g_lastForeground)  // o aviso se perdeu
                         UpdateForeground();
-                    if (!g_fullscreen)
+                    if (tick % 6 == 0 && !g_fullscreen)
                         UpdateStatus();
-                    if (static int n = 0; n++ % 8 == 0)
+                    if (tick % 3 == 1)
                         CheckTrash(false);
-                    if (S.appearance == L"schedule")
-                        if (static bool day = DayTime(); day != DayTime()) {
-                            day = !day;
-                            ApplyLook();
-                        }
+                    CheckSchedule();
+                    break;
+                }
+                case TIMER_CLOCK:
+                    UpdateStatus(NEWS_CLOCK);
+                    CheckSchedule();
+                    ArmClock();
+                    break;
+                case TIMER_NET:
+                    UpdateStatus(NEWS_NETWORK);
+                    if (--g_netChecks <= 0)
+                        KillTimer(h, TIMER_NET);
+                    break;
+                case TIMER_RECHECK:
+                    KillTimer(h, TIMER_RECHECK);
+                    UpdateStatus(NEWS_POWER | NEWS_NETWORK | NEWS_BLUETOOTH);
                     break;
                 case TIMER_WINDOWS:
                     KillTimer(h, TIMER_WINDOWS);
@@ -7344,6 +7591,51 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_APP_DONE:
             OnCommandDone((unsigned)w);
             return 0;
+        case WM_APP_SOUND:
+            NoticeTaken(m);
+            UpdateStatus(NEWS_VOLUME);
+            return 0;
+        case WM_APP_NET:
+            NoticeTaken(m);
+            UpdateStatus(NEWS_NETWORK);
+            SetTimer(h, TIMER_NET, 2000, nullptr);
+            return 0;
+        case WM_APP_RADIO:
+            NoticeTaken(m);
+            Job(LANE_BT, [] { g_calls.watchRadio(true); });  // o adaptador é outro
+            UpdateStatus(NEWS_BLUETOOTH);
+            SetTimer(h, TIMER_RECHECK, 1500, nullptr);
+            return 0;
+        case WM_APP_BLUETOOTH:
+            NoticeTaken(m);
+            UpdateStatus(NEWS_BLUETOOTH);
+            SetTimer(h, TIMER_RECHECK, 1500, nullptr);
+            return 0;
+        case WM_POWERBROADCAST:
+            if (w == PBT_POWERSETTINGCHANGE) {
+                auto* p = (POWERBROADCAST_SETTING*)l;
+                if (IsEqualGUID(p->PowerSetting, kDisplayState)) {
+                    static bool off;
+                    if (p->Data[0] == 0)
+                        off = true;
+                    else if (p->Data[0] == 1 && off) {
+                        off = false;
+                        Wake();
+                    }
+                } else {
+                    PowerChanged();
+                }
+            } else if (w == PBT_APMPOWERSTATUSCHANGE) {
+                PowerChanged();
+            } else if (w == PBT_APMRESUMEAUTOMATIC || w == PBT_APMRESUMESUSPEND) {
+                Wake();
+            }
+            return TRUE;
+        case WM_TIMECHANGE:  // relógio acertado ou fuso trocado
+            UpdateStatus(NEWS_CLOCK);
+            ArmClock();
+            CheckSchedule();
+            return 0;
         case WM_APP_ICONS:
             OnStartData((int)w, l);
             return 0;
@@ -7385,7 +7677,9 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             SetTimer(h, TIMER_REBUILD, 800, nullptr);
             return 0;
         case WM_SETTINGCHANGE:
-            if (l && !wcscmp((PCWSTR)l, L"ImmersiveColorSet") && T.dark != SystemDark()) {
+            if (l && !wcscmp((PCWSTR)l, L"intl"))  // formato de hora e de data
+                UpdateStatus(NEWS_CLOCK);
+            else if (l && !wcscmp((PCWSTR)l, L"ImmersiveColorSet") && T.dark != SystemDark()) {
                 ApplyTheme();
                 if (S.wallpaper == L"bloom")
                     std::thread(ApplyLookWorker, -1, S.wallpaper).detach();
@@ -7432,12 +7726,12 @@ static DWORD WINAPI UiThread(void*) {
     LoadRecent();
     ApplyLook();
 
-    HANDLE net = nullptr;
-    NotifyIpInterfaceChange(AF_UNSPEC, NetChanged, nullptr, FALSE, &net);
-    SetTimer(g_ctl, TIMER_STATUS, 2000, nullptr);
+    // O relógio tem o próprio temporizador; o resto é avisado pelo Windows.
+    SetCoalescableTimer(g_ctl, TIMER_STATUS, kGuardMs, nullptr, 1000);
     StartKeyboardHook();
     StartWorkers();
     StartBrightness();
+    StartNotices();
 
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) {
@@ -7446,14 +7740,13 @@ static DWORD WINAPI UiThread(void*) {
     }
 
     StopKeyboardHook();
-    if (net)
-        CancelMibChangeNotify2(net);
     WatchMoves(nullptr);
     for (auto k : hooks)
         if (k)
             UnhookWinEvent(k);
     g_stopping = true;
     StopWorkers();
+    StopNotices();
     try {
         DestroyUi();
     } catch (...) {

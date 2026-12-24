@@ -26,6 +26,7 @@ struct Central {
     std::atomic<DWORD> atraso[PART_COUNT];  // ms, como um driver que demora a responder
     std::atomic<bool> wifi, bt;
     std::atomic<int> midia[3];  // anterior, pausar ou tocar, próxima
+    std::atomic<int> vigias;    // avisos do rádio Bluetooth ligados
 };
 
 inline Central& C() {
@@ -63,7 +64,8 @@ inline void SistemaFalso() {
                 Ler<PART_MEDIA>},
                [](bool on) { C().wifi = on; },
                [](bool on) { C().bt = on; },
-               [](int what) { C().midia[what]++; }};
+               [](int what) { C().midia[what]++; },
+               [](bool on) { C().vigias = on; }};
 }
 
 // Padrões do mod mais as opções dos testes.

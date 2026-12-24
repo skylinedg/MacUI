@@ -271,6 +271,7 @@ inline int Rodar(const wchar_t* mod) {
     Sleep(1500);
     // A lista de apps vem vazia do sistema falso: entra a de demonstração.
     falso::GanchoDeTeste(Gancho, g_tid);
+    Confere(falso::A().energia && falso::A().rede && falso::A().aparelhos, "a interface não pediu os avisos do Windows");
     On("apps", [] {
         ficticio::Apps();
         LoadStartPins();
@@ -333,6 +334,10 @@ inline int Rodar(const wchar_t* mod) {
     WhTool_ModUninit();
     fprintf(stderr, "  encerrou em %llu ms\n", GetTickCount64() - t0);
     Confere(!IsWindow(controle), "a janela de controle continuou viva");
+    auto& av = falso::A();
+    Confere(!av.energia && !av.rede && !av.aparelhos && av.volume.empty() && av.saida.empty() && !ambiente::C().vigias,
+            "avisos do Windows sem desfazer: energia %d, rede %d, aparelhos %d, volume %zu, saída %zu, rádio %d", av.energia, av.rede, av.aparelhos,
+            av.volume.size(), av.saida.size(), ambiente::C().vigias.load());
     Confere(IsWindowVisible(barra), "a barra de tarefas não voltou");
     Confere(falso::S().barrasRegistradas == falso::S().barrasRemovidas, "espaço reservado sobrando: %d registros, %d remoções", falso::S().barrasRegistradas,
             falso::S().barrasRemovidas);
