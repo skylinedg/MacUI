@@ -32,6 +32,7 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
     $Live = try { $Interactive -and $Host.UI.SupportsVirtualTerminal } catch { $false }
     $Clock = [Diagnostics.Stopwatch]::StartNew()
     $Link = @{ Writer = $null }
+    $Editor = @{ Since = $null } # de quando em diante o editor do Windhawk é fechado
     $Screen = @{ Footer = @(); Bar = $null; Notes = @(); Steps = [ordered]@{} }
 
     $Pulse = [char]0x00B7, [char]0x2022, [char]0x25CF, [char]0x2022
@@ -204,8 +205,8 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
             Clear-Keys
             $timer = [Diagnostics.Stopwatch]::StartNew()
             $shown = 0
-            while ($timer.Elapsed.TotalSeconds -lt 15) {
-                $left = [int][Math]::Ceiling(15 - $timer.Elapsed.TotalSeconds)
+            while ($timer.Elapsed.TotalSeconds -lt 5) {
+                $left = [int][Math]::Ceiling(5 - $timer.Elapsed.TotalSeconds)
                 if ($left -ne $shown) {
                     $shown = $left
                     Set-Footer ($lines + '' + (Gray (T "Esta janela fecha sozinha em $left s  $Sep  qualquer tecla mantém aberta" `
@@ -260,9 +261,19 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
         $folders | Where-Object { $_ -and (Test-Path (Join-Path $_ 'windhawk.exe')) } | Select-Object -First 1
     }
 
+    # Fecha o editor do Windhawk que abrir durante a instalação (o instalador dele pode
+    # fazer isso), para a pessoa não ficar com uma janela que não pediu.
+    function Close-Editor {
+        if (!$Editor.Since) { return }
+        Get-Process VSCodium -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -like '*\Windhawk\UI\*' -and $_.StartTime -ge $Editor.Since } |
+            Stop-Process -Force -ErrorAction SilentlyContinue
+    }
+
     # Repete $progress enquanto $finished não responder que terminou.
     function Wait-Step($id, $detail, [scriptblock]$finished, [scriptblock]$progress) {
         while (!(& $finished)) {
+            Close-Editor
             Set-Step $id 'run' $detail $(if ($progress) { & $progress } else { -1 })
             Start-Sleep -Milliseconds 120
         }
@@ -306,7 +317,7 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
             if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Michael Maltsev') {
                 throw (T 'A assinatura do instalador do Windhawk não confere.' 'The Windhawk installer signature does not match.')
             }
-            $process = Start-Process $setup -ArgumentList '/S' -PassThru
+            $process = Start-Process $setup -ArgumentList '/S', '/STANDARD' -PassThru
             Wait-Step 'windhawk' $label { $process.HasExited } $progress
         } finally {
             Remove-Item $setup -Force -ErrorAction SilentlyContinue
@@ -539,7 +550,15 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
         $defaults = Get-DefaultSettings $source
         $dllName = '{0}_{1}_{2}.dll' -f $ModId, $meta.version, (Get-Random -Minimum 100000 -Maximum 999999)
         $architectures = Build-Mod $wh $meta $sourcePath $work $dllName
-        Register-Mod $wh $meta $defaults $sourcePath $work $architectures $dllName
+        # O Windhawk sai antes de receber a versão nova. Rodando, ele recarregaria o mod no
+        # meio do reinício, e a interface nasceria sem ele, o que abre o editor na tela.
+        [void](Invoke-Quietly $wh.Exe '-exit -wait -timeout 20000' $null 'mod' (T 'instalando...' 'installing...'))
+        try {
+            Register-Mod $wh $meta $defaults $sourcePath $work $architectures $dllName
+        } catch {
+            Start-Process $wh.Exe -ArgumentList '-restart', '-tray-only'
+            throw
+        }
         Set-Step 'mod' 'done' (T "versão $($meta.version) instalada" "version $($meta.version) installed")
     }
 
@@ -547,6 +566,7 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
     function Invoke-Setup {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
+        $Editor.Since = Get-Date
         $folder = Find-WindhawkFolder
         if (!$folder) {
             Install-Windhawk
@@ -570,6 +590,8 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
 
         Set-Step 'activate' 'run' (T 'ligando...' 'turning on...')
         Start-Process $wh.Exe -ArgumentList '-restart', '-tray-only'
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        Wait-Step 'activate' (T 'ligando...' 'turning on...') { $timer.Elapsed.TotalSeconds -ge 5 }
     }
 
     function Test-Interface {
@@ -581,10 +603,10 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
     # reinício, abrir o Windhawk de novo o inicia. Isso roda na janela visível, sem
     # administrador, para a interface (e o que ela abre) não ganhar essa permissão.
     function Confirm-Interface($exe) {
-        foreach ($attempt in 1..3) {
-            # Tempo de a interface anterior sair e a nova entrar.
+        foreach ($attempt in 1..4) {
+            # Tempo de a interface entrar.
             $timer = [Diagnostics.Stopwatch]::StartNew()
-            Wait-Step 'activate' (T 'ligando...' 'turning on...') { $timer.Elapsed.TotalSeconds -ge 6 }
+            Wait-Step 'activate' (T 'ligando...' 'turning on...') { $timer.Elapsed.TotalSeconds -ge 3 }
             if (Test-Interface) { Set-Step 'activate' 'done' (T 'ligado' 'on'); return }
             # Com administrador, quem abre a interface é a bandeja do Windhawk: só espera.
             if (!(Test-Admin)) { Start-Process $exe -ArgumentList '-tray-only' }
