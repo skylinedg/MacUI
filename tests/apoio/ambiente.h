@@ -17,6 +17,55 @@ inline void Esperar(int ms) {
     } while (GetTickCount64() < fim);
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// Leituras e comandos da Central: dados de demonstração, com atraso e contagem. Nenhuma
+// chamada de verdade aos rádios, ao som ou ao tocador acontece nos testes.
+
+struct Central {
+    std::atomic<int> leituras[PART_COUNT];
+    std::atomic<DWORD> atraso[PART_COUNT];  // ms, como um driver que demora a responder
+    std::atomic<bool> wifi, bt;
+    std::atomic<int> midia[3];  // anterior, pausar ou tocar, próxima
+};
+
+inline Central& C() {
+    static Central c;
+    return c;
+}
+
+// Demora como uma chamada de verdade: desiste se o mod estiver saindo.
+inline void Demorar(DWORD ms) {
+    if (!ms)
+        return;
+    if (!g_stopEvent)
+        Sleep(ms);
+    else if (WaitForSingleObject(g_stopEvent, ms) == WAIT_OBJECT_0)
+        throw winrt::hresult_canceled();
+}
+
+template <int P>
+void Ler(SysState& s) {
+    C().leituras[P]++;
+    SysState d = ficticio::Sistema();
+    d.wifiOn = C().wifi;
+    d.btOn = C().bt;
+    Demorar(C().atraso[P]);  // depois de olhar o estado: a resposta chega atrasada
+    CopyPart(P, d, s);
+}
+
+inline void SistemaFalso() {
+    for (int i = 0; i < PART_COUNT; i++)
+        C().leituras[i] = 0, C().atraso[i] = 0;
+    for (auto& m : C().midia)
+        m = 0;
+    C().wifi = C().bt = true;
+    g_calls = {{Ler<PART_WIFI>, Ler<PART_NETWORKS>, Ler<PART_BT>, Ler<PART_DEVICES>, Ler<PART_AIR>, Ler<PART_QUIET>, Ler<PART_BRIGHT>, Ler<PART_SOUND>,
+                Ler<PART_MEDIA>},
+               [](bool on) { C().wifi = on; },
+               [](bool on) { C().bt = on; },
+               [](int what) { C().midia[what]++; }};
+}
+
 // Padrões do mod mais as opções dos testes.
 inline void Opcoes(const wchar_t* mod) {
     if (!falso::CarregarPadroes(mod)) {
@@ -44,6 +93,7 @@ inline void IniciarThread() {
     static auto& dq = *new com_ptr<ABI::Windows::System::IDispatcherQueueController>;  // nunca destruído, como no mod
     CreateDispatcherQueueController({sizeof(DispatcherQueueOptions), DQTYPE_THREAD_CURRENT, DQTAT_COM_NONE}, dq.put());
     g_ctl = MakeWindow(L"MacUI.Control", SafeProc<ControlProc>, WS_EX_TOOLWINDOW, WS_POPUP, {});
+    SistemaFalso();
 }
 
 inline void CriarInterface(const wchar_t* mod) {

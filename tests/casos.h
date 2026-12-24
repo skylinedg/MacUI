@@ -339,6 +339,144 @@ CASO(opcoes_tema_do_windows) {
     CONFERE(T.dark && SystemDark() && AppsDark());
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// Central de Controle: cada página lê o que mostra, e uma leitura lenta não atrasa o resto
+
+// A interface e as filas de leitura de verdade, com o sistema falso atrás delas.
+struct ComCentral {
+    ComCentral() {
+        CreateUi();
+        StartWorkers();
+    }
+    ~ComCentral() {
+        CloseControl();
+        StopWorkers();
+        DestroyUi();
+    }
+};
+
+static void Abrir(int pagina) {
+    CloseControl();
+    Q.closedAt = 0;
+    ToggleControl(pagina, B_CONTROL);
+}
+
+// Espera até `pronto` responder que sim, por no máximo `limite` ms. Devolve quanto demorou.
+static DWORD Aguardar(DWORD limite, std::function<bool()> pronto) {
+    ULONGLONG t = GetTickCount64();
+    while (!pronto() && GetTickCount64() - t < limite)
+        ambiente::Esperar(10);
+    return (DWORD)(GetTickCount64() - t);
+}
+
+static std::wstring Lidas() {
+    static const wchar_t* nomes[] = {L"wifi", L"redes", L"bt", L"aparelhos", L"avião", L"perturbe", L"brilho", L"som", L"mídia"};
+    std::wstring r;
+    for (int i = 0; i < PART_COUNT; i++)
+        if (ambiente::C().leituras[i])
+            r += std::wstring(r.empty() ? L"" : L" ") + nomes[i];
+    ambiente::SistemaFalso();
+    return r;
+}
+
+CASO(central_cada_pagina_le_o_que_mostra) {
+    ComCentral ui;
+    struct {
+        int pagina;
+        const wchar_t* le;
+    } t[] = {{PAGE_MAIN, L"wifi bt avião perturbe brilho mídia"}, {PAGE_WIFI, L"wifi redes"},     {PAGE_BLUETOOTH, L"bt aparelhos"},
+             {PAGE_SOUND, L"som"},                              {PAGE_BATTERY, L""},              {PAGE_CALENDAR, L""}};
+    for (auto& i : t) {
+        Abrir(i.pagina);
+        ambiente::Esperar(300);
+        IGUAL(Lidas(), i.le);
+    }
+    // Com o calendário aberto, nem a releitura periódica consulta nada.
+    ambiente::Esperar(2800);
+    IGUAL(Lidas(), L"");
+    // Da página principal para uma interna, o que ela mostra é pedido na hora.
+    Abrir(PAGE_MAIN);
+    ambiente::Esperar(300);
+    ambiente::SistemaFalso();
+    GoPage(PAGE_BLUETOOTH);
+    ambiente::Esperar(300);
+    IGUAL(Lidas(), L"bt aparelhos");
+}
+
+CASO(central_bluetooth_lento_nao_atrasa_o_resto) {
+    ComCentral ui;
+    ambiente::C().atraso[PART_BT] = ambiente::C().atraso[PART_DEVICES] = 8000;
+    Abrir(PAGE_MAIN);
+    DWORD ms = Aguardar(3000, [] { return (Y.read & 1 << PART_WIFI) && (Y.read & 1 << PART_MEDIA); });
+    CONFERE(ms < 1000);
+    IGUAL(Y.ssid, L"Casa");
+    CONFERE(!(Y.read & 1 << PART_BT));
+    MediaCommand(1);  // pausar
+    ms = Aguardar(3000, [] { return ambiente::C().midia[1] == 1; });
+    CONFERE(ms < 500);
+    ToggleWifi();
+    ms = Aguardar(3000, [] { return !ambiente::C().wifi; });
+    CONFERE(ms < 500);
+    GoPage(PAGE_WIFI);
+    ms = Aguardar(3000, [] { return (Y.read & 1 << PART_NETWORKS) != 0; });
+    CONFERE(ms < 1000);
+    // Mesmo com a leitura presa, a saída é imediata.
+    ULONGLONG t = GetTickCount64();
+    StopWorkers();
+    CONFERE(GetTickCount64() - t < 1000);
+}
+
+CASO(central_leitura_atrasada_nao_desfaz_a_mudanca) {
+    ComCentral ui;
+    Abrir(PAGE_MAIN);
+    Aguardar(3000, [] { return (Y.read & 1 << PART_WIFI) != 0; });
+    CONFERE(Y.wifiOn);
+    ambiente::C().atraso[PART_WIFI] = 600;
+    RefreshSystem(false);  // uma leitura que ainda vai responder "ligado"
+    ambiente::Esperar(100);
+    ToggleWifi();
+    bool voltou = false;
+    Aguardar(2500, [&] {
+        voltou |= Y.wifiOn;
+        return false;
+    });
+    CONFERE(!voltou);
+    CONFERE(!ambiente::C().wifi);
+    // E o estado confirmado depois do comando chega à tela.
+    ambiente::C().atraso[PART_WIFI] = 0;
+    ambiente::C().wifi = true;  // como se o Windows não tivesse aceitado
+    RefreshSystem(false);
+    Aguardar(3000, [] { return Y.wifiOn; });
+    CONFERE(Y.wifiOn);
+}
+
+CASO(central_espera_interrompivel) {
+    namespace tp = winrt::Windows::System::Threading;
+    StartWorkers();
+    static std::atomic<int> desistiu;
+    desistiu = 0;
+    auto demorada = [](DWORD limite) {
+        auto op = tp::ThreadPool::RunAsync([](auto&&) { Sleep(3000); });
+        try {
+            Await(op, limite);
+        } catch (const winrt::hresult_canceled&) {
+            desistiu++;
+        }
+    };
+    ULONGLONG t = GetTickCount64();
+    demorada(200);  // passou do prazo
+    CONFERE(GetTickCount64() - t < 1500);
+    IGUAL(desistiu.load(), 1);
+    Job(LANE_DEVICES, [demorada] { demorada(20000); });  // o mod sai no meio da espera
+    Sleep(100);
+    t = GetTickCount64();
+    StopWorkers();
+    CONFERE(GetTickCount64() - t < 1000);
+    IGUAL(desistiu.load(), 2);
+    for (int i = 0; i < LANE_COUNT; i++)
+        CONFERE(!g_lanes[i].thread);
+}
+
 inline int Rodar(const wchar_t* mod) {
     g_mod = mod;
     ambiente::Opcoes(mod);
@@ -349,8 +487,12 @@ inline int Rodar(const wchar_t* mod) {
         falso::Guardados().clear();
         falso::S() = falso::Sistema();
         ambiente::Opcoes(mod);
+        ambiente::SistemaFalso();
         LoadSettings();
         ficticio::Apps();
+        Y = SysState();
+        g_readings.clear();
+        Q.closedAt = 0;
         N.q = {};
         N.hits.clear();
         N.files.clear();

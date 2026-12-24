@@ -222,7 +222,7 @@ inline void Rodada() {
     for (int p : {PAGE_MAIN, PAGE_WIFI, PAGE_BLUETOOTH, PAGE_SOUND, PAGE_BATTERY, PAGE_CALENDAR}) {
         On("central", [p] {
             ToggleControl(p, B_CONTROL);
-            g_sysNext = ficticio::Sistema();  // como se a leitura tivesse terminado
+            Y = ficticio::Sistema();  // como se a leitura tivesse terminado
             OnSystemState();
         });
         Sleep(60);
@@ -254,6 +254,7 @@ inline int Rodar(const wchar_t* mod) {
     falso::Definir("appearance", "windows");
     falso::S().animacoes = true;  // o caminho com movimento é o que a maioria usa
     ficticio::Apps();
+    ambiente::SistemaFalso();  // nenhum rádio, som ou tocador de verdade é consultado
     g_prontas = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     CreateThread(nullptr, 0, Falsas, nullptr, 0, nullptr);
     WaitForSingleObject(g_prontas, 5000);
@@ -270,8 +271,6 @@ inline int Rodar(const wchar_t* mod) {
     Sleep(1500);
     // A lista de apps vem vazia do sistema falso: entra a de demonstração.
     falso::GanchoDeTeste(Gancho, g_tid);
-    // A thread que lê rádios, som e mídia fica ocupada para sempre: nada do computador é lido.
-    Job([] { Sleep(INFINITE); });
     On("apps", [] {
         ficticio::Apps();
         LoadStartPins();

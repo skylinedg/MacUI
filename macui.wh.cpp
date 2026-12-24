@@ -922,7 +922,7 @@ struct Theme {
     D2D1_COLOR_F tile, tileHot, off, edge;  // blocos e bordas dos painéis
 } T;
 
-enum { WM_APP_STOP = WM_APP + 1, WM_APP_REBUILD, WM_APP_APPBAR, WM_APP_RUN, WM_APP_WEATHER, WM_APP_REFRESH, WM_APP_TRASH, WM_APP_SYS, WM_APP_HOTKEY, WM_APP_ICONS };
+enum { WM_APP_STOP = WM_APP + 1, WM_APP_REBUILD, WM_APP_APPBAR, WM_APP_RUN, WM_APP_WEATHER, WM_APP_REFRESH, WM_APP_TRASH, WM_APP_SYS, WM_APP_HOTKEY, WM_APP_ICONS, WM_APP_DONE };
 enum { TIMER_STATUS = 1, TIMER_WINDOWS, TIMER_ANIM, TIMER_GUARD, TIMER_REBUILD, TIMER_OSD, TIMER_SYS };
 
 HANDLE g_thread;
@@ -3766,14 +3766,18 @@ static Place FindCity(const std::wstring& city, bool& unknown) {
     return r;
 }
 
-// `city` vazia acompanha a localização do computador.
-static void WeatherThread(std::wstring city, HWND notify, HANDLE stop) {
-    // Mantém o COM vivo depois que a thread sai: o C++/WinRT guarda as fábricas
-    // que usou, e elas não podem ser descarregadas por baixo dele.
+// Mantém o COM vivo depois que uma thread sai: o C++/WinRT guarda as fábricas que usou, e
+// elas não podem ser descarregadas por baixo dele.
+static void KeepMta() {
     static void* mta;
     if (!mta)  // pelo endereço: a biblioteca de 32 bits do compilador não a declara
         if (auto keep = (HRESULT(WINAPI*)(void**))GetProcAddress(GetModuleHandleW(L"combase.dll"), "CoIncrementMTAUsage"))
             keep(&mta);
+}
+
+// `city` vazia acompanha a localização do computador.
+static void WeatherThread(std::wstring city, HWND notify, HANDLE stop) {
+    KeepMta();
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     Place place;
     for (;;) {
@@ -4234,7 +4238,9 @@ void Panel::Show(float nw, float nh, int nx, int ny, bool focus) {
 // uma thread própria, que publica uma cópia do estado para a interface.
 
 static void RefreshSystem(bool scan);
+static unsigned PageParts(int page);
 static void OnToggle();
+static void MediaCommand(int what);
 static void CloseStart();
 static void UpdateWidgetVisibility();
 
@@ -4266,22 +4272,81 @@ struct SysState {
     bool media = false, playing = false;
     std::wstring title, artist;
     std::shared_ptr<IconImage> art;
-    ULONGLONG asked = 0;  // quando a leitura começou
+    unsigned read = 0;  // quais assuntos já foram lidos alguma vez
 } Y;
 
-std::mutex g_sysLock;
-SysState g_sysNext;
-std::mutex g_jobLock;
-std::condition_variable g_jobReady;
-std::deque<std::function<void()>> g_jobs;
-std::atomic<bool> g_refreshing;
+// Assuntos que os painéis mostram. Cada um é lido e publicado por conta própria.
+enum { PART_WIFI, PART_NETWORKS, PART_BT, PART_DEVICES, PART_AIR, PART_QUIET, PART_BRIGHT, PART_SOUND, PART_MEDIA, PART_COUNT };
 
-static void Job(std::function<void()> f) {
-    {
-        std::lock_guard l(g_jobLock);
-        g_jobs.push_back(std::move(f));
+// Filas, cada uma com a própria thread, para um assunto lento não atrasar os outros. As
+// mudanças de um assunto ficam na fila da leitura dele, na ordem em que foram pedidas; os
+// comandos de mídia têm a sua, para a música obedecer mesmo com uma leitura presa.
+enum { LANE_WIFI, LANE_BT, LANE_DEVICES, LANE_RADIO, LANE_BRIGHT, LANE_SOUND, LANE_MEDIA, LANE_COMMAND, LANE_COUNT };
+static const int kLaneOf[PART_COUNT] = {LANE_WIFI, LANE_WIFI, LANE_BT, LANE_DEVICES, LANE_RADIO, LANE_RADIO, LANE_BRIGHT, LANE_SOUND, LANE_MEDIA};
+
+struct Lane {
+    std::mutex lock;
+    std::condition_variable ready;
+    std::deque<std::function<void()>> jobs;
+    HANDLE thread = nullptr;  // criada no primeiro uso
+};
+Lane* const g_lanes = new Lane[LANE_COUNT];  // nunca destruídas: uma thread presa pode usá-las até o fim
+std::atomic<bool> g_working;  // as filas podem criar e manter threads
+HANDLE g_stopEvent;           // sinalizado quando o mod está saindo
+
+static DWORD WINAPI LaneThread(void* p) {
+    KeepMta();
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    Lane& lane = *(Lane*)p;
+    for (;;) {
+        std::function<void()> f;
+        {
+            std::unique_lock l(lane.lock);
+            lane.ready.wait(l, [&] { return !g_working || !lane.jobs.empty(); });
+            if (!g_working)
+                break;
+            f = std::move(lane.jobs.front());
+            lane.jobs.pop_front();
+        }
+        try {
+            f();
+        } catch (const winrt::hresult_error& e) {
+            Wh_Log(L"Tarefa: %08X", (int)e.code());
+        } catch (...) {
+        }
     }
-    g_jobReady.notify_one();
+    CoUninitialize();
+    return 0;
+}
+
+// Com a fila travada.
+static void RunLane(Lane& lane) {
+    if (g_working && !lane.thread && !lane.jobs.empty())
+        lane.thread = CreateThread(nullptr, 0, LaneThread, &lane, 0, nullptr);
+}
+
+static void Job(int which, std::function<void()> f) {
+    Lane& lane = g_lanes[which];
+    {
+        std::lock_guard l(lane.lock);
+        lane.jobs.push_back(std::move(f));
+        RunLane(lane);
+    }
+    lane.ready.notify_one();
+}
+
+// Espera uma chamada assíncrona do Windows sem prender a saída do mod: desiste quando ele
+// está saindo ou quando a resposta demora demais.
+template <class T>
+static auto Await(T const& op, DWORD limit = 20000) {
+    auto done = std::make_shared<winrt::handle>(CreateEventW(nullptr, TRUE, FALSE, nullptr));
+    op.Completed([done](auto&&, auto&&) { SetEvent(done->get()); });
+    HANDLE wait[] = {done->get(), g_stopEvent};
+    if (WaitForMultipleObjects(g_stopEvent ? 2 : 1, wait, FALSE, limit) != WAIT_OBJECT_0) {
+        op.Cancel();
+        throw winrt::hresult_canceled();
+    }
+    return op.GetResults();
 }
 
 namespace media = winrt::Windows::Media::Control;
@@ -4290,30 +4355,32 @@ namespace devices = winrt::Windows::Devices::Enumeration;
 
 // Objetos usados apenas pela thread de trabalho.
 struct Worker {
-    HANDLE wlan = nullptr;
+    HANDLE wlan = nullptr;  // usado só pela fila do Wi-Fi
     GUID wlanId{};
-    media::GlobalSystemMediaTransportControlsSessionManager mgr{nullptr};
+    media::GlobalSystemMediaTransportControlsSessionManager mgr{nullptr};  // só pela fila de mídia
+    media::GlobalSystemMediaTransportControlsSessionManager remote{nullptr};  // só pela de comandos
     std::wstring artKey;
     std::shared_ptr<IconImage> art;
 };
 Worker& K = *new Worker;  // sem destrutor, pelo mesmo motivo de `G`
 
-static void ReadWifi(SysState& s, bool scan) {
+// Preenche se há Wi-Fi e se está ligado. Devolve verdadeiro quando há o que consultar.
+static bool ReadWifiRadio(SysState& s) {
     DWORD v;
     if (!K.wlan && WlanOpenHandle(2, nullptr, &v, &K.wlan)) {
         K.wlan = nullptr;
-        return;
+        return false;
     }
     WLAN_INTERFACE_INFO_LIST* list = nullptr;
     if (WlanEnumInterfaces(K.wlan, nullptr, &list) || !list)
-        return;
+        return false;
     if (list->dwNumberOfItems) {
         s.wifi = true;
         K.wlanId = list->InterfaceInfo[0].InterfaceGuid;
     }
     WlanFreeMemory(list);
     if (!s.wifi)
-        return;
+        return false;
     DWORD cb = 0;
     WLAN_RADIO_STATE* rs = nullptr;
     if (!WlanQueryInterface(K.wlan, &K.wlanId, wlan_intf_opcode_radio_state, nullptr, &cb, (void**)&rs, nullptr) && rs) {
@@ -4321,20 +4388,34 @@ static void ReadWifi(SysState& s, bool scan) {
             s.wifiOn |= rs->PhyRadioState[i].dot11SoftwareRadioState == dot11_radio_state_on && rs->PhyRadioState[i].dot11HardwareRadioState != dot11_radio_state_off;
         WlanFreeMemory(rs);
     }
-    if (!s.wifiOn)
+    return s.wifiOn;
+}
+
+static std::wstring SsidText(const DOT11_SSID& d) {
+    std::wstring w(33, 0);
+    w.resize((size_t)std::max(0, MultiByteToWideChar(CP_UTF8, 0, (const char*)d.ucSSID, (int)d.uSSIDLength, w.data(), 33)));
+    return w;
+}
+
+// Ligado e em qual rede: o que a página principal mostra.
+static void ReadWifi(SysState& s) {
+    if (!ReadWifiRadio(s))
         return;
-    auto text = [](const DOT11_SSID& d) {
-        std::wstring w(33, 0);
-        w.resize((size_t)std::max(0, MultiByteToWideChar(CP_UTF8, 0, (const char*)d.ucSSID, (int)d.uSSIDLength, w.data(), 33)));
-        return w;
-    };
+    DWORD cb = 0;
     WLAN_CONNECTION_ATTRIBUTES* ca = nullptr;
     if (!WlanQueryInterface(K.wlan, &K.wlanId, wlan_intf_opcode_current_connection, nullptr, &cb, (void**)&ca, nullptr) && ca) {
         if (ca->isState == wlan_interface_state_connected)
-            s.ssid = text(ca->wlanAssociationAttributes.dot11Ssid);
+            s.ssid = SsidText(ca->wlanAssociationAttributes.dot11Ssid);
         WlanFreeMemory(ca);
     }
-    if (scan)
+}
+
+std::atomic<bool> g_scan;  // a página de Wi-Fi acabou de abrir: procurar redes novas
+
+static void ReadNetworks(SysState& s) {
+    if (!ReadWifiRadio(s))
+        return;
+    if (g_scan.exchange(false))
         WlanScan(K.wlan, &K.wlanId, nullptr, nullptr, nullptr);
     WLAN_AVAILABLE_NETWORK_LIST* nl = nullptr;
     DWORD e = WlanGetAvailableNetworkList(K.wlan, &K.wlanId, 0, nullptr, &nl);
@@ -4344,7 +4425,7 @@ static void ReadWifi(SysState& s, bool scan) {
     std::map<std::wstring, Network> by;
     for (DWORD i = 0; i < nl->dwNumberOfItems; i++) {
         auto& n = nl->Network[i];
-        std::wstring ssid = text(n.dot11Ssid);
+        std::wstring ssid = SsidText(n.dot11Ssid);
         if (ssid.empty())
             continue;
         auto& d = by[ssid];
@@ -4378,19 +4459,22 @@ static void SetWifi(bool on) {
     WlanFreeMemory(rs);
 }
 
+static void Command(int lane, unsigned parts, std::function<void()> f);
+
 static void Join(const Network& n) {
     if (n.profile.empty()) {
         Open(L"ms-availablenetworks:");  // o Windows pede a senha
         return;
     }
-    Job([p = n.profile] {
+    Command(LANE_WIFI, 1 << PART_WIFI | 1 << PART_NETWORKS, [p = n.profile] {
         WLAN_CONNECTION_PARAMETERS c{wlan_connection_mode_profile, p.c_str(), nullptr, nullptr, dot11_BSS_type_any, 0};
         WlanConnect(K.wlan, &K.wlanId, &c, nullptr);
+        Sleep(1500);  // tempo para conectar antes de ler de novo
     });
 }
 
 static radios::Radio BluetoothRadio() {
-    for (auto r : radios::Radio::GetRadiosAsync().get())
+    for (auto r : Await(radios::Radio::GetRadiosAsync()))
         if (r.Kind() == radios::RadioKind::Bluetooth)
             return r;
     return nullptr;
@@ -4464,10 +4548,22 @@ static std::vector<std::pair<GUID, int>> ReadBatteries() {
     return r;
 }
 
-static void ReadBluetooth(SysState& s) {
+static void SetBluetooth(bool on) {
+    Await(radios::Radio::RequestAccessAsync());
+    if (auto r = BluetoothRadio())
+        Await(r.SetStateAsync(on ? radios::RadioState::On : radios::RadioState::Off));
+    Sleep(400);
+}
+
+// Só o rádio: é o que a página principal mostra, sem procurar aparelhos.
+static void ReadBluetoothRadio(SysState& s) {
     auto r = BluetoothRadio();
     s.bt = !!r;
     s.btOn = r && r.State() == radios::RadioState::On;
+}
+
+static void ReadDevices(SysState& s) {
+    ReadBluetoothRadio(s);
     if (!s.btOn)
         return;
     auto batteries = ReadBatteries();
@@ -4478,7 +4574,7 @@ static void ReadBluetooth(SysState& s) {
         std::vector<winrt::hstring> want{L"System.Devices.Aep.IsPaired", L"System.Devices.Aep.IsConnected", L"System.Devices.Aep.ContainerId", winrt::hstring(type + (le ? L"Category" : L"Major")), winrt::hstring(type + (le ? L"Subcategory" : L"Minor"))};
         std::wstring query = std::wstring(L"System.Devices.DevObjectType:=5 AND System.Devices.Aep.ProtocolId:=\"") + (le ? L"{BB7BB05E-5972-42B5-94FC-76EAA7084D49}" : L"{E0CBF06C-CD8B-4647-BB8A-263B43F0F974}") +
                              L"\" AND (System.Devices.Aep.IsPaired:=System.StructuredQueryType.Boolean#True OR System.Devices.Aep.Bluetooth.IssueInquiry:=System.StructuredQueryType.Boolean#False)";
-        for (auto d : devices::DeviceInformation::FindAllAsync(winrt::hstring(query), std::vector(want), devices::DeviceInformationKind::AssociationEndpoint).get()) {
+        for (auto d : Await(devices::DeviceInformation::FindAllAsync(winrt::hstring(query), std::vector(want), devices::DeviceInformationKind::AssociationEndpoint))) {
             auto props = d.Properties();
             auto get = [&](int i) {
                 auto v = props.TryLookup(want[(size_t)i]);
@@ -4644,24 +4740,35 @@ static bool MoveBrightness() {
     return true;
 }
 
-// Tem uma thread própria: as leituras de Wi-Fi e Bluetooth podem demorar e, na mesma
-// fila, atrasariam a resposta do controle.
-static void StartBrightness() {
-    std::thread([] {
-        winrt::init_apartment(winrt::apartment_type::multi_threaded);
-        for (;;) {
-            {
-                std::unique_lock l(g_brightLock);
-                g_brightReady.wait(l, [] { return g_brightTarget >= 0; });
-            }
-            if (g_stopping)
-                return;
-            if (!MoveBrightness()) {
-                std::lock_guard l(g_brightLock);
-                g_brightTarget = -1;
-            }
+HANDLE g_brightThread;
+
+static DWORD WINAPI BrightnessThread(void*) {
+    KeepMta();
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    for (;;) {
+        {
+            std::unique_lock l(g_brightLock);
+            g_brightReady.wait(l, [] { return g_brightTarget >= 0 || !g_working; });
         }
-    }).detach();
+        if (g_stopping || !g_working)
+            break;
+        if (!MoveBrightness()) {
+            std::lock_guard l(g_brightLock);
+            g_brightTarget = -1;
+        }
+    }
+    CoUninitialize();
+    return 0;
+}
+
+// Tem uma thread própria: mandar o brilho não pode esperar a leitura de nada.
+static void StartBrightness() {
+    g_brightThread = CreateThread(nullptr, 0, BrightnessThread, nullptr, 0, nullptr);
+}
+
+static void ReadBright(SysState& s) {
+    static auto& wmi = *new Wmi;
+    s.bright = ReadBrightness(wmi);
 }
 
 static void ReadOutputs(SysState& s) {
@@ -4722,11 +4829,11 @@ static std::shared_ptr<IconImage> DecodeImage(IStream* st, int size) {
 
 static void ReadMedia(SysState& s) {
     if (!K.mgr)
-        K.mgr = media::GlobalSystemMediaTransportControlsSessionManager::RequestAsync().get();
+        K.mgr = Await(media::GlobalSystemMediaTransportControlsSessionManager::RequestAsync());
     auto ses = K.mgr.GetCurrentSession();
     if (!ses)
         return;
-    auto p = ses.TryGetMediaPropertiesAsync().get();
+    auto p = Await(ses.TryGetMediaPropertiesAsync());
     s.title = p.Title();
     s.artist = p.Artist();
     s.media = !s.title.empty();
@@ -4736,7 +4843,7 @@ static void ReadMedia(SysState& s) {
         K.art = nullptr;
         K.artKey = key;
         if (auto t = p.Thumbnail()) {
-            auto ras = t.OpenReadAsync().get();
+            auto ras = Await(t.OpenReadAsync());
             com_ptr<IStream> st;
             if (SUCCEEDED(CreateStreamOverRandomAccessStream((IUnknown*)winrt::get_abi(ras), IID_PPV_ARGS(st.put()))))
                 K.art = DecodeImage(st.get(), 128);
@@ -4745,20 +4852,26 @@ static void ReadMedia(SysState& s) {
     s.art = K.art;
 }
 
-static void MediaCommand(int what) {
-    Job([what] {
-        auto ses = K.mgr ? K.mgr.GetCurrentSession() : nullptr;
-        if (!ses)
-            return;
-        if (what == 0)
-            ses.TrySkipPreviousAsync().get();
-        else if (what == 1)
-            ses.TryTogglePlayPauseAsync().get();
-        else
-            ses.TrySkipNextAsync().get();
-        Sleep(250);
-    });
-    RefreshSystem(false);
+// Roda na fila de comandos, com o próprio gerenciador: a leitura pode estar presa.
+static void SendMedia(int what) {
+    if (!K.remote)
+        K.remote = Await(media::GlobalSystemMediaTransportControlsSessionManager::RequestAsync());
+    auto ses = K.remote.GetCurrentSession();
+    if (!ses)
+        return;
+    if (what == 0)
+        Await(ses.TrySkipPreviousAsync());
+    else if (what == 1)
+        Await(ses.TryTogglePlayPauseAsync());
+    else
+        Await(ses.TrySkipNextAsync());
+}
+
+static void ReadAirplane(SysState& s) {
+    com_ptr<IRadioManager_> m;
+    int on = 1, a = 0, b = 0;
+    if (SUCCEEDED(CoCreateInstance(kRadioManager, nullptr, CLSCTX_ALL, __uuidof(IRadioManager_), m.put_void())) && SUCCEEDED(m->GetSystemRadioState(&on, &a, &b)))
+        s.air = !on;
 }
 
 static void ReadQuiet(SysState& s) {
@@ -4777,61 +4890,128 @@ static void SetQuiet(bool on) {
         q->put_UserSelectedProfile(on ? L"Microsoft.QuietHoursProfile.PriorityOnly" : L"Microsoft.QuietHoursProfile.Unrestricted");
 }
 
-static void RefreshSystem(bool scan) {
-    if (g_refreshing.exchange(true))
-        return;
-    Job([scan] {
-        g_refreshing = false;
-        SysState s;
-        s.asked = GetTickCount64();
-        auto part = [](PCWSTR what, auto f) {
-            try {
-                f();
-            } catch (const winrt::hresult_error& e) {
-                Wh_Log(L"%s: %08X", what, (int)e.code());
-            }
-        };
-        part(L"Wi-Fi", [&] { ReadWifi(s, scan); });
-        part(L"Bluetooth", [&] { ReadBluetooth(s); });
-        part(L"Modo avião", [&] {
-            com_ptr<IRadioManager_> m;
-            int on = 1, a = 0, b = 0;
-            if (SUCCEEDED(CoCreateInstance(kRadioManager, nullptr, CLSCTX_ALL, __uuidof(IRadioManager_), m.put_void())) && SUCCEEDED(m->GetSystemRadioState(&on, &a, &b)))
-                s.air = !on;
-        });
-        part(L"Não perturbe", [&] { ReadQuiet(s); });
-        part(L"Brilho", [&] { static auto& wmi = *new Wmi; s.bright = ReadBrightness(wmi); });
-        part(L"Som", [&] { ReadOutputs(s); });
-        part(L"Mídia", [&] { ReadMedia(s); });
+// As chamadas que podem demorar ou que mudam algo fora do mod. Ficam reunidas para os
+// testes trocarem por falsas, inclusive lentas.
+struct SystemCalls {
+    void (*read[PART_COUNT])(SysState&);
+    void (*setWifi)(bool on);
+    void (*setBluetooth)(bool on);
+    void (*media)(int what);
+};
+SystemCalls g_calls = {{ReadWifi, ReadNetworks, ReadBluetoothRadio, ReadDevices, ReadAirplane, ReadQuiet, ReadBright, ReadOutputs, ReadMedia},
+                       SetWifi, SetBluetooth, SendMedia};
+
+// Uma leitura pronta, à espera da thread da interface.
+struct Reading {
+    int part;
+    unsigned seen;  // g_edits + 1 quando foi pedida
+    ULONGLONG at;   // quando começou
+    SysState state;
+};
+std::mutex g_sysLock;
+std::vector<Reading> g_readings;
+unsigned g_edits[PART_COUNT];  // mudanças feitas em cada assunto; só a interface usa
+std::atomic<unsigned> g_asked[PART_COUNT];  // leitura ainda na fila: o seu `seen`, ou 0
+
+// Descarta as leituras pedidas antes: elas podem trazer o estado anterior.
+static void Edited(unsigned parts) {
+    for (int p = 0; p < PART_COUNT; p++)
+        if (parts >> p & 1)
+            g_edits[p]++;
+}
+
+static void Request(int part) {
+    unsigned want = g_edits[part] + 1;
+    if (g_asked[part].exchange(want) == want)
+        return;  // já está na fila
+    Job(kLaneOf[part], [part, want] {
+        unsigned expected = want;
+        g_asked[part].compare_exchange_strong(expected, 0);
+        Reading r{part, want, GetTickCount64(), {}};
+        try {
+            g_calls.read[part](r.state);
+        } catch (const winrt::hresult_canceled&) {
+            return;  // o mod está saindo, ou o Windows não respondeu: fica o que havia
+        } catch (const winrt::hresult_error& e) {
+            Wh_Log(L"Leitura %d: %08X", part, (int)e.code());
+        }
         {
             std::lock_guard l(g_sysLock);
-            g_sysNext = std::move(s);
+            g_readings.push_back(std::move(r));
         }
         PostMessageW(g_ctl, WM_APP_SYS, 0, 0);
     });
 }
 
-static void StartWorker() {
-    std::thread([] {
-        winrt::init_apartment(winrt::apartment_type::multi_threaded);
-        for (;;) {
-            std::function<void()> f;
-            {
-                std::unique_lock l(g_jobLock);
-                g_jobReady.wait(l, [] { return !g_jobs.empty(); });
-                f = std::move(g_jobs.front());
-                g_jobs.pop_front();
-            }
-            if (g_stopping)
-                return;
-            try {
-                f();
-            } catch (const winrt::hresult_error& e) {
-                Wh_Log(L"Tarefa: %08X", (int)e.code());
-            } catch (...) {
-            }
+// Uma mudança pedida pela pessoa. Ao terminar, o que ela atinge é lido de novo.
+static void Command(int lane, unsigned parts, std::function<void()> f) {
+    Edited(parts);
+    Job(lane, [parts, f = std::move(f)] {
+        try {
+            f();
+        } catch (const winrt::hresult_error& e) {
+            Wh_Log(L"Comando: %08X", (int)e.code());
         }
-    }).detach();
+        PostMessageW(g_ctl, WM_APP_DONE, parts, 0);
+    });
+}
+
+// O que cada página mostra e, por isso, precisa ler. Calendário e bateria não leem nada daqui.
+static unsigned PageParts(int page) {
+    switch (page) {
+        case PAGE_WIFI:
+            return 1 << PART_WIFI | 1 << PART_NETWORKS;
+        case PAGE_BLUETOOTH:
+            return 1 << PART_BT | 1 << PART_DEVICES;
+        case PAGE_SOUND:
+            return 1 << PART_SOUND;
+        case PAGE_BATTERY:
+        case PAGE_CALENDAR:
+            return 0;
+    }
+    return 1 << PART_WIFI | 1 << PART_BT | 1 << PART_AIR | 1 << PART_QUIET | 1 << PART_BRIGHT | 1 << PART_MEDIA;
+}
+
+static void StartWorkers() {
+    if (!g_stopEvent)
+        g_stopEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    ResetEvent(g_stopEvent);
+    g_working = true;
+    for (int i = 0; i < LANE_COUNT; i++) {
+        std::lock_guard l(g_lanes[i].lock);
+        RunLane(g_lanes[i]);
+    }
+}
+
+// Encerra as threads e espera por elas: nada pode continuar rodando depois que o mod sai.
+static void StopWorkers() {
+    g_working = false;
+    if (g_stopEvent)
+        SetEvent(g_stopEvent);
+    std::vector<HANDLE> threads;
+    for (int i = 0; i < LANE_COUNT; i++) {
+        Lane& lane = g_lanes[i];
+        {
+            std::lock_guard l(lane.lock);
+            lane.jobs.clear();
+            if (lane.thread)
+                threads.push_back(lane.thread);
+            lane.thread = nullptr;
+        }
+        lane.ready.notify_all();
+    }
+    if (g_brightThread) {
+        { std::lock_guard l(g_brightLock); }
+        g_brightReady.notify_all();
+        threads.push_back(g_brightThread);
+        g_brightThread = nullptr;
+    }
+    if (!threads.empty() && WaitForMultipleObjects((DWORD)threads.size(), threads.data(), TRUE, 3000) == WAIT_TIMEOUT)
+        Wh_Log(L"Uma leitura do sistema não terminou a tempo");
+    for (HANDLE t : threads)
+        CloseHandle(t);
+    for (auto& a : g_asked)
+        a = 0;
 }
 
 static void SetVolume(float v) {
@@ -4857,6 +5037,27 @@ struct Control {
 } Q;
 
 Panel g_osd, g_alert;
+
+static void RequestParts(unsigned parts) {
+    for (int p = 0; p < PART_COUNT; p++)
+        if (parts >> p & 1)
+            Request(p);
+}
+
+static void RefreshSystem(bool scan) {
+    if (scan)
+        g_scan = true;
+    RequestParts(PageParts(Q.page));
+}
+
+static void OnCommandDone(unsigned parts) {
+    Edited(parts);
+    if (!Q.p.Open())
+        return;
+    if (parts & 1 << PART_MEDIA)  // o app demora um instante para informar o estado novo
+        Job(LANE_MEDIA, [] { Sleep(250); });
+    RequestParts(parts & PageParts(Q.page));
+}
 
 static int ControlFrom() { return Q.p.Open() ? Q.from : -1; }
 
@@ -4928,23 +5129,80 @@ static void PlaceControl() {
     UpdateWidgetVisibility();
 }
 
+// Enquanto o painel está aberto, relê o que a página mostra. A de bateria só se redesenha.
+static void ArmPanelTimer() {
+    if (PageParts(Q.page) || Q.page == PAGE_BATTERY)
+        SetTimer(g_ctl, TIMER_SYS, 2500, nullptr);
+    else
+        KillTimer(g_ctl, TIMER_SYS);
+}
+
 static void GoPage(int page) {
     Q.sub = page != PAGE_MAIN;
     Q.page = page;
     PlaceControl();
     Q.p.Paint();
-    if (page == PAGE_WIFI)
-        RefreshSystem(true);
+    ArmPanelTimer();
+    RefreshSystem(page == PAGE_WIFI);
+}
+
+// Leva para `to` só os campos de um assunto.
+static void CopyPart(int part, SysState& from, SysState& to) {
+    switch (part) {
+        case PART_WIFI:
+            to.wifi = from.wifi;
+            to.wifiOn = from.wifiOn;
+            to.ssid = std::move(from.ssid);
+            break;
+        case PART_NETWORKS:
+            to.nets = std::move(from.nets);
+            to.wifiDenied = from.wifiDenied;
+            break;
+        case PART_BT:
+            to.bt = from.bt;
+            to.btOn = from.btOn;
+            break;
+        case PART_DEVICES:
+            to.devices = std::move(from.devices);
+            break;
+        case PART_AIR:
+            to.air = from.air;
+            break;
+        case PART_QUIET:
+            to.quietOk = from.quietOk;
+            to.quiet = from.quiet;
+            break;
+        case PART_BRIGHT:
+            to.bright = from.bright;
+            break;
+        case PART_SOUND:
+            to.outs = std::move(from.outs);
+            break;
+        case PART_MEDIA:
+            to.media = from.media;
+            to.playing = from.playing;
+            to.title = std::move(from.title);
+            to.artist = std::move(from.artist);
+            to.art = std::move(from.art);
+            break;
+    }
+    to.read |= 1u << part;
 }
 
 static void OnSystemState() {
+    std::vector<Reading> ready;
     {
         std::lock_guard l(g_sysLock);
-        // Durante um arraste, o valor mostrado é o do cursor.
-        int b = Y.bright;
-        Y = g_sysNext;
-        if (Q.p.dragging || Y.asked < g_brightAt + 1500)  // o Windows demora a informar o valor novo
-            Y.bright = b;
+        ready.swap(g_readings);
+    }
+    for (auto& r : ready) {
+        if (r.seen != g_edits[r.part] + 1)
+            continue;  // pedida antes da última mudança: não pode desfazê-la
+        // Durante um arraste, o brilho mostrado é o do cursor; depois, o Windows ainda
+        // demora um pouco a informar o valor novo.
+        if (r.part == PART_BRIGHT && (Q.p.dragging || r.at < g_brightAt + 1500))
+            continue;
+        CopyPart(r.part, r.state, Y);
     }
     if (Q.p.Open()) {
         PlaceControl();
@@ -5003,8 +5261,8 @@ static void DragBrightness(float v) {
 
 static void ToggleWifi() {
     Y.wifiOn = !Y.wifiOn;
-    Job([on = Y.wifiOn] {
-        SetWifi(on);
+    Command(LANE_WIFI, 1 << PART_WIFI | 1 << PART_NETWORKS, [on = Y.wifiOn] {
+        g_calls.setWifi(on);
         Sleep(on ? 1200 : 200);
     });
     OnToggle();
@@ -5012,18 +5270,14 @@ static void ToggleWifi() {
 
 static void ToggleBluetooth() {
     Y.btOn = !Y.btOn;
-    Job([on = Y.btOn] {
-        radios::Radio::RequestAccessAsync().get();
-        if (auto r = BluetoothRadio())
-            r.SetStateAsync(on ? radios::RadioState::On : radios::RadioState::Off).get();
-        Sleep(400);
-    });
+    Command(LANE_BT, 1 << PART_BT | 1 << PART_DEVICES, [on = Y.btOn] { g_calls.setBluetooth(on); });
     OnToggle();
 }
 
 static void ToggleAirplane() {
     Y.air = !Y.air;
-    Job([air = Y.air] {
+    constexpr unsigned parts = 1 << PART_AIR | 1 << PART_WIFI | 1 << PART_NETWORKS | 1 << PART_BT | 1 << PART_DEVICES;
+    Command(LANE_RADIO, parts, [air = Y.air] {
         com_ptr<IRadioManager_> m;
         if (SUCCEEDED(CoCreateInstance(kRadioManager, nullptr, CLSCTX_ALL, __uuidof(IRadioManager_), m.put_void())))
             m->SetSystemRadioState(!air);
@@ -5032,10 +5286,14 @@ static void ToggleAirplane() {
     OnToggle();
 }
 
+static void MediaCommand(int what) {
+    Command(LANE_COMMAND, 1 << PART_MEDIA, [what] { g_calls.media(what); });
+}
+
+// Mostra na hora o que a pessoa pediu; a confirmação vem com a leitura seguinte.
 static void OnToggle() {
     PlaceControl();
     Q.p.Paint();
-    RefreshSystem(false);
 }
 
 static void PaintMain(Canvas& c) {
@@ -5080,7 +5338,7 @@ static void PaintMain(Canvas& c) {
             return;
         }
         Y.quiet = !Y.quiet;
-        Job([on = Y.quiet] { SetQuiet(on); });
+        Command(LANE_RADIO, 1 << PART_QUIET, [on = Y.quiet] { SetQuiet(on); });
         OnToggle();
     });
     float sq = (half - gap) / 2;
@@ -5255,7 +5513,9 @@ static void PaintBluetooth(Canvas& c) {
     c.Text(Tr(L"Dispositivos", L"Devices"), {16, y, 200, y + 20}, 11.5f, T.dim, 600);
     y += 23;
     if (!Y.btOn || Y.devices.empty())
-        c.Text(!Y.bt ? Tr(L"Nenhum adaptador Bluetooth", L"No Bluetooth adapter") : Y.btOn ? Tr(L"Nenhum dispositivo emparelhado", L"No paired devices") : Tr(L"O Bluetooth está desativado", L"Bluetooth is off"), {16, y, Q.p.w - 16, y + 34}, 13, T.dim);
+        c.Text(Y.bt && Y.btOn ? Y.read & 1 << PART_DEVICES ? Tr(L"Nenhum dispositivo emparelhado", L"No paired devices") : Tr(L"Buscando dispositivos…", L"Looking for devices…")
+               : Y.bt ? Tr(L"O Bluetooth está desativado", L"Bluetooth is off") : Tr(L"Nenhum adaptador Bluetooth", L"No Bluetooth adapter"),
+               {16, y, Q.p.w - 16, y + 34}, 13, T.dim);
     else
         for (auto& d : Y.devices) {
             float right = d.battery >= 0 ? 74.f : d.on ? 76.f : 14.f;
@@ -5286,7 +5546,7 @@ static void PaintSound(Canvas& c) {
         PageRow(c, y, L"\uE7F5", o.current, o.name, [id = o.id] {
             for (auto& i : Y.outs)
                 i.current = i.id == id;
-            Job([id] {
+            Command(LANE_SOUND, 1 << PART_SOUND, [id] {
                 com_ptr<IPolicyConfig_> pc;
                 if (SUCCEEDED(CoCreateInstance(kPolicyConfig, nullptr, CLSCTX_ALL, __uuidof(IPolicyConfig_), pc.put_void())))
                     for (ERole r : {eConsole, eMultimedia, eCommunications})
@@ -5414,8 +5674,8 @@ static void ToggleControl(int page, int from) {
     else
         Q.mouse = SetWindowsHookExW(WH_MOUSE_LL, ControlMouseHook, g_inst, 0);
     PaintBar();
+    ArmPanelTimer();
     RefreshSystem(page == PAGE_WIFI);
-    SetTimer(g_ctl, TIMER_SYS, 2500, nullptr);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -7064,7 +7324,10 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     CloseOsd();
                     break;
                 case TIMER_SYS:
-                    RefreshSystem(false);
+                    if (Q.page == PAGE_BATTERY)
+                        Q.p.Paint();
+                    else
+                        RefreshSystem(false);
                     break;
             }
             return 0;
@@ -7077,6 +7340,9 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         }
         case WM_APP_SYS:
             OnSystemState();
+            return 0;
+        case WM_APP_DONE:
+            OnCommandDone((unsigned)w);
             return 0;
         case WM_APP_ICONS:
             OnStartData((int)w, l);
@@ -7170,7 +7436,7 @@ static DWORD WINAPI UiThread(void*) {
     NotifyIpInterfaceChange(AF_UNSPEC, NetChanged, nullptr, FALSE, &net);
     SetTimer(g_ctl, TIMER_STATUS, 2000, nullptr);
     StartKeyboardHook();
-    StartWorker();
+    StartWorkers();
     StartBrightness();
 
     MSG m;
@@ -7186,11 +7452,12 @@ static DWORD WINAPI UiThread(void*) {
     for (auto k : hooks)
         if (k)
             UnhookWinEvent(k);
+    g_stopping = true;
+    StopWorkers();
     try {
         DestroyUi();
     } catch (...) {
     }
-    g_stopping = true;
     {
         std::lock_guard lock(g_taskbarLock);
         RestoreTaskbar();
