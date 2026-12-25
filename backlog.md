@@ -6,6 +6,8 @@ Levantado em 24/12/2026 sobre a versão 2.4.3 (commit `ecb05d0`), com leitura do
 
 **Feito na etapa 2 (sem versão nova):** Q-3, e as três provas que I-1 e I-3 pediam. As respostas estão nas duas fichas.
 
+**Feito na 2.5:** D-3, D-4, F-19 e D-12, reunidos na etapa 3 do plano de ação. Eles saíram do quadrante, e as fichas abaixo contam o que mudou.
+
 **Destaque: ilha dinâmica (I-1 a I-4).** É viável: os testes confirmaram que o processo da interface consegue ler notificações, dispositivos Bluetooth e mídia.
 
 ## Como ler
@@ -26,8 +28,8 @@ Códigos: **I** ilha, **D** desempenho, **F** funcionalidade, **C** correção e
 
 | | Esforço baixo (1 a 3) | Esforço alto (4 a 5) |
 | --- | --- | --- |
-| **Prioridade alta (4 a 5)** | **Fazer primeiro**<br>I-2 Ilha: dispositivos, energia e rede<br>D-2 Partida mais rápida<br>D-3 Indicadores por eventos<br>D-4 Central lê só o que mostra<br>D-5 Redesenhar menos<br>F-2 Reordenar o Dock arrastando<br>F-8 Busca mais esperta<br>F-9 Clima em °F e previsão<br>F-19 Aviso de versão nova | **Planejar**<br>I-1 Ilha: base, animações, mídia e volume<br>I-3 Ilha: notificações<br>D-1 Animações na taxa da tela<br>F-1 Prévias das janelas no Dock<br>F-6 Vários monitores<br>F-14 Visualização rápida com Espaço |
-| **Prioridade baixa (1 a 3)** | **Encaixar quando der**<br>D-6 Explorador sem verificação periódica<br>D-7 Botões externos mais leves<br>D-8 Lista de apps sob demanda<br>D-9 Cache das pastas azuis<br>D-10 Lixeira por eventos<br>D-12 Limpar DLLs antigas<br>F-3 Soltar arquivos no Dock<br>F-5 Contadores no Dock<br>F-10 Modo escuro pelo pôr do sol<br>F-11 Primeiro dia da semana<br>F-12 Indicador de brilho<br>F-13 Volume por app<br>F-15 Cantos ativos<br>F-16 Cor de destaque<br>F-17 Mais idiomas<br>F-18 Senha do Wi-Fi no painel<br>C-5 Alto contraste<br>Q-4 Dividir o código-fonte<br>Q-5 Testar em ARM64<br>Q-6 Catálogo do Windhawk | **Adiar ou repensar**<br>I-4 Ilha: atividades extras<br>F-4 Listas de atalhos no Dock<br>F-7 Menus reais do app na barra<br>F-20 Visão geral das janelas<br>C-4 Leitor de tela e teclado |
+| **Prioridade alta (4 a 5)** | **Fazer primeiro**<br>I-2 Ilha: dispositivos, energia e rede<br>D-2 Partida mais rápida<br>D-5 Redesenhar menos<br>F-2 Reordenar o Dock arrastando<br>F-8 Busca mais esperta<br>F-9 Clima em °F e previsão | **Planejar**<br>I-1 Ilha: base, animações, mídia e volume<br>I-3 Ilha: notificações<br>D-1 Animações na taxa da tela<br>F-1 Prévias das janelas no Dock<br>F-6 Vários monitores<br>F-14 Visualização rápida com Espaço |
+| **Prioridade baixa (1 a 3)** | **Encaixar quando der**<br>D-6 Explorador sem verificação periódica<br>D-7 Botões externos mais leves<br>D-8 Lista de apps sob demanda<br>D-9 Cache das pastas azuis<br>D-10 Lixeira por eventos<br>F-3 Soltar arquivos no Dock<br>F-5 Contadores no Dock<br>F-10 Modo escuro pelo pôr do sol<br>F-11 Primeiro dia da semana<br>F-12 Indicador de brilho<br>F-13 Volume por app<br>F-15 Cantos ativos<br>F-16 Cor de destaque<br>F-17 Mais idiomas<br>F-18 Senha do Wi-Fi no painel<br>C-5 Alto contraste<br>Q-4 Dividir o código-fonte<br>Q-5 Testar em ARM64<br>Q-6 Catálogo do Windhawk | **Adiar ou repensar**<br>I-4 Ilha: atividades extras<br>F-4 Listas de atalhos no Dock<br>F-7 Menus reais do app na barra<br>F-20 Visão geral das janelas<br>C-4 Leitor de tela e teclado |
 
 ## Ordem sugerida
 
@@ -36,10 +38,10 @@ A ilha depende de duas peças que também melhoram o resto do mod: animação fe
 | Etapa | Itens | Por que nesta ordem |
 | --- | --- | --- |
 | 1. Base segura (feita) | Q-1, Q-2, C-1, C-2, C-3, D-11 | Um push no `main` já chega a quem instala. Vale proteger isso antes de mudanças grandes |
-| 2. Ilha, primeira entrega | D-3, I-1, I-2 | Já entrega mídia, volume, Bluetooth, bateria e rede com animação |
+| 2. Ilha, primeira entrega | D-3 (feito na 2.5), I-1, I-2 | Já entrega mídia, volume, Bluetooth, bateria e rede com animação |
 | 3. Ilha com notificações | I-3 (Q-3 já feito) | Parte com mais risco técnico, isolada das outras |
-| 4. Fluidez | D-1, D-2, D-4, D-5 | Leva a técnica de animação da ilha ao Dock e aos painéis |
-| 5. Uso diário | F-2, F-8, F-9, F-19, F-1 | Ganhos visíveis em telas que já existem |
+| 4. Fluidez | D-1, D-2, D-4 (feito na 2.5), D-5 | Leva a técnica de animação da ilha ao Dock e aos painéis |
+| 5. Uso diário | F-2, F-8, F-9, F-19 (feito na 2.5), F-1 | Ganhos visíveis em telas que já existem |
 | 6. Depois | F-6, F-14 e o quadrante "Encaixar quando der" | F-6 muda a estrutura; convém fazer com os testes de Q-3 prontos |
 
 ## O que foi medido
@@ -55,7 +57,23 @@ Máquina de teste: Windows 11 compilação 26300, 20 processadores lógicos, tel
 | Leitura de 23 ícones | 1.019 ms na primeira vez, 63 a 114 ms com cache do Windows | Pesa logo após ligar o computador (D-2) |
 | Processos com o mod carregado | Pelo menos 78 de 326 | Todo custo em `namespace Win` se multiplica |
 | Tamanho da DLL | 2,4 MB (64 bits) e 2,2 MB (32 bits) | |
-| DLLs antigas acumuladas | 18,6 MB só na pasta de 64 bits | D-12 |
+| DLLs antigas acumuladas | 18,6 MB só na pasta de 64 bits | D-12 (feito na 2.5) |
+
+### Antes e depois da 2.5
+
+Medido em 25/12/2026, sem instalar: a interface parada em uma área de trabalho isolada, 32 bits, janelas de 3 minutos, duas voltas alternadas de cada versão. Energia, rede, rádio e volume são consultados de verdade; o que mudaria algo é falso. Não é o mesmo modo das linhas acima, então só as duas colunas se comparam.
+
+| Por minuto, parada | 2.4.4 | 2.5 |
+| --- | --- | --- |
+| Temporizadores que acordam a interface | 30 e 30 | 13 e 13 |
+| Trocas de contexto da thread da interface | 217 e 230 | 70 e 71 |
+| Trocas de contexto do processo | 351 e 405 | 204 e 251 |
+| CPU do processo | 10 e 26 ms | 26 e 26 ms (o contador anda de 16 em 16 ms: sem diferença visível) |
+| Ciclos do processo | 61 e 63 milhões | 46 e 53 milhões |
+| Memória privada | 21,4 e 20,5 MB | 20,0 e 19,9 MB |
+| Threads | 10 e 8 | 11 e 10 |
+
+No teste de uso, que abre o Iniciar, a Central e os menus oito vezes, a memória depois da última volta variou, entre uma execução e outra, de 64 a 69 MB (32 bits) e de 70 a 79 MB (64 bits) na 2.4.4, e de 66 a 69 MB e de 70 a 79 MB na 2.5, sem crescer com as voltas. A interface passou a ter uns 7 objetos USER a mais, que surgem quando as threads de leitura entregam o resultado e também não crescem (provavelmente o contexto de entrada de cada thread).
 
 ### Teste de viabilidade da ilha
 
@@ -212,21 +230,17 @@ Duas atividades ao mesmo tempo, temporizador, aviso de microfone ou câmera em u
 - **Proposta:** ler os apps em outra thread enquanto a barra aparece, e carregar os ícones do Dock pela fila que o Iniciar já usa (`StartIconThread`, linha 5589), com um bloco neutro até chegarem.
 - **Pronto quando:** a barra aparecer sem esperar a lista de apps, e um ícone lento não travar o Dock.
 
-### D-3. Indicadores por eventos
+### D-3. Indicadores por eventos (feito na 2.5)
 
-**Prioridade 4, esforço 3.** Prepara a I-2.
+Volume e mudo (inclusive a troca da saída padrão), carregador e carga, rede e rádio Bluetooth chegam por aviso do Windows. O relógio tem um temporizador próprio, alinhado à virada do minuto, e é acertado depois do repouso, de a tela voltar e de uma mudança de hora, fuso ou formato.
 
-- **Hoje:** `UpdateStatus` (linha 2533) roda a cada 2 s e consulta bateria e volume; Bluetooth a cada 10 s. Uma mudança feita fora do mod demora até 2 s para aparecer, e o relógio pode virar o minuto atrasado.
-- **Proposta:** avisos do Windows para volume, energia e Bluetooth, e um temporizador alinhado à virada do minuto. Manter uma verificação lenta como garantia.
-- **Pronto quando:** volume e carregador refletirem na hora, com menos ativações por minuto do que hoje.
+Tudo passa por uma função, `Publish`, com o que mudou (`NEWS_VOLUME`, `NEWS_POWER` e os outros). É nela que a ilha vai entrar. Conexão e desconexão de aparelhos Bluetooth não são avisadas ainda: ficam com a I-2.
 
-### D-4. A Central lê só o que mostra
+O temporizador de 2 s virou uma verificação de garantia a cada 5 s. Ela esconde a barra de tarefas que reaparecer, recupera uma troca de janela perdida, cuida da Lixeira (a cada 15 s, contra 16 antes) e do modo por horário, e a cada 30 s relê os indicadores. O preço: se um aviso se perder, o conserto pode levar 5 s em vez de 2 (30 s para volume, energia, rede e Bluetooth).
 
-**Prioridade 4, esforço 2.**
+### D-4. A Central lê só o que mostra (feito na 2.5)
 
-- **Hoje:** com qualquer painel aberto, `RefreshSystem` (linha 4755) relê a cada 2,5 s Wi-Fi, Bluetooth, modo avião, brilho, som e mídia, mesmo no calendário. O Bluetooth faz duas enumerações completas.
-- **Proposta:** cada página declara o que precisa, e cada parte publica o resultado ao ficar pronta, sem esperar a mais lenta.
-- **Pronto quando:** abrir o calendário não consultar rádios, e um Bluetooth lento não atrasar o Wi-Fi.
+Cada página declara o que lê; calendário e bateria não consultam rádios, som nem mídia. Cada assunto tem a sua fila e publica ao ficar pronto, e os comandos de mídia têm uma fila separada. Uma leitura pedida antes de uma mudança da pessoa é descartada. Ao desativar o mod, as threads são esperadas e as chamadas assíncronas desistem. Com um Bluetooth falso que demora 8 s, os casos passam com o Wi-Fi respondendo em menos de 1 s e a pausa da música em menos de 0,5 s.
 
 ### D-5. Redesenhar menos
 
@@ -261,9 +275,9 @@ Duas atividades ao mesmo tempo, temporizador, aviso de microfone ou câmera em u
 
 As arquiteturas são compiladas ao mesmo tempo, conforme a memória livre. Medido nesta máquina: 28 s em vez de 49 s, com pico de cerca de 1,1 GB. Com menos de 4 processadores ou pouca memória, continua em sequência. Se uma falha, as outras são encerradas e a mensagem diz qual foi.
 
-### D-12. Limpar DLLs antigas
+### D-12. Limpar DLLs antigas (feito na 2.5)
 
-**Prioridade 3, esforço 2.** O instalador tenta apagar as versões anteriores e ignora a falha (linha 523). Nesta máquina restaram oito. Conferido na instalação da 2.4.4: quem as segura é o `ShellHost`, que mantém todas as versões carregadas até o Windows reiniciar. Agendar a remoção para o próximo reinício resolve.
+O instalador apagava as versões anteriores e ignorava a falha. Quem as segura é o `ShellHost`, que mantém as versões carregadas até o Windows reiniciar. Agora o que não sai na hora é marcado com `MoveFileEx` para o próximo reinício, sem janela nem pergunta, e a DLL nova nunca usa um nome já marcado. O `verificar.ps1` testa a escolha em uma pasta de mentira. **Falta conferir em uma instalação de verdade:** depois de atualizar e reiniciar, só a DLL atual deve restar em cada arquitetura.
 
 ---
 
@@ -289,7 +303,7 @@ As arquiteturas são compiladas ao mesmo tempo, conforme a memória livre. Medid
 | F-16 Cor de destaque | 3 | 2 | O azul é fixo (`kAccent`, linha 529). Oferecer a cor do Windows |
 | F-17 Mais idiomas | 2 | 3 | Os textos vêm em pares português e inglês (`Tr`). Um terceiro idioma pede uma tabela |
 | F-18 Senha do Wi-Fi | 3 | 3 | Rede nova abre o painel do Windows (`Join`, linha 4356). Pedir a senha no próprio painel |
-| F-19 Aviso de versão nova | 4 | 2 | Quem instalou não fica sabendo de atualizações. Consultar as versões publicadas, com opção de desligar e registro no README, por ser um novo acesso à internet |
+| F-19 Aviso de versão nova | 4 | 2 | **Feito na 2.5.** Uma consulta por dia ao GitHub; havendo versão mais nova, o menu do logo oferece a página dela. Nada é baixado nem executado. Com opção para desligar e registro na privacidade |
 | F-20 Visão geral das janelas | 2 | 5 | Todas as janelas lado a lado. O Win+Tab já cobre boa parte |
 
 ## Correções e acessibilidade
@@ -330,11 +344,11 @@ Para publicar: subir a versão no mod, no README e no instalador, rodar `tests/v
 
 `powershell -ExecutionPolicy Bypass -File tests\testar.ps1` compila o mod em 32 e 64 bits com um sistema falso em volta, sem instalar nada, e roda:
 
-- 18 casos de busca, datas, calendário e opções, em português e inglês;
-- 25 telas em claro e escuro, a 1366x768 a 100% e 2560x1600 a 150%, comparadas com as referências de `tests/referencia` (cerca de 6 MB);
+- 33 casos de busca, datas, calendário, opções, Central, avisos do Windows, relógio e aviso de versão, em português e inglês (eram 18 na etapa 2);
+- 27 telas em claro e escuro, a 1366x768 a 100% e 2560x1600 a 150%, comparadas com as referências de `tests/referencia` (cerca de 6 MB);
 - o teste de uso em uma área de trabalho isolada: teclado, volume, painéis, menus, mudança de resolução e de tema, vazamentos e a volta da barra de tarefas.
 
-A rodada completa levou 99 s nesta máquina. Os casos da fila da ilha entram com a I-1. Como acrescentar telas e casos está em `tests/README.md`. No GitHub rodam o `verificar.ps1` e os casos; as imagens, que dependem das fontes do Windows 11, rodam só no computador.
+A rodada completa levou 99 s nesta máquina na etapa 2, e 149 s na 2.5. Os casos da fila da ilha entram com a I-1. Como acrescentar telas e casos está em `tests/README.md`. No GitHub rodam o `verificar.ps1` e os casos; as imagens, que dependem das fontes do Windows 11, rodam só no computador.
 
 ### Q-4. Dividir o código-fonte
 
