@@ -42,7 +42,7 @@ inline void Efeito(const std::wstring& o) { S().efeitos.push_back(o); }
 // Avisos que o mod pediu ao Windows: guardados para o teste disparar, e contados para
 // conferir que todos são desfeitos. Não zeram de um caso para o outro.
 struct Avisos {
-    int energia = 0, rede = 0, aparelhos = 0;
+    int energia = 0, rede = 0, aparelhos = 0, sessao = 0;
     std::vector<IAudioEndpointVolumeCallback*> volume;
     std::vector<IMMNotificationClient*> saida;
     PCM_NOTIFY_CALLBACK radio = nullptr;
@@ -442,6 +442,9 @@ inline HPOWERNOTIFY WINAPI RegisterPowerSettingNotification_(HANDLE, LPCGUID, DW
 inline BOOL WINAPI UnregisterPowerSettingNotification_(HPOWERNOTIFY) { return --A().energia, TRUE; }
 inline HPOWERNOTIFY WINAPI RegisterSuspendResumeNotification_(HANDLE, DWORD) { return ++A().energia, (HPOWERNOTIFY)1; }
 inline BOOL WINAPI UnregisterSuspendResumeNotification_(HPOWERNOTIFY) { return --A().energia, TRUE; }
+// Aviso de bloqueio e desbloqueio da sessão: o teste manda as mensagens.
+inline BOOL WINAPI WTSRegisterSessionNotification_(HWND, DWORD) { return A().sessao++, TRUE; }
+inline BOOL WINAPI WTSUnRegisterSessionNotification_(HWND) { return A().sessao--, TRUE; }
 inline DWORD WINAPI NotifyIpInterfaceChange_(ADDRESS_FAMILY, PIPINTERFACE_CHANGE_CALLBACK, PVOID, BOOLEAN, HANDLE* h) { return ++A().rede, *h = (HANDLE)1, NO_ERROR; }
 inline DWORD WINAPI CancelMibChangeNotify2_(HANDLE) { return --A().rede, NO_ERROR; }
 inline CONFIGRET WINAPI CM_Register_Notification_(PCM_NOTIFY_FILTER, PVOID, PCM_NOTIFY_CALLBACK f, PHCMNOTIFICATION h) {
@@ -574,6 +577,8 @@ extern "C" BOOLEAN WINAPI GetUserNameExW_(int, LPWSTR b, PULONG n) {
 #define UnregisterPowerSettingNotification falso::UnregisterPowerSettingNotification_
 #define RegisterSuspendResumeNotification falso::RegisterSuspendResumeNotification_
 #define UnregisterSuspendResumeNotification falso::UnregisterSuspendResumeNotification_
+#define WTSRegisterSessionNotification falso::WTSRegisterSessionNotification_
+#define WTSUnRegisterSessionNotification falso::WTSUnRegisterSessionNotification_
 #define NotifyIpInterfaceChange falso::NotifyIpInterfaceChange_
 #define CancelMibChangeNotify2 falso::CancelMibChangeNotify2_
 #define CM_Register_Notification falso::CM_Register_Notification_

@@ -942,6 +942,262 @@ CASO(ilha_fila_teto) {
     IGUAL(q.waiting.back().group, L"19");  // saem os aparelhos mais antigos
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// Ilha dinâmica: na interface
+
+// A interface com as filas e os avisos, como no mod.
+struct ComIlha {
+    ComIlha() {
+        CreateUi();
+        StartWorkers();
+        StartNotices();
+        ambiente::Esperar(80);
+    }
+    ~ComIlha() {
+        CloseControl();
+        ClosePopup();
+        StopWorkers();
+        StopNotices();
+        DestroyUi();
+    }
+};
+
+static bool Vista(IslandView v) {
+    Aguardar(3000, [v] { return I.view == v; });
+    return I.view == v;
+}
+
+CASO(ilha_volume_pelas_teclas) {
+    ambiente::C().semMidia = true;
+    ComIlha ui;
+    CONFERE(I.win && I.input);
+    IGUAL((int)I.view, (int)IslandView::Hidden);
+    VolumeKey(1);
+    IGUAL((int)I.view, (int)IslandView::Event);
+    CONFERE(!g_osd.Open());  // o indicador antigo dá lugar ao da ilha
+    IGUAL(falso::S().volume, 60);
+    CONFERE(IsWindowVisible(I.win) && IsWindowVisible(I.input));
+    DWORD ms = Aguardar(4000, [] { return I.view == IslandView::Hidden; });
+    CONFERE(ms >= 1200 && ms < 2600);
+    Aguardar(1000, [] { return !IsWindowVisible(I.win); });
+    CONFERE(!IsWindowVisible(I.win) && !IsWindowVisible(I.input));
+    // Outro app muda o volume: o ícone da barra muda, e nada se abre.
+    falso::S().volume = 20;
+    falso::AvisarVolume();
+    Aguardar(1000, [] { return B.volume == 20; });
+    ambiente::Esperar(50);
+    IGUAL((int)I.view, (int)IslandView::Hidden);
+    CONFERE(!g_osd.Open());
+}
+
+CASO(ilha_desligada_o_indicador_e_o_de_antes) {
+    ambiente::C().semMidia = true;
+    for (PCSTR opcao : {"island", "menuBar"}) {
+        falso::Definir(opcao, "false");
+        LoadSettings();
+        {
+            ComIlha ui;
+            CONFERE(!I.win && !I.input);
+            VolumeKey(1);
+            CONFERE(g_osd.Open());
+            CloseOsd();
+            IGUAL((int)ambiente::C().vigiaMidia, 0);
+        }
+        falso::Definir(opcao, "true");
+        LoadSettings();
+    }
+}
+
+CASO(ilha_midia_pelos_avisos) {
+    ComIlha ui;
+    CONFERE(Vista(IslandView::Compact));
+    IGUAL(g_track.title, Tr(L"Canção de Exemplo", L"Example Song"));
+    IGUAL((int)ambiente::C().vigiaMidia, 1);
+    int lidas = ambiente::C().leituras[PART_MEDIA];
+    ambiente::Esperar(600);  // parada: nenhuma consulta
+    IGUAL((int)ambiente::C().leituras[PART_MEDIA], lidas);
+    ambiente::C().tocando = false;
+    PostNotice(WM_APP_MEDIA);
+    Aguardar(2000, [] { return !g_island.playing; });
+    IGUAL((int)I.view, (int)IslandView::Compact);  // pausada há pouco continua à mão
+    ambiente::C().semMidia = true;
+    PostNotice(WM_APP_MEDIA);
+    CONFERE(Vista(IslandView::Hidden));
+}
+
+CASO(ilha_sem_titulo_e_texto_estranho) {
+    ComIlha ui;
+    SysState s;
+    s.session = s.playing = true;
+    IslandMedia(s);
+    IslandUpdate(true);
+    IGUAL(g_track.title, Tr(L"Mídia em reprodução", L"Now Playing"));
+    IGUAL((int)I.view, (int)IslandView::Compact);
+    s.media = true;
+    s.title = L"uma\r\nfaixa\tcom quebras" + std::wstring(500, L'x');
+    IslandMedia(s);
+    IGUAL(g_track.title.size(), 200u);
+    CONFERE(g_track.title.find(L'\n') == std::wstring::npos && g_track.title.find(L'\t') == std::wstring::npos);
+}
+
+CASO(ilha_cartao_e_comandos) {
+    ComIlha ui;
+    CONFERE(Vista(IslandView::Compact));
+    g_island.Expand(true, GetTickCount64());
+    IslandUpdate(false);
+    IGUAL((int)I.view, (int)IslandView::Card);
+    IGUAL(I.regs.size(), 3u);
+    for (int i = 0; i < 3; i++)
+        I.regs.at(i).click();
+    Aguardar(1000, [] { return ambiente::C().midia[0] && ambiente::C().midia[1] && ambiente::C().midia[2]; });
+    for (int i = 0; i < 3; i++)
+        IGUAL((int)ambiente::C().midia[i], 1);
+    CONFERE(!g_island.playing);  // o botão muda na hora
+    // Um menu ou a Central fecham o cartão.
+    ToggleControl(PAGE_MAIN, B_CONTROL);
+    CONFERE(!g_island.expanded);
+    IGUAL((int)I.view, (int)IslandView::Compact);
+    VolumeKey(1);  // com o controle de som à vista, a ilha não repete
+    CONFERE(!g_island.now);
+    CloseControl();
+    // Aviso de volume aberto: a Central o fecha.
+    VolumeKey(1);
+    CONFERE(g_island.now);
+    Q.closedAt = 0;
+    ToggleControl(PAGE_MAIN, B_CONTROL);
+    CONFERE(!g_island.now);
+}
+
+CASO(ilha_tela_cheia_e_bloqueada) {
+    ComIlha ui;
+    CONFERE(Vista(IslandView::Compact));
+    IGUAL(falso::A().sessao, 1);
+    for (bool cheia : {true, false}) {
+        if (cheia)
+            g_fullscreen = true;
+        else
+            SendMessageW(g_ctl, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, 0);
+        IslandUpdate(false);
+        IGUAL((int)I.view, (int)IslandView::Hidden);
+        CONFERE(!IsWindowVisible(I.win) && !IsWindowVisible(I.input));
+        VolumeKey(1);  // nada aparece por cima
+        CONFERE(!IsWindowVisible(I.win));
+        g_island.Dismiss(GetTickCount64());
+        if (cheia)
+            g_fullscreen = false;
+        else
+            SendMessageW(g_ctl, WM_WTSSESSION_CHANGE, WTS_SESSION_UNLOCK, 0);
+        IslandUpdate(false);
+        IGUAL((int)I.view, (int)IslandView::Compact);
+        CONFERE(IsWindowVisible(I.win) && IsWindowVisible(I.input));
+    }
+}
+
+CASO(ilha_sobrevive_a_recriacao) {
+    ComIlha ui;
+    CONFERE(Vista(IslandView::Compact));
+    Rebuild();
+    IGUAL((int)I.view, (int)IslandView::Compact);
+    CONFERE(IsWindowVisible(I.win) && IsWindowVisible(I.input));
+    IGUAL(g_track.title, Tr(L"Canção de Exemplo", L"Example Song"));
+}
+
+CASO(ilha_opcao_desligada_para_de_vigiar) {
+    ComIlha ui;
+    CONFERE(Vista(IslandView::Compact));
+    falso::Definir("island", "false");
+    SendMessageW(g_ctl, WM_APP_REBUILD, 0, 0);
+    CONFERE(!I.win);
+    Aguardar(1000, [] { return !ambiente::C().vigiaMidia; });
+    IGUAL((int)ambiente::C().vigiaMidia, 0);
+    CONFERE(!g_island.media && g_track.title.empty());
+    falso::Definir("island", "true");
+    SendMessageW(g_ctl, WM_APP_REBUILD, 0, 0);
+    CONFERE(Vista(IslandView::Compact));
+    IGUAL((int)ambiente::C().vigiaMidia, 1);
+}
+
+CASO(ilha_janela_do_mouse_do_tamanho_da_capsula) {
+    ambiente::C().semMidia = true;
+    falso::S().animacoes = true;  // com as molas
+    ComIlha ui;
+    VolumeKey(1);
+    RECT meio{};
+    GetWindowRect(I.input, &meio);
+    Aguardar(1000, [] {
+        RECT r;
+        GetWindowRect(I.input, &r);
+        return r.right - r.left == (int)(kIslandEvent * g_scale + .5f);
+    });
+    RECT fim;
+    GetWindowRect(I.input, &fim);
+    IGUAL(fim.right - fim.left, (LONG)(kIslandEvent * g_scale + .5f));
+    CONFERE(meio.right - meio.left < fim.right - fim.left);  // cresceu junto
+    IGUAL((fim.left + fim.right) / 2, (LONG)(g_mon.right / 2));
+    CONFERE(GetWindowLongPtrW(I.win, GWL_EXSTYLE) & WS_EX_TRANSPARENT);
+    CONFERE(GetWindowLongPtrW(I.input, GWL_EXSTYLE) & WS_EX_NOACTIVATE);
+}
+
+// A mola calculada: parte de onde estava, com a velocidade que tinha, e chega ao destino.
+CASO(ilha_mola) {
+    Spring s{100, 300, 0, .8f, 1000};
+    float x, v;
+    s.At(1000 + kSpringLag, x, v);
+    CONFERE(fabsf(x - 100) < .5f && fabsf(v) < 1);
+    s.At(1000 + kSpringLag + 80, x, v);
+    CONFERE(x > 150 && x < 320 && v > 0);
+    // Trocar o destino no meio não muda nem a posição nem a velocidade.
+    Spring n{x, 120, v, .9f, 1080};
+    float x2, v2;
+    n.At(1080 + kSpringLag, x2, v2);
+    CONFERE(fabsf(x2 - x) < .5f && fabsf(v2 - v) < 5);
+    s.At(1700, x, v);
+    CONFERE(fabsf(x - 300) < .5f);
+}
+
+CASO(ilha_barra_sem_sobreposicao) {
+    const struct {
+        int w, h;
+        float escala;
+    } telas[] = {{1366, 768, 1}, {2560, 1600, 1.5f}, {1280, 720, 1}, {1024, 768, 1}};
+    for (auto& t : telas) {
+        falso::S().tela = {0, 0, t.w, t.h};
+        falso::S().escala = t.escala;
+        ComIlha ui;
+        for (PCWSTR nome : {L"Gerenciador de Biblioteca de Fotos e Vídeos", L"Navegador"}) {
+            B.app = nome;
+            PaintBar();
+            float meio = t.w / t.escala / 2, ini = meio - kIslandCompact / 2, fim = meio + kIslandCompact / 2;
+            float direita = -1, esquerda = 1e6f;
+            for (int i = 0; i < B_COUNT; i++) {
+                Rect r = B.hit[i];
+                if (r.right <= r.left)
+                    continue;
+                CONFERE(r.right <= ini || r.left >= fim);
+                if (r.right <= ini)
+                    direita = std::max(direita, r.right);
+                else
+                    esquerda = std::min(esquerda, r.left);
+                for (int j = 0; j < i; j++)
+                    CONFERE(B.hit[j].right <= B.hit[j].left || B.hit[j].right <= r.left || B.hit[j].left >= r.right);
+            }
+            CONFERE(direita > 0 && esquerda < t.w / t.escala);
+            // Todo menu está na barra ou dentro de "»".
+            Menu mais = B.hit[B_MORE].right > 0 ? BuildMenu(B_MORE) : Menu();
+            size_t fora = 0;
+            for (int id = B_FILE; id <= B_HELP; id++)
+                if (B.hit[id].right <= 0) {
+                    CONFERE(fora < mais.size() && mais[fora].text == MenuName(id));
+                    fora++;
+                }
+            IGUAL(fora, mais.size());
+            // O relógio, os avisos, a Central e a bateria ficam sempre.
+            for (int id : {B_LOGO, B_APP, B_BELL, B_CLOCK, B_CONTROL, B_BATTERY})
+                CONFERE(B.hit[id].right > B.hit[id].left);
+        }
+    }
+}
+
 inline int Rodar(const wchar_t* mod) {
     g_mod = mod;
     ambiente::Opcoes(mod);
@@ -963,6 +1219,10 @@ inline int Rodar(const wchar_t* mod) {
         Y = SysState();
         g_scheduleDay = -1;
         g_island = {};
+        g_track = {};
+        g_islandAsked = false;
+        g_islandRead.reset();
+        g_locked = g_screenOff = g_fullscreen = false;
         g_readings.clear();
         Q.closedAt = 0;
         N.q = {};

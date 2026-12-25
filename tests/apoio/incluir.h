@@ -52,6 +52,7 @@
 #include <windows.ui.composition.interop.h>
 #include <winioctl.h>
 #include <wlanapi.h>
+#include <wtsapi32.h>
 
 #include <winrt/Windows.ApplicationModel.DataTransfer.h>
 #include <winrt/Windows.Data.Json.h>

@@ -27,6 +27,9 @@ struct Central {
     std::atomic<bool> wifi, bt;
     std::atomic<int> midia[3];  // anterior, pausar ou tocar, próxima
     std::atomic<int> vigias;    // avisos do rádio Bluetooth ligados
+    std::atomic<int> vigiaMidia;  // avisos da mídia ligados
+    std::atomic<bool> tocando;    // o que a leitura da mídia vai dizer
+    std::atomic<bool> semMidia;   // nenhum app com mídia
 };
 
 inline Central& C() {
@@ -50,6 +53,11 @@ void Ler(SysState& s) {
     SysState d = ficticio::Sistema();
     d.wifiOn = C().wifi;
     d.btOn = C().bt;
+    d.playing = C().tocando;
+    if (C().semMidia) {
+        d.media = d.session = false;
+        d.title.clear();
+    }
     Demorar(C().atraso[P]);  // depois de olhar o estado: a resposta chega atrasada
     CopyPart(P, d, s);
 }
@@ -59,13 +67,15 @@ inline void SistemaFalso() {
         C().leituras[i] = 0, C().atraso[i] = 0;
     for (auto& m : C().midia)
         m = 0;
-    C().wifi = C().bt = true;
+    C().wifi = C().bt = C().tocando = true;
+    C().semMidia = false;
     g_calls = {{Ler<PART_WIFI>, Ler<PART_NETWORKS>, Ler<PART_BT>, Ler<PART_DEVICES>, Ler<PART_AIR>, Ler<PART_QUIET>, Ler<PART_BRIGHT>, Ler<PART_SOUND>,
                 Ler<PART_MEDIA>},
                [](bool on) { C().wifi = on; },
                [](bool on) { C().bt = on; },
                [](int what) { C().midia[what]++; },
-               [](bool on) { C().vigias = on; }};
+               [](bool on) { C().vigias = on; },
+               [](bool on) { C().vigiaMidia = on; }};
 }
 
 // Padrões do mod mais as opções dos testes.

@@ -36,8 +36,11 @@ inline void Fotografar(PCWSTR nome, std::initializer_list<RECT> foco = {}) {
     compositor::Quadro q;
     q.tela = g_fundo;
     q.desfoque = 27 * g_scale;
-    for (GlassWin* g : {&W1, &W2, &A.win, &B.win, &D.win, &N.p.win, &Q.p.win, &g_osd.win, &g_alert.win, &P.win})
+    for (GlassWin* g : {&W1, &W2, &A.win, &B.win, &D.win, &N.p.win, &Q.p.win, &g_osd.win, &g_alert.win, &P.win}) {
+        if (g == &N.p.win)  // a ilha fica acima da barra e do Dock, abaixo dos painéis e menus
+            q.Arvore(I.win, I.root);
         q.Janela(*g, g == &A.win || g == &P.win ? 8 * g_scale : 0);
+    }
     RECT tela = g_mon, r{};
     for (auto& f : foco)
         UnionRect(&r, &r, &f);
@@ -82,6 +85,94 @@ inline void Central(PCWSTR nome, int pagina, int botao, int mes = 0) {
     ambiente::Esperar(30);
     Fotografar(nome, {Area(Q.p), {Q.p.x, 0, Q.p.x + 1, 1}});
     FecharTudo();
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Ilha dinâmica: cada estado, com faixas inventadas
+
+inline void Faixa(PCWSTR titulo, PCWSTR artista, bool capa = true, bool tocando = true) {
+    SysState s = ficticio::Sistema();
+    s.title = titulo;
+    s.artist = artista;
+    s.playing = tocando;
+    if (!capa)
+        s.art = nullptr;
+    IslandMedia(s);
+    IslandUpdate(true);
+}
+
+inline void SemIlha() {
+    g_island = {};
+    g_track = {};
+    S.islandAlways = false;
+    IslandUpdate(true);
+}
+
+inline void Ilha() {
+    Y = ficticio::Sistema();
+    RECT area{g_mon.right / 2 - Px(230), 0, g_mon.right / 2 + Px(230), Px(172)};
+    RECT barra{0, 0, g_mon.right, Px((float)S.barHeight)};
+    const PCWSTR nome = Tr(L"Canção de Exemplo", L"Example Song"), banda = Tr(L"Banda Fictícia", L"Fictional Band");
+    auto cartao = [&](PCWSTR arquivo) {
+        g_island.Expand(true, GetTickCount64());
+        IslandUpdate(true);
+        Fotografar(arquivo, {area});
+        g_island.Expand(false, GetTickCount64());
+        IslandUpdate(true);
+    };
+
+    SemIlha();
+    Fotografar(L"ilha_oculta", {area});
+    S.islandAlways = true;
+    IslandUpdate(true);
+    Fotografar(L"ilha_repouso", {area});
+    S.islandAlways = false;
+
+    Faixa(nome, banda);
+    Fotografar(L"ilha_compacta", {area});
+    Faixa(nome, banda, true, false);  // pausada há pouco: continua à mão, com a onda parada
+    Fotografar(L"ilha_pausada", {area});
+
+    Faixa(nome, banda);
+    IslandVolume();
+    Fotografar(L"ilha_volume", {area});
+    B.muted = true;
+    IslandVolume();
+    Fotografar(L"ilha_mudo", {area});
+    B.muted = false;
+    g_island.Dismiss(GetTickCount64());
+    IslandUpdate(true);
+
+    cartao(L"ilha_expandida");
+    g_island.Expand(true, GetTickCount64());
+    IslandUpdate(true);
+    I.hot = 1;  // o mouse sobre o botão de pausar
+    IslandUpdate(true);
+    Fotografar(L"ilha_expandida_mouse", {area});
+    I.hot = -1;
+    g_island.Expand(false, GetTickCount64());
+    IslandUpdate(true);
+    Faixa(nome, banda, false);
+    cartao(L"ilha_expandida_sem_capa");
+    Faixa(Tr(L"Uma faixa de exemplo com um título tão comprido que não cabe de jeito nenhum no cartão", L"An example track with a title so long that it cannot possibly fit on the card"),
+          Tr(L"Um grupo inventado, com participação de muita gente que não existe", L"A made-up band, featuring many people who do not exist"));
+    cartao(L"ilha_expandida_titulo_longo");
+    Faixa(L"例の曲:夜の散歩", L"架空のバンド", false);
+    cartao(L"ilha_expandida_japones");
+    Faixa(L"أغنية المثال (مباشر)", L"فرقة خيالية", false);
+    cartao(L"ilha_expandida_direita_esquerda");
+
+    // A barra inteira, com nome de app longo e a ilha no meio.
+    Faixa(nome, banda);
+    Barra(std::wstring(Tr(L"Gerenciador de Biblioteca de Fotos e Vídeos", L"Photo and Video Library Manager")).substr(0, 31) + L"…");
+    Fotografar(L"ilha_barra_nome_longo", {barra});
+    Barra(Tr(L"Navegador", L"Browser"));
+
+    ToggleControl(PAGE_MAIN, B_CONTROL);
+    ambiente::Esperar(30);
+    Fotografar(L"ilha_com_central", {area, Area(Q.p)});
+    FecharTudo();
+    SemIlha();
 }
 
 inline void Todas() {
@@ -227,6 +318,8 @@ inline void Todas() {
     FecharTudo();
     g_fg = nullptr;
     DestroyWindow(app);
+    Barra(Tr(L"Navegador", L"Browser"));
+    Ilha();
 }
 
 // `tela`: "1366x768@96"

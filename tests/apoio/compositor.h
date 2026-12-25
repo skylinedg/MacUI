@@ -148,6 +148,31 @@ struct Quadro {
         });
     }
 
+    // Retângulo arredondado de um ShapeVisual (a cápsula da ilha): preenchimento e borda.
+    void Forma(wuc::CompositionSpriteShape const& f, float x, float y, float sx, float sy, float opacidade) {
+        auto g = f.Geometry().as<wuc::CompositionRoundedRectangleGeometry>();
+        auto o = g.Offset();
+        auto t = g.Size();
+        Recorte r{x + o.x * sx, y + o.y * sy, t.x * sx, t.y * sy, g.CornerRadius().x * sx};
+        auto pintar = [&](winrt::Windows::UI::Color c, float traco) {
+            float a = c.A / 255.f;
+            float s[4] = {c.B * a, c.G * a, c.R * a, (float)c.A};
+            float m = traco / 2 + 1;
+            Cada({r.x - m, r.y - m, r.w + 2 * m, r.h + 2 * m, 0}, [&](int px, int py, float, BYTE* d) {
+                float raio = std::clamp(r.raio, 0.f, std::min(r.w, r.h) / 2);
+                float dx = fabsf(px + .5f - (r.x + r.w / 2)) - (r.w / 2 - raio), dy = fabsf(py + .5f - (r.y + r.h / 2)) - (r.h / 2 - raio);
+                float dist = hypotf(std::max(dx, 0.f), std::max(dy, 0.f)) + std::min(std::max(dx, dy), 0.f) - raio;
+                float cob = std::clamp(traco > 0 ? .5f + traco / 2 - fabsf(dist) : .5f - dist, 0.f, 1.f);
+                if (cob > 0)
+                    Sobre(d, s, cob * opacidade);
+            });
+        };
+        if (auto b = f.FillBrush().try_as<wuc::CompositionColorBrush>())
+            pintar(b.Color(), 0);
+        if (auto b = f.StrokeBrush().try_as<wuc::CompositionColorBrush>())
+            pintar(b.Color(), f.StrokeThickness() * sx);
+    }
+
     void Visitar(wuc::Visual const& v, float x, float y, float sx, float sy, float opacidade) {
         if (!v.IsVisible())
             return;
@@ -190,6 +215,9 @@ struct Quadro {
                 Desfocar(area);
             }
         }
+        if (auto s = v.try_as<wuc::ShapeVisual>())
+            for (auto forma : s.Shapes())
+                Forma(forma.as<wuc::CompositionSpriteShape>(), x, y, sx, sy, opacidade);
         if (auto c = v.try_as<wuc::ContainerVisual>())
             for (auto filho : c.Children())
                 Visitar(filho, x, y, sx, sy, opacidade);
@@ -197,6 +225,15 @@ struct Quadro {
     }
 
     // `canto`: raio que o próprio Windows arredonda na janela (menus e a janela Sobre).
+    // Uma janela sem vidro, com a própria árvore de visuais (a ilha).
+    void Arvore(HWND h, wuc::Visual const& raiz) {
+        if (!h || !raiz || !IsWindowVisible(h))
+            return;
+        RECT r;
+        GetWindowRect(h, &r);
+        Visitar(raiz, (float)(r.left - origem.x), (float)(r.top - origem.y), 1, 1, 1);
+    }
+
     void Janela(Ui::GlassWin& g, float canto = 0) {
         if (!g.hwnd || !g.root)
             return;

@@ -8,7 +8,7 @@
 // @github          https://github.com/skylinedg
 // @license         MIT
 // @include         *
-// @compilerOptions -lole32 -loleaut32 -lruntimeobject -lcoremessaging -ldwmapi -ld3d11 -ld2d1 -ldwrite -lgdi32 -lshell32 -lshlwapi -lpropsys -liphlpapi -lbthprops -lcfgmgr32 -lpowrprof -lwlanapi -ldxgi -lsecur32 -lshcore -lcomctl32 -luxtheme -luuid -ldelayimp -Wl,--delayload=ole32.dll -Wl,--delayload=oleaut32.dll -Wl,--delayload=coremessaging.dll -Wl,--delayload=d3d11.dll -Wl,--delayload=dxgi.dll -Wl,--delayload=d2d1.dll -Wl,--delayload=dwrite.dll -Wl,--delayload=shell32.dll -Wl,--delayload=shlwapi.dll -Wl,--delayload=propsys.dll -Wl,--delayload=iphlpapi.dll -Wl,--delayload=bthprops.cpl -Wl,--delayload=cfgmgr32.dll -Wl,--delayload=powrprof.dll -Wl,--delayload=wlanapi.dll -Wl,--delayload=secur32.dll -Wl,--delayload=api-ms-win-shcore-stream-winrt-l1-1-0.dll -Wl,--delayload=dwmapi.dll -Wl,--delayload=uxtheme.dll
+// @compilerOptions -lole32 -loleaut32 -lruntimeobject -lcoremessaging -ldwmapi -ld3d11 -ld2d1 -ldwrite -lgdi32 -lshell32 -lshlwapi -lpropsys -liphlpapi -lbthprops -lcfgmgr32 -lpowrprof -lwlanapi -lwtsapi32 -ldxgi -lsecur32 -lshcore -lcomctl32 -luxtheme -luuid -ldelayimp -Wl,--delayload=ole32.dll -Wl,--delayload=oleaut32.dll -Wl,--delayload=coremessaging.dll -Wl,--delayload=d3d11.dll -Wl,--delayload=dxgi.dll -Wl,--delayload=d2d1.dll -Wl,--delayload=dwrite.dll -Wl,--delayload=shell32.dll -Wl,--delayload=shlwapi.dll -Wl,--delayload=propsys.dll -Wl,--delayload=iphlpapi.dll -Wl,--delayload=bthprops.cpl -Wl,--delayload=cfgmgr32.dll -Wl,--delayload=powrprof.dll -Wl,--delayload=wlanapi.dll -Wl,--delayload=wtsapi32.dll -Wl,--delayload=secur32.dll -Wl,--delayload=api-ms-win-shcore-stream-winrt-l1-1-0.dll -Wl,--delayload=dwmapi.dll -Wl,--delayload=uxtheme.dll
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -202,6 +202,22 @@ versão nova* desliga isso. Nenhum outro dado sai do computador.
 - volumeIndicator: true
   $name: MacUI volume indicator
   $name:pt-BR: Indicador de volume do MacUI
+- island: true
+  $name: Dynamic island
+  $name:pt-BR: Ilha dinâmica
+  $description: >-
+    A black capsule in the middle of the menu bar that shows the music playing, with its
+    controls, and the volume (when the MacUI volume indicator is on). It needs the menu bar:
+    without it, there is no island and the volume indicator appears as before
+  $description:pt-BR: >-
+    Uma cápsula preta no meio da barra de menus que mostra a música que está tocando, com
+    os controles, e o volume (com o indicador de volume do MacUI ligado). Precisa da barra
+    de menus: sem ela, não há ilha e o indicador de volume aparece como antes
+- islandAlways: false
+  $name: Keep the island visible at rest
+  $name:pt-BR: Manter a ilha à vista em repouso
+  $description: When off, the island only appears when there is something to show
+  $description:pt-BR: Desligada, a ilha só aparece quando há algo para mostrar
 - windowsPanels: true
   $name: MacUI look on the Windows panels
   $name:pt-BR: Visual do MacUI nos painéis do Windows
@@ -359,6 +375,7 @@ versão nova* desliga isso. Nenhum outro dado sai do computador.
 #include <windows.ui.composition.interop.h>
 #include <winioctl.h>
 #include <wlanapi.h>
+#include <wtsapi32.h>
 #ifdef _WIN64
 #include <ocidl.h>
 #include <xamlom.h>
@@ -926,7 +943,7 @@ namespace Ui {
 struct Settings {
     std::wstring appearance, wallpaper, font, dockMode, city;
     std::wstring aboutModel, aboutVersion, aboutTagline;
-    bool hideTaskbar, menuBar, batteryPct, updateCheck, dock, indicators, startMenu, osd;
+    bool hideTaskbar, menuBar, batteryPct, updateCheck, dock, indicators, startMenu, osd, island, islandAlways;
     bool runningApps, taskbarPins, weather, calendar;
     int barHeight, iconSize, magnification;
     std::vector<std::wstring> dockApps;
@@ -940,8 +957,9 @@ struct Theme {
 } T;
 
 enum { WM_APP_STOP = WM_APP + 1, WM_APP_REBUILD, WM_APP_APPBAR, WM_APP_RUN, WM_APP_WEATHER, WM_APP_REFRESH, WM_APP_TRASH, WM_APP_SYS, WM_APP_HOTKEY, WM_APP_ICONS, WM_APP_DONE,
-       WM_APP_SOUND, WM_APP_NET, WM_APP_BLUETOOTH, WM_APP_RADIO };  // os quatro últimos: avisos do Windows
-enum { TIMER_STATUS = 1, TIMER_WINDOWS, TIMER_ANIM, TIMER_GUARD, TIMER_REBUILD, TIMER_OSD, TIMER_SYS, TIMER_CLOCK, TIMER_NET, TIMER_RECHECK };
+       WM_APP_ISLAND, WM_APP_SOUND, WM_APP_NET, WM_APP_BLUETOOTH, WM_APP_RADIO, WM_APP_MEDIA };  // os cinco últimos: avisos do Windows
+enum { TIMER_STATUS = 1, TIMER_WINDOWS, TIMER_ANIM, TIMER_GUARD, TIMER_REBUILD, TIMER_OSD, TIMER_SYS, TIMER_CLOCK, TIMER_NET, TIMER_RECHECK,
+       TIMER_ISLAND, TIMER_ISLAND_HOVER, TIMER_ISLAND_SHAPE };
 
 // O temporizador lento só garante o que os avisos e os ganchos não cobrem: um aviso
 // perdido, a barra de tarefas que volta sem avisar, a Lixeira e o modo por horário. A 5 s,
@@ -957,6 +975,8 @@ float g_scale = 1;       // DPI do monitor principal / 96
 UINT g_msgTaskbarCreated;
 bool g_showTaskbar;      // o usuário pediu para ver a barra de tarefas
 bool g_fullscreen;
+bool g_locked;     // a sessão está bloqueada
+bool g_screenOff;  // a tela apagou
 std::atomic<bool> g_stopping;
 std::mutex g_taskbarLock;  // impede ocultar a barra depois de já tê-la restaurado
 bool g_flyoutOpen;         // o Iniciar ou outro painel do Windows ocuparia o lugar do Dock
@@ -981,6 +1001,8 @@ static void LoadSettings() {
         S.aboutTagline = Tr(L"Windows 11 no estilo macOS", L"Windows 11, macOS style");
     S.startMenu = Wh_GetIntSetting(L"startMenu");
     S.osd = Wh_GetIntSetting(L"volumeIndicator");
+    S.island = Wh_GetIntSetting(L"island");
+    S.islandAlways = Wh_GetIntSetting(L"islandAlways");
     S.hideTaskbar = Wh_GetIntSetting(L"hideTaskbar");
     S.menuBar = Wh_GetIntSetting(L"menuBar");
     S.batteryPct = Wh_GetIntSetting(L"batteryPercentage");
@@ -1976,6 +1998,7 @@ constexpr float kMenuRow = 26, kMenuSep = 11, kMenuPad = 6;
 
 static void PaintBar();
 static void UpdateDockVisibility();
+static void IslandYield(bool volumeToo);
 
 static void ClosePopup() {
     if (!P.win.hwnd)
@@ -2110,6 +2133,7 @@ static LRESULT CALLBACK PopupKeyHook(int code, WPARAM w, LPARAM l) {
 // Abre abaixo de (x, y) ou, com `above`, centralizado acima desse ponto.
 static void OpenPopup(Menu items, int x, int y, int id, bool above) {
     ClosePopup();
+    IslandYield(false);
     // Remove separadores repetidos ou nas pontas.
     for (size_t i = 0; i < items.size();) {
         if (items[i].Sep() && (i == 0 || i + 1 == items.size() || items[i - 1].Sep()))
@@ -2572,12 +2596,20 @@ private:
     }
 };
 
+static void IslandUpdate(bool repaint = false);
+static void IslandYield(bool volumeToo);
+static void IslandMediaRefresh();
+
+// Sobrevive à recriação da interface: a atividade em curso não se perde.
 IslandQueue g_island;
+constexpr float kIslandCompact = 184;  // o lugar que a barra reserva para ela, em DIP
+static bool IslandOn() { return S.island && S.menuBar; }
 
 ////////////////////////////////////////////////////////////////////////////////
 // Barra de menus
 
-enum BarId { B_LOGO, B_APP, B_FILE, B_EDIT, B_VIEW, B_GO, B_WINDOW, B_HELP, B_NET, B_BT, B_BATTERY, B_VOLUME, B_SEARCH, B_CONTROL, B_CLOCK, B_BELL, B_COUNT };
+// B_MORE reúne os menus que não cabem ao lado da ilha.
+enum BarId { B_LOGO, B_APP, B_FILE, B_EDIT, B_VIEW, B_GO, B_WINDOW, B_HELP, B_MORE, B_NET, B_BT, B_BATTERY, B_VOLUME, B_SEARCH, B_CONTROL, B_CLOCK, B_BELL, B_COUNT };
 
 enum Page { PAGE_MAIN, PAGE_WIFI, PAGE_BLUETOOTH, PAGE_SOUND, PAGE_BATTERY, PAGE_CALENDAR };
 static void ToggleStart(bool spotlight);
@@ -2775,6 +2807,7 @@ enum : unsigned {
 };
 
 static void Publish(unsigned news);
+static void IslandNews(unsigned news);
 
 static unsigned ReadSound() {
     int volume = -1;
@@ -2884,6 +2917,7 @@ static void CheckSchedule() {
 // Depois do repouso, de a tela ligar ou de o relógio ser acertado, nada do que estava
 // marcado vale mais.
 static void Wake() {
+    IslandMediaRefresh();  // as sessões podem ser outras
     UpdateStatus();
     ArmClock();
     CheckSchedule();
@@ -2895,6 +2929,29 @@ static void PowerChanged() {
     UpdateStatus(NEWS_POWER);
     SetTimer(g_ctl, TIMER_RECHECK, 2000, nullptr);  // a carga informada pode demorar um pouco
 }
+
+// Os títulos dos menus do app, na ordem de B_FILE a B_HELP.
+static PCWSTR MenuName(int id) {
+    const PCWSTR names[] = {Tr(L"Arquivo", L"File"), Tr(L"Editar", L"Edit"), Tr(L"Visualizar", L"View"), Tr(L"Ir", L"Go"), Tr(L"Janela", L"Window"), Tr(L"Ajuda", L"Help")};
+    return names[id - B_FILE];
+}
+
+// `text` cortado, com reticências, para não passar de `max`.
+static std::wstring CutText(std::wstring text, float size, int weight, float max) {
+    if (TextWidth(text, size, weight) <= max)
+        return text;
+    if (!text.empty() && text.back() == L'…')
+        text.pop_back();
+    while (text.size() > 1 && TextWidth(text + L"…", size, weight) > max) {
+        text.pop_back();
+        while (!text.empty() && (text.back() == L' ' || IS_HIGH_SURROGATE(text.back())))
+            text.pop_back();
+    }
+    return text + L"…";
+}
+
+// Quantos menus, a partir de Arquivo, a barra mostra.
+int g_barMenus = B_HELP - B_FILE + 1;
 
 static void PaintBar() {
     if (!B.win.hwnd)
@@ -2914,16 +2971,49 @@ static void PaintBar() {
             c.Fill({13, 3.5f, 43, H - 3.5f}, 6, C(0x1C3A5E, T.dark ? .3f : .08f));
         DrawPanes(c, {20, H / 2 - 8, 36, H / 2 + 8}, 1.4f, 2, .5f, [&](ID2D1Geometry* g, Rect, int) { c.dc->FillGeometry(g, c.Brush(T.text).get()); });
 
+        // Com a ilha, o meio da barra fica para ela: os menus terminam antes e os ícones
+        // começam depois. O lugar é o dela compacta, sempre, para a barra não mudar de
+        // desenho quando a música começa.
+        const bool isle = IslandOn();
+        const float leftEnd = isle ? W / 2 - kIslandCompact / 2 - 8 : 1e6f, rightStart = isle ? W / 2 + kIslandCompact / 2 + 8 : 0;
         float x = 47;
         auto word = [&](int id, const std::wstring& s, int weight) {
             float w = TextWidth(s, fs, weight) + 20;
             c.Center(s, slot(id, x, x + w), fs, T.text, weight);
             x += w;
         };
-        word(B_APP, B.app, 700);
-        const PCWSTR names[] = {Tr(L"Arquivo", L"File"), Tr(L"Editar", L"Edit"), Tr(L"Visualizar", L"View"), Tr(L"Ir", L"Go"), Tr(L"Janela", L"Window"), Tr(L"Ajuda", L"Help")};
-        for (int i = 0; i < 6; i++)
-            word(B_FILE + i, names[i], 400);
+        // Primeiro o nome do app é encurtado, até 96; se ainda não couber, os últimos menus
+        // vão para "»".
+        constexpr int kMenus = B_HELP - B_FILE + 1;
+        float widths[kMenus], menus = 0;
+        for (int i = 0; i < kMenus; i++)
+            menus += widths[i] = TextWidth(MenuName(B_FILE + i), fs) + 20;
+        float name = TextWidth(B.app, fs, 700) + 20, least = std::min(name, 96.f), more = 30;
+        int shown = kMenus;
+        if (47 + name + menus > leftEnd) {
+            float room = leftEnd - 47 - menus;
+            if (room < least) {
+                while (shown && 47 + least + menus + more > leftEnd)
+                    menus -= widths[--shown];
+                room = leftEnd - 47 - menus - (shown < kMenus ? more : 0);
+            }
+            name = std::clamp(room, least, name);
+        }
+        g_barMenus = shown;
+        word(B_APP, CutText(B.app, fs, 700, name - 20), 700);
+        for (int i = 0; i < kMenus; i++) {
+            B.hit[B_FILE + i] = {};
+            if (i < shown)
+                word(B_FILE + i, MenuName(B_FILE + i), 400);
+        }
+        B.hit[B_MORE] = {};
+        if (shown < kMenus) {
+            Rect m = slot(B_MORE, x, x + more);
+            if (P.id >= B_FILE + shown && P.id <= B_HELP)  // um dos menus recolhidos está aberto
+                c.Fill({x, 3.5f, x + more, H - 3.5f}, 6, T.hover);
+            c.Center(L"»", m, 17, T.text);
+            x += more;
+        }
 
         // Lado direito, da direita para a esquerda
         x = W - 12;
@@ -2931,9 +3021,31 @@ static void PaintBar() {
             x -= w;
             return slot(id, x, x + w);
         };
+        // Sem lugar ao lado da ilha, o relógio perde a data e depois saem os ícones cujas
+        // funções continuam na Central de Controle (a busca, na tecla Windows).
+        std::wstring clock = B.clock;
+        float cw = TextWidth(clock, fs) + 16;
+        std::wstring pct = std::to_wstring(B.battery) + L"%";
+        float pwid = S.batteryPct ? TextWidth(pct, 12.5f) + 6 : 0;
+        float need = 12 + 30 + cw + 34 + 34 + 36 + (B.battery >= 0 ? 40 + pwid : 0) + 30 + 34;
+        bool hasBt = true, hasNet = true, hasSearch = true, hasVolume = true;
+        if (W - need < rightStart) {
+            size_t time = clock.rfind(L"    ");
+            if (time != clock.npos) {
+                clock.erase(0, time + 4);
+                need -= cw;
+                cw = TextWidth(clock, fs) + 16;
+                need += cw;
+            }
+            for (auto [icon, width] : {std::pair{&hasBt, 30}, std::pair{&hasNet, 34}, std::pair{&hasSearch, 34}, std::pair{&hasVolume, 36}})
+                if (W - need < rightStart) {
+                    *icon = false;
+                    need -= width;
+                }
+        }
+        B.hit[B_SEARCH] = B.hit[B_VOLUME] = B.hit[B_BT] = B.hit[B_NET] = {};
         c.Icon(L"\uEA8F", place(B_BELL, 30), 16, T.text);
-        float cw = TextWidth(B.clock, fs) + 16;
-        c.Center(B.clock, place(B_CLOCK, cw), fs, T.text);
+        c.Center(clock, place(B_CLOCK, cw), fs, T.text);
 
         r = place(B_CONTROL, 34);
         float cx = (r.left + r.right) / 2, cy = H / 2;
@@ -2941,13 +3053,13 @@ static void PaintBar() {
         c.Dot(cx + 4.3f, cy - 3.9f, 1.9f, T.dark ? C(0x20242C) : C(0xF2F6FB));
         c.Stroke({cx - 6.9f, cy + 1.6f, cx + 6.9f, cy + 6.6f}, 2.5f, T.text, 1.3f);
         c.Dot(cx - 4.2f, cy + 4.1f, 1.7f, T.text);
-        c.Icon(L"\uE721", place(B_SEARCH, 34), 15, T.text);
+        if (hasSearch)
+            c.Icon(L"\uE721", place(B_SEARCH, 34), 15, T.text);
         PCWSTR vol = B.volume < 0 || B.muted ? L"\uE74F" : B.volume == 0 ? L"\uE992" : B.volume < 34 ? L"\uE993" : B.volume < 67 ? L"\uE994" : L"\uE995";
-        c.Icon(vol, place(B_VOLUME, 36), 17, T.text);
+        if (hasVolume)
+            c.Icon(vol, place(B_VOLUME, 36), 17, T.text);
         B.hit[B_BATTERY] = {};
         if (B.battery >= 0) {
-            std::wstring pct = std::to_wstring(B.battery) + L"%";
-            float pwid = S.batteryPct ? TextWidth(pct, 12.5f) + 6 : 0;
             r = place(B_BATTERY, 40 + pwid);
             if (S.batteryPct)
                 c.Text(pct, {r.left + 7, r.top, r.right, r.bottom}, 12.5f, T.text);
@@ -2959,8 +3071,10 @@ static void PaintBar() {
             if (B.charging)
                 c.Icon(L"\uE945", {bx, by, bx + 23, by + 12}, 10, B.battery > 45 ? (T.dark ? C(0x20242C) : C(0xFFFFFF)) : T.text);
         }
-        c.Icon(L"\uE702", place(B_BT, 30), 15, B.bt ? T.text : T.dim);
-        c.Icon(B.net == 1 ? L"\uE701" : B.net == 2 ? L"\uE839" : L"\uF384", place(B_NET, 34), 16.5f, B.net ? T.text : T.dim);
+        if (hasBt)
+            c.Icon(L"\uE702", place(B_BT, 30), 15, B.bt ? T.text : T.dim);
+        if (hasNet)
+            c.Icon(B.net == 1 ? L"\uE701" : B.net == 2 ? L"\uE839" : L"\uF384", place(B_NET, 34), 16.5f, B.net ? T.text : T.dim);
     });
 }
 
@@ -3053,6 +3167,8 @@ static MenuItem Go(PCWSTR text, PCWSTR target) {
     return {text, L"", [t = std::wstring(target)] { Open(t); }};
 }
 
+static void OpenBarMenu(int id);
+
 static Menu BuildMenu(int id) {
     const MenuItem sep{};
     bool has = TargetReady();
@@ -3131,12 +3247,20 @@ static Menu BuildMenu(int id) {
         }
         case B_HELP:
             return {{Tr(L"Buscar", L"Search"), L"Win+S", [] { ToggleStart(true); }}, sep, Key(Tr(L"Ajuda do App", L"App Help"), L"F1", {VK_F1}), Go(Tr(L"Obter Ajuda do Windows", L"Get Windows Help"), L"ms-contact-support:")};
+        case B_MORE: {
+            Menu m;
+            for (int i = B_FILE + g_barMenus; i <= B_HELP; i++)
+                m.push_back({MenuName(i), L"", [i] { OpenBarMenu(i); }});
+            return m;
+        }
     }
     return {};
 }
 
 static void OpenBarMenu(int id) {
-    OpenPopup(BuildMenu(id), g_mon.left + (int)(B.hit[id].left * g_scale), g_mon.top + (int)((S.barHeight + 3) * g_scale), id, false);
+    // Um menu recolhido abre no lugar do "»".
+    const Rect& at = B.hit[id].right > B.hit[id].left ? B.hit[id] : B.hit[B_MORE];
+    OpenPopup(BuildMenu(id), g_mon.left + (int)(at.left * g_scale), g_mon.top + (int)((S.barHeight + 3) * g_scale), id, false);
 }
 
 static int BarHit(LPARAM l) {
@@ -3158,7 +3282,7 @@ static LRESULT BarProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (i != B.hot) {
                 B.hot = i;
                 // Com um menu aberto, deslizar entre os títulos troca de menu.
-                if (P.id >= B_LOGO && P.id <= B_HELP && i >= B_LOGO && i <= B_HELP && i != P.id)
+                if (P.id >= B_LOGO && P.id <= B_MORE && i >= B_LOGO && i <= B_MORE && i != P.id)
                     OpenBarMenu(i);
                 else
                     PaintBar();
@@ -3171,7 +3295,7 @@ static LRESULT BarProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         case WM_LBUTTONDOWN: {
             int i = BarHit(l);
-            if (i >= B_LOGO && i <= B_HELP && P.id != i && !JustClosed(i))
+            if (i >= B_LOGO && i <= B_MORE && P.id != i && !JustClosed(i))
                 RunLater([i] { OpenBarMenu(i); });
             return 0;
         }
@@ -4649,7 +4773,8 @@ struct SysState {
     int bright = -1;
     std::vector<AudioOut> outs;
     bool media = false, playing = false;
-    std::wstring title, artist;
+    bool session = false;  // há uma sessão de mídia, mesmo sem título
+    std::wstring title, artist, source;  // source: o app dono da sessão
     std::shared_ptr<IconImage> art;
     unsigned read = 0;  // quais assuntos já foram lidos alguma vez
 } Y;
@@ -4738,6 +4863,10 @@ struct Worker {
     GUID wlanId{};
     media::GlobalSystemMediaTransportControlsSessionManager mgr{nullptr};  // só pela fila de mídia
     media::GlobalSystemMediaTransportControlsSessionManager remote{nullptr};  // só pela de comandos
+    // A sessão e o gerenciador vigiados, para a ilha. Só pela fila de mídia.
+    media::GlobalSystemMediaTransportControlsSession seen{nullptr};
+    winrt::event_token playbackToken, propertiesToken, currentToken, sessionsToken;
+    bool watching = false;
     std::wstring artKey;
     std::shared_ptr<IconImage> art;
     radios::Radio radio{nullptr};  // o rádio Bluetooth vigiado
@@ -5208,17 +5337,26 @@ static std::shared_ptr<IconImage> DecodeImage(IStream* st, int size) {
     return r;
 }
 
+// A sessão que o Windows considera a atual. Os testes trocam para olhar só a deles.
+static media::GlobalSystemMediaTransportControlsSession (*g_pickSession)(media::GlobalSystemMediaTransportControlsSessionManager const&) =
+    [](media::GlobalSystemMediaTransportControlsSessionManager const& m) { return m.GetCurrentSession(); };
+std::atomic<bool> g_artStale;  // o app trocou as informações: a capa guardada pode ser outra
+
 static void ReadMedia(SysState& s) {
     if (!K.mgr)
         K.mgr = Await(media::GlobalSystemMediaTransportControlsSessionManager::RequestAsync());
-    auto ses = K.mgr.GetCurrentSession();
+    auto ses = g_pickSession(K.mgr);
     if (!ses)
         return;
+    s.session = true;
+    s.source = ses.SourceAppUserModelId();
+    s.playing = ses.GetPlaybackInfo().PlaybackStatus() == media::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
     auto p = Await(ses.TryGetMediaPropertiesAsync());
     s.title = p.Title();
     s.artist = p.Artist();
     s.media = !s.title.empty();
-    s.playing = ses.GetPlaybackInfo().PlaybackStatus() == media::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
+    if (g_artStale.exchange(false))
+        K.art = nullptr;
     std::wstring key = s.title + L"\n" + s.artist;
     if (key != K.artKey || !K.art) {
         K.art = nullptr;
@@ -5237,7 +5375,7 @@ static void ReadMedia(SysState& s) {
 static void SendMedia(int what) {
     if (!K.remote)
         K.remote = Await(media::GlobalSystemMediaTransportControlsSessionManager::RequestAsync());
-    auto ses = K.remote.GetCurrentSession();
+    auto ses = g_pickSession(K.remote);
     if (!ses)
         return;
     if (what == 0)
@@ -5279,10 +5417,12 @@ struct SystemCalls {
     void (*setBluetooth)(bool on);
     void (*media)(int what);
     void (*watchRadio)(bool on);
+    void (*watchMedia)(bool on);
 };
 static void WatchRadio(bool on);
+static void WatchMedia(bool on);
 SystemCalls g_calls = {{ReadWifi, ReadNetworks, ReadBluetoothRadio, ReadDevices, ReadAirplane, ReadQuiet, ReadBright, ReadOutputs, ReadMedia},
-                       SetWifi, SetBluetooth, SendMedia, WatchRadio};
+                       SetWifi, SetBluetooth, SendMedia, WatchRadio, WatchMedia};
 
 // Uma leitura pronta, à espera da thread da interface.
 struct Reading {
@@ -5365,6 +5505,53 @@ static void WatchRadio(bool on) {
         K.radioToken = K.radio.StateChanged([](auto&&, auto&&) { PostNotice(WM_APP_BLUETOOTH); });
 }
 
+// Avisos da mídia, para a ilha: a sessão atual, a faixa e o estado de reprodução mudam. Roda
+// na fila da mídia, a cada leitura, porque a sessão atual pode ter mudado; com `on` falso,
+// só desfaz. Os avisos chegam em threads do Windows e só deixam um recado.
+static void WatchMedia(bool on) {
+    auto drop = [] {
+        if (!K.seen)
+            return;
+        try {
+            K.seen.PlaybackInfoChanged(K.playbackToken);
+            K.seen.MediaPropertiesChanged(K.propertiesToken);
+        } catch (const winrt::hresult_error&) {  // o app já fechou
+        }
+        K.seen = nullptr;
+    };
+    if (!on) {
+        drop();
+        if (K.watching) {
+            try {
+                K.mgr.CurrentSessionChanged(K.currentToken);
+                K.mgr.SessionsChanged(K.sessionsToken);
+            } catch (const winrt::hresult_error&) {
+            }
+            K.watching = false;
+        }
+        return;
+    }
+    if (!K.mgr)
+        K.mgr = Await(media::GlobalSystemMediaTransportControlsSessionManager::RequestAsync());
+    if (!K.watching) {
+        K.currentToken = K.mgr.CurrentSessionChanged([](auto&&, auto&&) { PostNotice(WM_APP_MEDIA); });
+        K.sessionsToken = K.mgr.SessionsChanged([](auto&&, auto&&) { PostNotice(WM_APP_MEDIA); });
+        K.watching = true;
+    }
+    auto ses = g_pickSession(K.mgr);
+    if (ses == K.seen)
+        return;
+    drop();
+    if (!ses)
+        return;
+    K.playbackToken = ses.PlaybackInfoChanged([](auto&&, auto&&) { PostNotice(WM_APP_MEDIA); });
+    K.propertiesToken = ses.MediaPropertiesChanged([](auto&&, auto&&) {
+        g_artStale = true;
+        PostNotice(WM_APP_MEDIA);
+    });
+    K.seen = ses;
+}
+
 // Um adaptador Bluetooth ligado ou retirado.
 static DWORD CALLBACK RadioArrived(HCMNOTIFICATION, PVOID, CM_NOTIFY_ACTION, PCM_NOTIFY_EVENT_DATA, DWORD) {
     PostNotice(WM_APP_RADIO);
@@ -5377,6 +5564,7 @@ static const GUID kBatteryLevel = {0xA7AD8041, 0xB45A, 0x4CAE, {0x87, 0xA3, 0xEE
 static const GUID kDisplayState = {0x6FE69556, 0x704A, 0x47A0, {0x8F, 0x24, 0xC2, 0x8D, 0x93, 0x6F, 0xDA, 0x47}};
 
 struct Notices {
+    bool session = false;
     HANDLE net = nullptr;
     HPOWERNOTIFY power[3]{}, suspend{};
     HCMNOTIFICATION radio{};
@@ -5398,6 +5586,9 @@ static void StartNotices() {
     if (CM_Register_Notification(&f, nullptr, RadioArrived, &g_notices.radio) != CR_SUCCESS)
         g_notices.radio = nullptr;
     Job(LANE_BT, [] { g_calls.watchRadio(true); });
+    // Bloqueio da sessão: a ilha não mostra nada na tela bloqueada.
+    g_notices.session = WTSRegisterSessionNotification(g_ctl, NOTIFY_FOR_THIS_SESSION);
+    IslandMediaRefresh();
 }
 
 // Depois de StopWorkers, para a fila do Bluetooth não refazer o que se desfaz aqui.
@@ -5411,11 +5602,18 @@ static void StopNotices() {
         UnregisterSuspendResumeNotification(g_notices.suspend);
     if (g_notices.radio)
         CM_Unregister_Notification(g_notices.radio);
+    if (g_notices.session)
+        WTSUnRegisterSessionNotification(g_ctl);
     g_notices = {};
     try {
         g_calls.watchRadio(false);
     } catch (const winrt::hresult_error& e) {
         Wh_Log(L"Bluetooth: %08X", (int)e.code());
+    }
+    try {
+        g_calls.watchMedia(false);
+    } catch (const winrt::hresult_error& e) {
+        Wh_Log(L"Mídia: %08X", (int)e.code());
     }
     ReleaseVolume();
     ReleaseDevices();
@@ -5537,6 +5735,7 @@ static void Publish(unsigned news) {
     if (!news)
         return;
     PaintBar();
+    IslandNews(news);
     if (news & NEWS_DAY)
         PaintWidgets();
     if (!Q.p.Open())
@@ -5696,6 +5895,8 @@ static void CopyPart(int part, SysState& from, SysState& to) {
         case PART_MEDIA:
             to.media = from.media;
             to.playing = from.playing;
+            to.session = from.session;
+            to.source = std::move(from.source);
             to.title = std::move(from.title);
             to.artist = std::move(from.artist);
             to.art = std::move(from.art);
@@ -6154,6 +6355,7 @@ static void ToggleControl(int page, int from) {
     }
     ClosePopup();
     CloseStart();
+    IslandYield(true);
     bool open = Q.p.Open();
     Q.page = page;
     Q.from = from;
@@ -6196,6 +6398,778 @@ static void ToggleControl(int page, int from) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+// Ilha dinâmica: janelas, forma e conteúdo
+//
+// São duas janelas, como no Dock: uma que só desenha, sem receber o mouse, e outra do
+// tamanho da cápsula, para os cliques; assim a área em volta não rouba cliques dos apps. A
+// forma muda por molas do compositor, que acompanham a taxa da tela. O conteúdo de cada
+// estado é desenhado já no tamanho final, em uma camada própria, que aparece e some por
+// transparência: o texto nunca é esticado.
+
+constexpr float kIslandIdle = 96, kIslandEvent = 292, kIslandCard = 348, kIslandCardH = 136;
+constexpr float kIslandTop = 3;  // o mesmo respiro dos itens da barra
+constexpr int kBars = 5;         // barras da onda
+
+// Mola do compositor com amortecimento menor que 1. Segue w0 = 1/período e aparece na tela
+// cerca de 13,5 ms depois do comando (medido). Saber onde ela está e a que velocidade é o
+// que permite trocar o destino no meio do movimento sem tranco.
+constexpr double kSpringPeriod = .06, kSpringLag = 13.5;
+
+struct Spring {
+    float from = 0, to = 0, v0 = 0, damping = .8f;
+    double start = 0;  // ms; 0: parada em `to`
+
+    void At(double ms, float& x, float& v) const {
+        x = to;
+        v = 0;
+        double t = (ms - start - kSpringLag) / 1000;
+        if (start <= 0 || t > 2)
+            return;
+        t = std::max(t, 0.);
+        double w0 = 1 / kSpringPeriod, z = damping, wd = w0 * sqrt(1 - z * z);
+        double a = from - to, b = (v0 + z * w0 * a) / wd, e = exp(-z * w0 * t), co = cos(wd * t), se = sin(wd * t);
+        x = (float)(to + e * (a * co + b * se));
+        v = (float)(e * (-z * w0 * (a * co + b * se) - a * wd * se + b * wd * co));
+    }
+};
+
+static double Millis() {
+    static const double hz = [] {
+        LARGE_INTEGER f;
+        QueryPerformanceFrequency(&f);
+        return f.QuadPart / 1000.0;
+    }();
+    LARGE_INTEGER n;
+    QueryPerformanceCounter(&n);
+    return n.QuadPart / hz;
+}
+
+struct IslandLayer {
+    wuc::SpriteVisual vis{nullptr};
+    Surface surf;
+    wuc::SpriteVisual bars[kBars]{nullptr, nullptr, nullptr, nullptr, nullptr};
+    bool hasBars = false;
+    Rect rect{};  // onde está, em pixels da janela
+};
+
+struct Isle {
+    HWND win{}, input{};
+    wucd::DesktopWindowTarget target{nullptr};
+    wuc::ContainerVisual root{nullptr}, body{nullptr};
+    wuc::ShapeVisual back{nullptr};
+    wuc::CompositionRoundedRectangleGeometry geo{nullptr};
+    wuc::CompositionSpriteShape shape{nullptr};
+    wuc::CompositionPropertySet anim{nullptr};  // o tamanho animado; o resto sai dele
+    IslandLayer layers[2];
+    int front = 0, waving = -1;
+    std::wstring key;  // o que está na camada da frente
+    IslandView view = IslandView::Hidden;
+    Spring w, h;
+    int W = 0, H = 0, top = 0;  // janela e topo da cápsula, em pixels
+    POINT pos{};                // canto da janela na tela
+    RECT hit{};                 // área da janela do mouse, em pixels da tela
+    std::vector<Region> regs;   // áreas clicáveis, em DIP dentro do conteúdo
+    int hot = -1;
+    bool dragging = false;
+} I;
+
+// A música mostrada. Sobrevive à recriação da interface.
+struct IslandTrack {
+    std::wstring title, artist, source;
+    std::shared_ptr<IconImage> art;
+    D2D1_COLOR_F tint{1, 1, 1, .9f};
+} g_track;
+
+std::mutex g_islandLock;
+std::optional<SysState> g_islandRead;
+std::atomic<bool> g_islandAsked;
+
+// Lê a mídia na fila dela e, antes, revê os avisos: a sessão atual pode ser outra.
+static void IslandMediaRefresh() {
+    if (!IslandOn() || g_islandAsked.exchange(true))
+        return;
+    Job(LANE_MEDIA, [] {
+        g_islandAsked = false;
+        SysState s;
+        try {
+            g_calls.watchMedia(true);
+            g_calls.read[PART_MEDIA](s);
+        } catch (const winrt::hresult_canceled&) {
+            return;
+        } catch (const winrt::hresult_error& e) {
+            Wh_Log(L"Mídia da ilha: %08X", (int)e.code());  // nunca o título
+        }
+        {
+            std::lock_guard l(g_islandLock);
+            g_islandRead = std::move(s);
+        }
+        PostMessageW(g_ctl, WM_APP_ISLAND, 0, 0);
+    });
+}
+
+// Cor da onda: a mais viva da capa, clareada para se ver sobre o preto.
+static D2D1_COLOR_F ArtTint(const IconImage* im) {
+    double r = 0, g = 0, b = 0, n = 0;
+    if (im)
+        for (size_t i = 0; i < im->px.size(); i += 7) {
+            UINT32 p = im->px[i];
+            int R = p >> 16 & 255, G_ = p >> 8 & 255, B_ = p & 255;
+            int most = std::max({R, G_, B_}), chroma = most - std::min({R, G_, B_});
+            double k = chroma > 40 ? (double)chroma * chroma : 0;
+            r += R * k;
+            g += G_ * k;
+            b += B_ * k;
+            n += k;
+        }
+    if (n <= 0)
+        return C(0xFFFFFF, .9f);
+    double most = std::max({r, g, b}) / n;
+    float k = (float)(1 / std::max(most, 1.)), white = .28f;
+    return {(float)(r / n) * k * (1 - white) + white, (float)(g / n) * k * (1 - white) + white, (float)(b / n) * k * (1 - white) + white, 1};
+}
+
+static std::wstring SingleLine(std::wstring s) {
+    if (s.size() > 200)
+        s.resize(200);
+    for (auto& ch : s)
+        if (ch < 32)
+            ch = L' ';
+    return s;
+}
+
+// Uma leitura chegou: guarda a faixa e diz à fila o que está acontecendo.
+static void IslandMedia(SysState& s) {
+    bool has = s.media || (s.session && s.playing);
+    if (has) {
+        g_track.title = SingleLine(s.title);
+        g_track.artist = SingleLine(s.artist);
+        if (g_track.title.empty()) {  // sem título, vale o nome do app
+            AppPtr a = s.source.empty() ? nullptr : FindAumid(s.source);
+            g_track.title = a ? a->name : Tr(L"Mídia em reprodução", L"Now Playing");
+        }
+        g_track.source = s.source;
+        if (g_track.art != s.art)
+            g_track.tint = ArtTint(s.art.get());
+        g_track.art = s.art;
+    }
+    g_island.Media(has, has && s.playing, GetTickCount64());
+}
+
+// Texto na direção dele: um título em árabe ou hebraico começa pela direita, mas continua
+// alinhado à esquerda como o resto.
+static void IslandText(Canvas& c, const std::wstring& s, Rect r, float size, D2D1_COLOR_F col, int weight) {
+    bool rtl = false;
+    for (WCHAR ch : s) {
+        WORD type = 0;
+        GetStringTypeW(CT_CTYPE2, &ch, 1, &type);
+        if (type == C2_LEFTTORIGHT || type == C2_RIGHTTOLEFT) {
+            rtl = type == C2_RIGHTTOLEFT;
+            break;
+        }
+    }
+    com_ptr<IDWriteTextLayout> l;
+    if (!rtl || FAILED(G->dw->CreateTextLayout(s.c_str(), (UINT32)s.size(), G->Format(size, weight, false), r.right - r.left, r.bottom - r.top, l.put())))
+        return c.Text(s, r, size, col, weight);
+    l->SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT);
+    l->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);  // à esquerda, neste sentido
+    l->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    c.dc->DrawTextLayout({r.left, r.top}, l.get(), c.Brush(col).get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+}
+
+static void IslandArt(Canvas& c, Rect r, float radius) {
+    if (g_track.art) {
+        c.Clip(r, radius, [&] { DrawBitmap(c, *g_track.art, r, true); });
+        return;
+    }
+    c.Fill(r, radius, C(0xFFFFFF, .14f));
+    c.Icon(L"\uE8D6", r, (r.right - r.left) * .5f, C(0xFFFFFF, .8f));
+}
+
+// Onde a onda fica em cada estado, em DIP dentro do conteúdo.
+static Rect IslandWaveArea(IslandView v, D2D1_SIZE_F size) {
+    float w = kBars * 2.4f + (kBars - 1) * 1.8f;
+    if (v == IslandView::Card)
+        return {size.width - 20 - w, 24, size.width - 20, 40};
+    float h = std::min(14.f, size.height - 10);
+    return {size.width - 11 - w, (size.height - h) / 2, size.width - 11, (size.height + h) / 2};
+}
+
+static D2D1_SIZE_F IslandSize(IslandView v) {
+    float h = std::max(18.f, S.barHeight - 6.f);
+    switch (v) {
+        case IslandView::Idle:
+            return {kIslandIdle, h};
+        case IslandView::Compact:
+            return {kIslandCompact, h};
+        case IslandView::Event:
+            return {kIslandEvent, std::max(56.f, h + 30)};
+        case IslandView::Card:
+            return {kIslandCard, kIslandCardH};
+        default:
+            return {h * 2.2f, h};
+    }
+}
+
+static void DrawIsland(Canvas& c, IslandView v, D2D1_SIZE_F size) {
+    const float W = size.width, H = size.height;
+    const D2D1_COLOR_F white = C(0xFFFFFF, .96f), soft = C(0xFFFFFF, .62f);
+    auto add = [&](Rect r, std::function<void()> click, std::function<void(float)> drag = {}) {
+        I.regs.push_back({r, std::move(click), std::move(drag), {}});
+    };
+    if (v == IslandView::Compact) {
+        float a = H - 8;
+        IslandArt(c, {6, 4, 6 + a, 4 + a}, a * .28f);
+    } else if (v == IslandView::Event) {  // o volume; outros avisos vêm com as próximas etapas
+        int vol = B.muted ? 0 : std::max(0, B.volume);
+        c.Icon(VolumeGlyph(), {14, 0, 46, H}, 20, white);
+        Rect r{56, H / 2 - 3, W - 70, H / 2 + 3};
+        c.Fill(r, 3, C(0xFFFFFF, .24f));
+        if (vol)
+            c.Fill({r.left, r.top, r.left + std::max(6.f, (r.right - r.left) * vol / 100), r.bottom}, 3, white);
+        bool muted = B.muted || B.volume < 0;
+        c.Right(muted ? std::wstring(Tr(L"Mudo", L"Muted")) : std::to_wstring(vol), {W - 66, 0, W - 18, H - 1}, muted ? 12.5f : 13.5f, muted ? soft : white, 600);
+        add({r.left, 0, r.right, H}, {}, [](float x) { SetVolume(x); });
+    } else if (v == IslandView::Card) {
+        IslandArt(c, {18, 18, 74, 74}, 12);
+        float right = IslandWaveArea(v, size).left - 10;
+        IslandText(c, g_track.title, {86, g_track.artist.empty() ? 32.f : 23.f, right, g_track.artist.empty() ? 60.f : 46.f}, 15, white, 600);
+        if (!g_track.artist.empty())
+            IslandText(c, g_track.artist, {86, 46, W - 20, 68}, 13, soft, 400);
+        const PCWSTR glyphs[] = {L"\uEB9E", g_island.playing ? L"\uE769" : L"\uE768", L"\uEB9D"};  // os da Central
+        for (int i = 0; i < 3; i++) {
+            float cx = W / 2 + (i - 1) * 64.f, cy = 106;
+            Rect r{cx - 24, cy - 20, cx + 24, cy + 20};
+            if (I.hot == (int)I.regs.size())
+                c.Dot(cx, cy, 20, C(0xFFFFFF, .14f));
+            c.Icon(glyphs[i], r, i == 1 ? 24.f : 19.f, white);
+            add(r, [i] {
+                if (i == 1) {  // mostra na hora; a confirmação vem com o aviso do Windows
+                    g_island.Media(true, !g_island.playing, GetTickCount64());
+                    IslandUpdate(true);
+                }
+                MediaCommand(i);
+            });
+        }
+    }
+}
+
+// A onda é animada pelo compositor: nenhum quadro passa pelo processo do mod. Ela só se
+// move com música tocando, à vista e com a tela ligada.
+static void IslandWave() {
+    bool shown = I.view == IslandView::Compact || I.view == IslandView::Card;
+    bool on = shown && g_island.media && g_island.playing && !g_screenOff && !ReduceMotion();
+    int want = on ? I.front : -1;
+    if (want == I.waving)
+        return;
+    auto rest = [](IslandLayer& l) {
+        const float still[] = {.45f, .8f, 1, .65f, .4f};
+        for (int i = 0; i < kBars; i++) {
+            l.bars[i].StopAnimation(L"Scale.Y");
+            l.bars[i].Scale({1, g_island.playing ? still[i] : .18f, 1});
+        }
+    };
+    if (I.waving >= 0)
+        rest(I.layers[I.waving]);
+    I.waving = want;
+    if (want < 0)
+        return;
+    const float beat[kBars][3] = {{.35f, 1, .55f}, {.8f, .3f, .95f}, {1, .5f, .3f}, {.5f, .9f, .4f}, {.3f, .65f, 1}};
+    const int period[kBars] = {1050, 900, 1200, 980, 1120};
+    for (int i = 0; i < kBars; i++) {
+        auto a = G->comp.CreateScalarKeyFrameAnimation();
+        a.InsertKeyFrame(0, beat[i][0]);
+        a.InsertKeyFrame(.33f, beat[i][1]);
+        a.InsertKeyFrame(.66f, beat[i][2]);
+        a.InsertKeyFrame(1, beat[i][0]);
+        a.Duration(std::chrono::milliseconds(period[i]));
+        a.IterationBehavior(wuc::AnimationIterationBehavior::Forever);
+        I.layers[want].bars[i].StartAnimation(L"Scale.Y", a);
+    }
+}
+
+static void IslandFade(wuc::Visual const& v, float to, int ms, int delay = 0) {
+    if (ReduceMotion()) {
+        v.StopAnimation(L"Opacity");
+        v.Opacity(to);
+        return;
+    }
+    auto a = G->comp.CreateScalarKeyFrameAnimation();
+    a.InsertKeyFrame(1, to);
+    a.Duration(std::chrono::milliseconds(ms));
+    a.DelayTime(std::chrono::milliseconds(delay));
+    v.StartAnimation(L"Opacity", a);
+}
+
+// Desenha o estado na camada da frente e acerta as barras da onda.
+static void IslandPaint(IslandView v) {
+    IslandLayer& l = I.layers[I.front];
+    D2D1_SIZE_F size = IslandSize(v);
+    // Largura com a mesma paridade da janela, para o conteúdo cair em pixels inteiros.
+    int pw = (int)(size.width * g_scale + .5f), ph = (int)(size.height * g_scale + .5f);
+    pw += (I.W - pw) & 1;
+    D2D1_SIZE_F dip{pw / g_scale, ph / g_scale};
+    int x = (I.W - pw) / 2, y = I.top;
+    I.regs.clear();
+    l.surf.Draw(pw, ph, g_scale, [&](Canvas& c) { DrawIsland(c, v, dip); });
+    l.vis.Offset({(float)x, (float)y, 0});
+    l.vis.Size({(float)pw, (float)ph});
+    l.rect = {(float)x, (float)y, (float)(x + pw), (float)(y + ph)};
+    bool bars = v == IslandView::Compact || v == IslandView::Card;
+    Rect area = bars ? IslandWaveArea(v, dip) : Rect{};
+    l.hasBars = bars;
+    float bw = std::max(1.f, floorf(2.4f * g_scale)), step = (area.right - area.left - 2.4f) / (kBars - 1) * g_scale;
+    float bh = (area.bottom - area.top) * g_scale;
+    auto brush = G->comp.CreateColorBrush({255, (BYTE)(g_track.tint.r * 255), (BYTE)(g_track.tint.g * 255), (BYTE)(g_track.tint.b * 255)});
+    const float still[] = {.45f, .8f, 1, .65f, .4f};
+    for (int i = 0; i < kBars; i++) {
+        auto& b = l.bars[i];
+        b.IsVisible(bars);
+        b.Brush(brush);
+        b.Size({bw, bh});
+        b.Offset({floorf(area.left * g_scale + i * step), floorf(area.top * g_scale), 0});
+        b.CenterPoint({bw / 2, bh / 2, 0});
+        if (I.waving != I.front)
+            b.Scale({1, g_island.playing ? still[i] : .18f, 1});
+    }
+}
+
+// Identifica o conteúdo: quando muda, o novo aparece enquanto o antigo some.
+static std::wstring IslandKey(IslandView v) {
+    switch (v) {
+        case IslandView::Idle:
+            return L"idle";
+        case IslandView::Compact:
+            return L"compact\n" + g_track.title + L"\n" + g_track.artist;
+        case IslandView::Event:
+            return L"event\n" + (g_island.now ? g_island.now->group : L"");
+        case IslandView::Card:
+            return L"card\n" + g_track.title + L"\n" + g_track.artist;
+        default:
+            return L"";
+    }
+}
+
+// Coloca a janela do mouse do tamanho que a cápsula tem agora. Devolve se ela já parou.
+static bool IslandHitArea() {
+    float w, vw, h, vh;
+    double now = Millis();
+    I.w.At(now, w, vw);
+    I.h.At(now, h, vh);
+    bool settled = fabsf(w - I.w.to) < .6f && fabsf(h - I.h.to) < .6f && fabsf(vw) < 12 && fabsf(vh) < 12;
+    if (settled)
+        w = I.w.to, h = I.h.to;
+    bool show = I.view != IslandView::Hidden;
+    int pw = (int)(w + .5f), ph = (int)(h + .5f);
+    RECT r{I.pos.x + (I.W - pw) / 2, I.pos.y + I.top, 0, 0};
+    r.right = r.left + pw;
+    r.bottom = r.top + ph;
+    if (!EqualRect(&r, &I.hit)) {
+        I.hit = r;
+        SetWindowPos(I.input, nullptr, r.left, r.top, pw, ph, SWP_NOZORDER | SWP_NOACTIVATE);
+        int round = std::min(ph, (int)(52 * g_scale));  // os cantos também deixam o clique passar
+        SetWindowRgn(I.input, CreateRoundRectRgn(0, 0, pw + 1, ph + 1, round, round), FALSE);
+    }
+    if (show != !!IsWindowVisible(I.input))
+        ShowWindow(I.input, show ? SW_SHOWNOACTIVATE : SW_HIDE);
+    return settled;
+}
+
+// Muda o tamanho da cápsula. Com movimento, o comando da mola é o último trabalho: o
+// compositor só o recebe quando a thread volta ao laço de mensagens.
+static void IslandShape(D2D1_SIZE_F size, bool animate) {
+    float tw = floorf(size.width * g_scale + .5f), th = floorf(size.height * g_scale + .5f);
+    float radius = 26 * g_scale;
+    double now = Millis();
+    float w, vw, h, vh;
+    I.w.At(now, w, vw);
+    I.h.At(now, h, vh);
+    if (!animate) {
+        I.w = {tw, tw, 0, .8f, 0};
+        I.h = {th, th, 0, .8f, 0};
+        I.anim.StopAnimation(L"Size");
+        I.anim.InsertVector2(L"Size", {tw, th});
+        for (PCWSTR p : {L"Size", L"Offset", L"CornerRadius"})
+            I.geo.StopAnimation(p);
+        float r = std::min(th / 2, radius);
+        I.geo.Size({tw, th});
+        I.geo.Offset({(I.W - tw) / 2, (float)I.top});
+        I.geo.CornerRadius({r, r});
+        return;
+    }
+    // Crescendo, um leve quique; encolhendo, quase sem.
+    float damping = tw * th > w * h ? .78f : .92f;
+    I.w = {w, tw, vw, damping, now};
+    I.h = {h, th, vh, damping, now};
+    auto follow = [&](PCWSTR property, PCWSTR formula) {
+        auto e = G->comp.CreateExpressionAnimation(formula);
+        e.SetReferenceParameter(L"a", I.anim);
+        e.SetScalarParameter(L"w", (float)I.W);
+        e.SetScalarParameter(L"t", (float)I.top);
+        e.SetScalarParameter(L"r", radius);
+        I.geo.StartAnimation(property, e);
+    };
+    follow(L"Size", L"a.Size");
+    follow(L"Offset", L"Vector2((w - a.Size.X) * 0.5, t)");
+    follow(L"CornerRadius", L"Vector2(Min(a.Size.Y * 0.5, r), Min(a.Size.Y * 0.5, r))");
+    auto spring = G->comp.CreateSpringVector2Animation();
+    spring.DampingRatio(damping);
+    spring.Period(std::chrono::milliseconds((int)(kSpringPeriod * 1000)));
+    spring.FinalValue(winrt::Windows::Foundation::Numerics::float2{tw, th});
+    spring.InitialVelocity({vw, vh});
+    I.anim.StartAnimation(L"Size", spring);
+}
+
+static void IslandTimer() {
+    ULONGLONG t = GetTickCount64(), due = g_island.Due(t);
+    if (due)
+        SetTimer(g_ctl, TIMER_ISLAND, (UINT)std::max<ULONGLONG>(due - t, 10), nullptr);
+    else
+        KillTimer(g_ctl, TIMER_ISLAND);
+}
+
+// Leva a ilha ao estado que a fila pede agora. `repaint`: o conteúdo do estado mudou.
+static void IslandUpdate(bool repaint) {
+    ULONGLONG t = GetTickCount64();
+    g_island.Advance(t);
+    IslandTimer();
+    if (!I.win)
+        return;
+    IslandView v = g_fullscreen || g_locked ? IslandView::Hidden : g_island.View(t, S.islandAlways);
+    std::wstring key = IslandKey(v);
+    bool moved = v != I.view, swapped = key != I.key;
+    if (!moved && !swapped && !repaint) {
+        IslandWave();
+        return;
+    }
+    IslandView before = I.view;
+    I.view = v;
+    // Sem movimento quando a tela cheia ou o bloqueio escondem a ilha.
+    bool animate = !ReduceMotion() && !g_fullscreen && !g_locked;
+    if (moved)
+        I.hot = -1;
+    if (v == IslandView::Hidden) {
+        g_island.hover = false;  // some de baixo do mouse, sem aviso de que ele saiu
+        I.regs.clear();
+        I.key.clear();
+        IslandWave();
+        if (!animate) {
+            I.root.StopAnimation(L"Opacity");
+            I.root.Opacity(0);
+            IslandShape(IslandSize(v), false);
+            ShowWindow(I.win, SW_HIDE);
+            IslandHitArea();
+            return;
+        }
+        IslandFade(I.root, 0, 160, 40);
+        IslandShape(IslandSize(v), true);
+        IslandHitArea();
+        SetTimer(g_ctl, TIMER_ISLAND_SHAPE, USER_TIMER_MINIMUM, nullptr);
+        return;
+    }
+    if (before == IslandView::Hidden) {
+        // Nasce pequena no lugar e cresce; o conteúdo antigo não aparece junto.
+        if (!IsWindowVisible(I.win))
+            IslandShape(IslandSize(IslandView::Hidden), false);
+        for (auto& l : I.layers) {
+            l.vis.StopAnimation(L"Opacity");
+            l.vis.Opacity(0);
+        }
+    }
+    if (swapped) {
+        IslandLayer& old = I.layers[I.front];
+        I.front ^= 1;
+        I.waving = I.waving == I.front ? -1 : I.waving;
+        for (auto& b : I.layers[I.front].bars)
+            b.StopAnimation(L"Scale.Y");
+        I.key = key;
+        IslandPaint(v);
+        IslandLayer& next = I.layers[I.front];
+        if (animate) {
+            next.vis.StopAnimation(L"Opacity");
+            next.vis.Opacity(0);
+            IslandFade(next.vis, 1, 170, moved ? 50 : 0);
+            IslandFade(old.vis, 0, 90);
+        } else {
+            for (auto* l : {&next, &old}) {
+                l->vis.StopAnimation(L"Opacity");
+                l->vis.Opacity(l == &next ? 1.f : 0.f);
+            }
+        }
+    } else {
+        IslandPaint(v);
+        if (I.waving == I.front && !g_island.playing)
+            IslandWave();
+    }
+    IslandWave();
+    if (before == IslandView::Hidden) {
+        // Só se ergue ao surgir: um menu ou painel aberto continua por cima.
+        ShowWindow(I.win, SW_SHOWNOACTIVATE);
+        SetWindowPos(I.win, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        SetWindowPos(I.input, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        if (P.win.hwnd)
+            SetWindowPos(P.win.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+    if (animate)
+        IslandFade(I.root, 1, 120);
+    else {
+        I.root.StopAnimation(L"Opacity");
+        I.root.Opacity(1);
+    }
+    if (moved) {
+        IslandShape(IslandSize(v), animate);
+        if (!IslandHitArea())
+            SetTimer(g_ctl, TIMER_ISLAND_SHAPE, USER_TIMER_MINIMUM, nullptr);
+    }
+}
+
+// Enquanto a mola se move, a janela do mouse acompanha.
+static void IslandFollow() {
+    if (!I.win || !IslandHitArea())
+        return;
+    KillTimer(g_ctl, TIMER_ISLAND_SHAPE);
+    if (I.view == IslandView::Hidden)
+        ShowWindow(I.win, SW_HIDE);
+}
+
+// Uma tecla de volume: o aviso aparece, ou só se atualiza se já estiver à mostra.
+static void IslandVolume() {
+    IslandEvent e;
+    e.kind = Notice::User;
+    e.group = L"volume";
+    e.ms = 1600;
+    g_island.Publish(std::move(e), GetTickCount64());
+    IslandUpdate(true);
+}
+
+// Os avisos do sistema passam por aqui, vindos de Publish. Mudança de volume feita por
+// outro app não abre nada: só atualiza o aviso que já estiver aberto. Os aparelhos, a
+// energia e as notificações vão criar os eventos deles aqui.
+static void IslandNews(unsigned news) {
+    if (news & (NEWS_VOLUME | NEWS_OUTPUT) && I.view == IslandView::Event && g_island.now && g_island.now->group == L"volume")
+        IslandUpdate(true);
+}
+
+// Um painel ou menu vai abrir: o cartão fecha, e o aviso de volume também se for a Central.
+static void IslandYield(bool volumeToo) {
+    if (!g_island.expanded && !(volumeToo && g_island.now && g_island.now->group == L"volume"))
+        return;
+    ULONGLONG t = GetTickCount64();
+    if (volumeToo && g_island.now && g_island.now->group == L"volume")
+        g_island.Dismiss(t);
+    g_island.Expand(false, t);
+    KillTimer(g_ctl, TIMER_ISLAND_HOVER);
+    IslandUpdate(false);
+}
+
+// O mouse parado sobre a ilha abre o cartão; saindo, ele fecha.
+static void IslandHoverTimer() {
+    KillTimer(g_ctl, TIMER_ISLAND_HOVER);
+    ULONGLONG t = GetTickCount64();
+    if (g_island.hover && I.view == IslandView::Compact)
+        g_island.Expand(true, t);
+    else if (!g_island.hover && g_island.expanded)
+        g_island.Expand(false, t);
+    else
+        return;
+    IslandUpdate(false);
+}
+
+// Ponto do mouse em DIP dentro do conteúdo.
+static D2D1_POINT_2F IslandPoint(LPARAM l) {
+    const Rect& r = I.layers[I.front].rect;
+    return {(I.hit.left + GET_X_LPARAM(l) - I.pos.x - r.left) / g_scale, (I.hit.top + GET_Y_LPARAM(l) - I.pos.y - r.top) / g_scale};
+}
+
+static int IslandHit(D2D1_POINT_2F p) {
+    for (int i = 0; i < (int)I.regs.size(); i++)
+        if (Inside(I.regs[i].r, p.x, p.y))
+            return i;
+    return -1;
+}
+
+static LRESULT IslandProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    switch (m) {
+        case WM_MOUSEACTIVATE:
+            return MA_NOACTIVATE;
+        case WM_SETCURSOR:
+            SetCursor(LoadCursorW(nullptr, IDC_HAND));
+            return TRUE;
+        case WM_MOUSEMOVE: {
+            TRACKMOUSEEVENT t{sizeof t, TME_LEAVE, h, 0};
+            TrackMouseEvent(&t);
+            D2D1_POINT_2F p = IslandPoint(l);
+            if (I.dragging) {
+                if (!I.regs.empty() && I.regs[0].drag) {
+                    const Rect& r = I.regs[0].r;
+                    I.regs[0].drag(std::clamp((p.x - r.left) / (r.right - r.left), 0.f, 1.f));
+                }
+                return 0;
+            }
+            if (!g_island.hover) {
+                g_island.Hover(true, GetTickCount64());
+                IslandTimer();
+                KillTimer(g_ctl, TIMER_ISLAND_HOVER);
+                if (I.view == IslandView::Compact)
+                    SetTimer(g_ctl, TIMER_ISLAND_HOVER, 450, nullptr);
+            }
+            if (int i = IslandHit(p); i != I.hot) {
+                I.hot = i;
+                if (I.view == IslandView::Card)
+                    IslandUpdate(true);
+            }
+            return 0;
+        }
+        case WM_MOUSELEAVE:
+            if (I.dragging)
+                return 0;
+            g_island.Hover(false, GetTickCount64());
+            IslandTimer();
+            KillTimer(g_ctl, TIMER_ISLAND_HOVER);
+            if (g_island.expanded)
+                SetTimer(g_ctl, TIMER_ISLAND_HOVER, 350, nullptr);
+            if (I.hot >= 0) {
+                I.hot = -1;
+                if (I.view == IslandView::Card)
+                    IslandUpdate(true);
+            }
+            return 0;
+        case WM_LBUTTONDOWN:
+        case WM_LBUTTONDBLCLK: {
+            D2D1_POINT_2F p = IslandPoint(l);
+            int i = IslandHit(p);
+            if (i >= 0 && I.regs[i].drag) {
+                I.dragging = true;
+                SetCapture(h);
+                const Rect& r = I.regs[i].r;
+                I.regs[i].drag(std::clamp((p.x - r.left) / (r.right - r.left), 0.f, 1.f));
+            }
+            return 0;
+        }
+        case WM_LBUTTONUP: {
+            if (I.dragging) {
+                I.dragging = false;
+                ReleaseCapture();
+                return 0;
+            }
+            ULONGLONG t = GetTickCount64();
+            if (I.view == IslandView::Compact) {
+                KillTimer(g_ctl, TIMER_ISLAND_HOVER);
+                g_island.Expand(true, t);
+                IslandUpdate(false);
+            } else if (I.view == IslandView::Event) {
+                g_island.Dismiss(t);  // tira o aviso da frente do app
+                IslandUpdate(false);
+            } else if (int i = IslandHit(IslandPoint(l)); i >= 0 && I.regs[i].click) {
+                RunLater(I.regs[i].click);
+            }
+            return 0;
+        }
+        case WM_CAPTURECHANGED:
+            I.dragging = false;
+            return 0;
+        case WM_MOUSEWHEEL:
+            if (I.view == IslandView::Event)
+                SetVolume(std::max(0, B.volume) / 100.f + GET_WHEEL_DELTA_WPARAM(w) / 120.f * .02f);
+            return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
+static void IslandTheme() {
+    // Sobre um fundo escuro, um fio claro separa o preto do que está atrás.
+    if (I.shape)
+        I.shape.StrokeBrush(G->comp.CreateColorBrush({(BYTE)(T.dark ? 40 : 22), 255, 255, 255}));
+}
+
+static void CreateIsland() {
+    if (!IslandOn())
+        return;
+    int monW = g_mon.right - g_mon.left;
+    I.top = (int)(kIslandTop * g_scale + .5f);
+    I.W = (int)((kIslandCard + 40) * g_scale);
+    I.W += (monW - I.W) & 1;
+    I.H = I.top + (int)((kIslandCardH + 16) * g_scale);
+    I.pos = {g_mon.left + (monW - I.W) / 2, g_mon.top};
+    RECT r{I.pos.x, I.pos.y, I.pos.x + I.W, I.pos.y + I.H};
+    I.win = MakeWindow(L"MacUI.Island", SafeProc<PlainProc>, kOverlayEx | WS_EX_LAYERED | WS_EX_TRANSPARENT, WS_POPUP, r);
+    auto& c = G->comp;
+    winrt::check_hresult(c.as<ICompDesktopInterop>()->CreateDesktopWindowTarget(I.win, TRUE, winrt::put_abi(I.target)));
+    I.root = c.CreateContainerVisual();
+    I.body = c.CreateContainerVisual();
+    I.back = c.CreateShapeVisual();
+    I.geo = c.CreateRoundedRectangleGeometry();
+    I.anim = c.CreatePropertySet();
+    I.anim.InsertVector2(L"Size", {0, 0});
+    I.shape = c.CreateSpriteShape(I.geo);
+    I.shape.FillBrush(c.CreateColorBrush({255, 0, 0, 0}));  // preta nos dois modos
+    I.shape.StrokeThickness(std::max(1.f, floorf(g_scale)));
+    IslandTheme();
+    I.back.Size({(float)I.W, (float)I.H});
+    I.back.Shapes().Append(I.shape);
+    I.body.Size({(float)I.W, (float)I.H});
+    I.body.Clip(c.CreateGeometricClip(I.geo));  // o conteúdo nunca sai da forma
+    for (auto& l : I.layers) {
+        l.vis = c.CreateSpriteVisual();
+        l.vis.Opacity(0);
+        for (auto& b : l.bars) {
+            b = c.CreateSpriteVisual();
+            l.vis.Children().InsertAtTop(b);
+        }
+        I.body.Children().InsertAtTop(l.vis);
+    }
+    I.root.Children().InsertAtTop(I.back);
+    I.root.Children().InsertAtTop(I.body);
+    I.root.Opacity(0);
+    I.target.Root(I.root);
+    for (auto& l : I.layers) {
+        l.surf.Draw(1, 1, 1, [](Canvas&) {});
+        l.vis.Brush(c.CreateSurfaceBrush(l.surf.s));
+    }
+    // Alfa 1: invisível, mas ainda recebe o mouse.
+    I.input = MakeWindow(L"MacUI.IslandInput", SafeProc<IslandProc>, WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, WS_POPUP, {0, 0, 1, 1});
+    SetLayeredWindowAttributes(I.input, 0, 1, LWA_ALPHA);
+    IslandShape(IslandSize(IslandView::Hidden), false);
+    g_island.hover = false;
+    // Recriada no meio de uma atividade, volta direto ao estado dela, sem animação.
+    ULONGLONG t = GetTickCount64();
+    g_island.Advance(t);
+    if (IslandView v = g_fullscreen || g_locked ? IslandView::Hidden : g_island.View(t, S.islandAlways); v != IslandView::Hidden) {
+        I.view = v;
+        I.key = IslandKey(v);
+        IslandPaint(v);
+        I.layers[I.front].vis.Opacity(1);
+        I.root.Opacity(1);
+        IslandShape(IslandSize(v), false);
+        ShowWindow(I.win, SW_SHOWNOACTIVATE);
+        IslandHitArea();
+        IslandWave();
+    }
+    IslandTimer();
+}
+
+static void DestroyIsland() {
+    if (g_ctl)
+        for (UINT id : {TIMER_ISLAND, TIMER_ISLAND_HOVER, TIMER_ISLAND_SHAPE})
+            KillTimer(g_ctl, id);
+    HWND win = I.win, input = I.input;
+    if (I.target)
+        I.target.Close();
+    I = Isle();
+    if (input)
+        DestroyWindow(input);
+    if (win)
+        DestroyWindow(win);
+}
+
+// Desligada nas opções: para de vigiar a mídia e esquece o que havia.
+static void IslandForget() {
+    g_island = {};
+    g_track = {};
+    if (g_working)
+        Job(LANE_MEDIA, [] { g_calls.watchMedia(false); });
+}
+
+////////////////////////////////////////////////////////////////////////////////
 // Indicador de volume e alertas
 
 static void CloseOsd() {
@@ -6224,6 +7198,8 @@ static void VolumeKey(int what) {
     UpdateVolume();
     if (Q.p.Open())  // o controle de som já está à vista
         Q.p.Paint();
+    else if (I.win)
+        IslandVolume();
     else
         ShowOsd();
 }
@@ -6254,6 +7230,7 @@ static void Alert(const std::wstring& title, const std::wstring& text, const std
     ClosePopup();
     CloseControl();
     CloseStart();
+    IslandYield(false);
     g_alert.Close();
     auto done = [act](bool yes) {
         g_alert.Close();
@@ -7376,6 +8353,7 @@ static void ToggleStart(bool spotlight) {
     }
     ClosePopup();
     CloseControl();
+    IslandYield(false);
     g_alert.Close();
     LoadUser();
     ReloadApps();
@@ -7658,6 +8636,7 @@ static void UpdateForeground() {
             UpdateStatus();
         if (B.win.hwnd)
             ShowWindow(B.win.hwnd, full ? SW_HIDE : SW_SHOWNOACTIVATE);
+        IslandUpdate(false);
     }
     UpdateDockVisibility();
 }
@@ -7705,6 +8684,7 @@ static void DestroyUi() {
     W1.Destroy();
     W2.Destroy();
     DestroyDock();
+    DestroyIsland();
     B.win.Destroy();
     B = Bar();
     G.reset();
@@ -7744,6 +8724,7 @@ static void CreateUi() {
     }
     LoadStartPins();
     UpdateStatus();
+    CreateIsland();  // depois da barra, para ficar por cima dela
     ArmClock();
     CheckSchedule();
     UpdateForeground();
@@ -7778,6 +8759,7 @@ static void ApplyTheme() {
         P.win.SetTint(T.menu);
         PaintPopup();
     }
+    IslandTheme();
     if (A.win.hwnd) {
         A.win.SetTint(T.about);
         PaintAbout();
@@ -7811,8 +8793,11 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                             ShowTaskbars(false);
                     if (GetForegroundWindow() != g_lastForeground)  // o aviso se perdeu
                         UpdateForeground();
-                    if (tick % 6 == 0 && !g_fullscreen)
+                    if (tick % 6 == 0 && !g_fullscreen) {
                         UpdateStatus();
+                        if (g_working && !K.watching)  // o Windows ainda não tinha respondido
+                            IslandMediaRefresh();
+                    }
                     if (tick % 3 == 1)
                         CheckTrash(false);
                     CheckSchedule();
@@ -7856,6 +8841,16 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     KillTimer(h, TIMER_OSD);
                     CloseOsd();
                     break;
+                case TIMER_ISLAND:
+                    KillTimer(h, TIMER_ISLAND);
+                    IslandUpdate(false);
+                    break;
+                case TIMER_ISLAND_HOVER:
+                    IslandHoverTimer();
+                    break;
+                case TIMER_ISLAND_SHAPE:
+                    IslandFollow();
+                    break;
                 case TIMER_SYS:
                     if (Q.page == PAGE_BATTERY)
                         Q.p.Paint();
@@ -7876,6 +8871,28 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         case WM_APP_DONE:
             OnCommandDone((unsigned)w);
+            return 0;
+        case WM_APP_MEDIA:
+            NoticeTaken(m);
+            IslandMediaRefresh();
+            return 0;
+        case WM_APP_ISLAND: {
+            std::optional<SysState> s;
+            {
+                std::lock_guard l(g_islandLock);
+                s.swap(g_islandRead);
+            }
+            if (s && IslandOn()) {
+                IslandMedia(*s);
+                IslandUpdate(true);
+            }
+            return 0;
+        }
+        case WM_WTSSESSION_CHANGE:
+            if (w == WTS_SESSION_LOCK || w == WTS_SESSION_UNLOCK) {
+                g_locked = w == WTS_SESSION_LOCK;
+                IslandUpdate(false);
+            }
             return 0;
         case WM_APP_SOUND:
             NoticeTaken(m);
@@ -7901,6 +8918,8 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (w == PBT_POWERSETTINGCHANGE) {
                 auto* p = (POWERBROADCAST_SETTING*)l;
                 if (IsEqualGUID(p->PowerSetting, kDisplayState)) {
+                    g_screenOff = p->Data[0] == 0;
+                    IslandWave();  // apagada, a onda não anima
                     static bool off;
                     if (p->Data[0] == 0)
                         off = true;
@@ -7947,6 +8966,7 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             // Desfaz o que não foi mantido na nova configuração.
             bool hide = S.hideTaskbar;
             std::wstring look = S.appearance, wp = S.wallpaper;
+            bool island = IslandOn();
             LoadSettings();
             if (hide && !S.hideTaskbar) {
                 std::lock_guard lock(g_taskbarLock);
@@ -7956,7 +8976,11 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 RestoreLook();
             ApplyLook();
             ApplySystemChanges();
+            if (island && !IslandOn())
+                IslandForget();
             Rebuild();
+            if (!island && IslandOn() && g_working)
+                IslandMediaRefresh();
             return 0;
         }
         case WM_DISPLAYCHANGE:

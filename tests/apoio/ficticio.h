@@ -150,7 +150,7 @@ inline SysState Sistema() {
     y.quietOk = true;
     y.bright = 72;
     y.outs = {{L"1", Tr(L"Alto-falantes", L"Speakers"), true}, {L"2", Tr(L"Fones de Ouvido", L"Headphones"), false}, {L"3", L"Monitor", false}};
-    y.media = y.playing = true;
+    y.media = y.playing = y.session = true;
     y.title = Tr(L"Canção de Exemplo", L"Example Song");
     y.artist = Tr(L"Banda Fictícia", L"Fictional Band");
     y.art = Icone(3, 0xF59E0B, 0x7C3AED, true, 128);
