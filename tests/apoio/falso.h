@@ -26,6 +26,7 @@ struct Sistema {
     std::wstring usuario = L"Usuário";
     std::wstring recentes;  // pasta usada no lugar de Itens Recentes
     HWND emFoco = nullptr;
+    HWND deOutro = nullptr;  // esta janela passa por ser de outro processo
     POINT mouse{};
     std::set<int> teclas;  // as que estão pressionadas
     int barrasRegistradas = 0, barrasRemovidas = 0, entradas = 0;
@@ -376,6 +377,12 @@ inline BOOL WINAPI GetMonitorInfoW_(HMONITOR, LPMONITORINFO i) {
 }
 inline UINT WINAPI GetDpiForSystem_() { return (UINT)(96 * S().escala + .5f); }
 inline UINT WINAPI GetDpiForWindow_(HWND) { return GetDpiForSystem_(); }
+inline DWORD WINAPI GetWindowThreadProcessId_(HWND h, DWORD* pid) {
+    DWORD thread = GetWindowThreadProcessId(h, pid);
+    if (h && h == S().deOutro && pid)
+        *pid = 4;
+    return thread;
+}
 inline HWND WINAPI GetForegroundWindow_() { return IsWindow(S().emFoco) ? S().emFoco : nullptr; }
 inline BOOL WINAPI SetForegroundWindow_(HWND h) {
     S().emFoco = h;
@@ -558,6 +565,7 @@ extern "C" BOOLEAN WINAPI GetUserNameExW_(int, LPWSTR b, PULONG n) {
 #define GetMonitorInfoW falso::GetMonitorInfoW_
 #define GetDpiForSystem falso::GetDpiForSystem_
 #define GetDpiForWindow falso::GetDpiForWindow_
+#define GetWindowThreadProcessId falso::GetWindowThreadProcessId_
 #define GetForegroundWindow falso::GetForegroundWindow_
 #define SetForegroundWindow falso::SetForegroundWindow_
 #define BringWindowToTop falso::BringWindowToTop_

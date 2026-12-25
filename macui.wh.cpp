@@ -6837,7 +6837,7 @@ static void IslandUpdate(bool repaint) {
     IslandView v = g_fullscreen || g_locked ? IslandView::Hidden : g_island.View(t, S.islandAlways);
     std::wstring key = IslandKey(v);
     bool moved = v != I.view, swapped = key != I.key;
-    if (!moved && !swapped && !repaint) {
+    if (!moved && (v == IslandView::Hidden || (!swapped && !repaint))) {
         IslandWave();
         return;
     }

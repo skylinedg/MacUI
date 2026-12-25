@@ -162,23 +162,118 @@ inline void Teclas() {
     Tecla(VK_LWIN), Tecla(VK_LWIN, true), Espera("Win depois de bloquear", 1, 0, 0);
 }
 
+// Espera, na thread da interface, até `pronto` valer. Devolve se valeu a tempo.
+inline bool Ate(DWORD limite, std::function<bool()> pronto) {
+    bool ok = false;
+    for (ULONGLONG t = GetTickCount64(); !ok && GetTickCount64() - t < limite; Sleep(20))
+        On("espera", [&] { ok = pronto(); });
+    return ok;
+}
+
+// A ilha com as molas de verdade: o mouse ao redor dela chega ao que está atrás, o clique
+// abre o cartão, os botões mandam os comandos e a tela cheia a esconde.
+inline void Ilha() {
+    Fechar();
+    Confere(Ate(2000, [] { return I.view == IslandView::Compact; }), "a música tocando não apareceu na ilha");
+    Confere(Ate(2000, [] { return !KillTimer(g_ctl, TIMER_ISLAND_SHAPE); }), "a janela do mouse não parou de acompanhar");
+    HWND app = FindWindowW(L"MacUI.Teste.App", nullptr);
+    auto em = [](int x, int y) { return WindowFromPoint({x, y}); };
+    On("mouse", [&] {
+        RECT r;
+        GetWindowRect(I.input, &r);
+        int meio = (r.left + r.right) / 2, linha = (r.top + r.bottom) / 2;
+        Confere(meio == g_mon.right / 2 && r.right - r.left == (int)(kIslandCompact * g_scale + .5f), "cápsula compacta: %ld a %ld", r.left, r.right);
+        Confere(em(meio, linha) == I.input, "a cápsula não recebe o mouse");
+        Confere(em(r.left - 6, linha) == B.win.hwnd && em(r.right + 6, linha) == B.win.hwnd, "ao lado da cápsula o mouse não chega à barra");
+        Confere(em(r.left + 1, r.top + 1) != I.input, "o canto arredondado segura o clique");
+        HWND abaixo = em(meio, r.bottom + 40);
+        Confere(abaixo != I.input && abaixo != I.win, "a janela de desenho segura o clique abaixo da cápsula");
+        SendMessageW(I.input, WM_LBUTTONDOWN, 0, 0);
+        SendMessageW(I.input, WM_LBUTTONUP, 0, 0);
+    });
+    Confere(Ate(2000, [] { return I.view == IslandView::Card && g_island.expanded; }), "o clique não abriu o cartão");
+    Sleep(600);
+    On("cartao", [&] {
+        RECT r;
+        GetWindowRect(I.input, &r);
+        Confere(r.right - r.left == (int)(kIslandCard * g_scale + .5f) && r.bottom - r.top == (int)(kIslandCardH * g_scale + .5f),
+                "a janela do mouse não chegou ao tamanho do cartão: %ld x %ld", r.right - r.left, r.bottom - r.top);
+        Confere(em(r.left - 8, r.top + 60) != I.input && em((r.left + r.right) / 2, r.bottom + 8) != I.input, "o cartão segura o clique fora dele");
+        Confere(I.regs.size() == 3, "o cartão tem %zu botões", I.regs.size());
+        if (I.regs.size() != 3)
+            return;
+        const Rect& b = I.regs[2].r;
+        const Rect& l = I.layers[I.front].rect;
+        POINT p{(LONG)(l.left + (b.left + b.right) / 2 * g_scale) - (r.left - I.pos.x), (LONG)(l.top + (b.top + b.bottom) / 2 * g_scale) - (r.top - I.pos.y)};
+        Confere(em(r.left + p.x, r.top + p.y) == I.input, "o botão fica fora da janela do mouse");
+        SendMessageW(I.input, WM_LBUTTONDOWN, 0, MAKELPARAM(p.x, p.y));
+        SendMessageW(I.input, WM_LBUTTONUP, 0, MAKELPARAM(p.x, p.y));
+    });
+    Confere(Ate(2000, [] { return ambiente::C().midia[2] == 1; }), "o botão de avançar não mandou o comando");
+    On("fecha", [] {
+        g_island.Expand(false, GetTickCount64());
+        IslandUpdate(false);
+    });
+    Confere(Ate(1000, [] { return I.view == IslandView::Compact; }), "o cartão não voltou a ficar compacto");
+
+    // Um app em tela cheia: a ilha some junto com a barra, e volta com ela.
+    SetWindowLongPtrW(app, GWL_STYLE, WS_POPUP | WS_VISIBLE);
+    SetWindowPos(app, HWND_TOP, 0, 0, 1366, 768, SWP_FRAMECHANGED | SWP_NOACTIVATE);
+    falso::S().emFoco = falso::S().deOutro = app;  // o mod ignora as próprias janelas
+    On("cheia", [&] {
+        UpdateForeground();
+        Confere(g_fullscreen && !IsWindowVisible(I.win) && !IsWindowVisible(I.input), "a ilha continuou sobre a tela cheia");
+        Confere(em(g_mon.right / 2, 13) == app, "em tela cheia o meio do topo não é do app");
+    });
+    Tecla(VK_VOLUME_UP), Tecla(VK_VOLUME_UP, true);
+    Sleep(150);
+    On("cheia", [] { Confere(!IsWindowVisible(I.win) && !IsWindowVisible(I.input), "o volume apareceu sobre a tela cheia"); });
+    SetWindowLongPtrW(app, GWL_STYLE, WS_OVERLAPPEDWINDOW | WS_VISIBLE);
+    SetWindowPos(app, HWND_TOP, 200, 150, 600, 400, SWP_FRAMECHANGED | SWP_NOACTIVATE);
+    falso::S().emFoco = falso::S().deOutro = nullptr;
+    On("volta", [] { UpdateForeground(); });
+    Confere(Ate(3000, [] { return I.view == IslandView::Compact && IsWindowVisible(I.win) && IsWindowVisible(I.input); }), "a ilha não voltou com a barra");
+    falso::S().volume = 58;
+}
+
 inline void Volume() {
     Fechar();
+    Sleep(1800);  // o aviso anterior já saiu
     int antes = falso::S().volume;
     Tecla(VK_VOLUME_UP), Tecla(VK_VOLUME_UP, true);
     Sleep(150);
-    bool aberto = false;
+    bool aberto = false, ilha = false;
     int lido = 0;
-    On("osd", [&] { aberto = g_osd.Open(), lido = B.volume; });
-    Confere(aberto && lido == antes + 2, "tecla de volume: indicador %d, volume %d (era %d)", aberto, lido, antes);
+    On("volume", [&] { aberto = g_osd.Open(), ilha = I.view == IslandView::Event, lido = B.volume; });
+    Confere(ilha && !aberto && lido == antes + 2, "tecla de volume: ilha %d, indicador antigo %d, volume %d (era %d)", ilha, aberto, lido, antes);
     Tecla(VK_VOLUME_MUTE), Tecla(VK_VOLUME_MUTE, true);
     Sleep(150);
-    On("osd", [&] { lido = B.muted; });
+    On("mudo", [&] { lido = B.muted; });
     Confere(lido == 1 && falso::S().mudo, "tecla de mudo");
+    Confere(Ate(4000, [] { return I.view != IslandView::Event; }), "o aviso de volume não sai sozinho");
+    Tecla(VK_VOLUME_MUTE), Tecla(VK_VOLUME_MUTE, true);
+    Fechar();
+
+    // Com a ilha desligada, o indicador é o de sempre.
+    falso::Definir("island", "false");
+    WhTool_ModSettingsChanged();
+    Sleep(800);
+    Sleep(1800);
+    Tecla(VK_VOLUME_UP), Tecla(VK_VOLUME_UP, true);
+    Sleep(150);
+    On("osd", [&] { aberto = g_osd.Open(), ilha = !!I.win; });
+    Confere(aberto && !ilha && !ambiente::C().vigiaMidia, "sem a ilha: indicador %d, ilha %d, vigia da mídia %d", aberto, ilha, ambiente::C().vigiaMidia.load());
     Sleep(1700);
     On("osd", [&] { aberto = g_osd.Open(); });
     Confere(!aberto, "o indicador de volume some sozinho");
-    Tecla(VK_VOLUME_MUTE), Tecla(VK_VOLUME_MUTE, true);
+    falso::Definir("island", "true");
+    WhTool_ModSettingsChanged();
+    Sleep(800);
+    On("apps", [] {
+        ficticio::Apps();
+        LoadStartPins();
+        RefreshDock();
+    });
     Fechar();
 }
 
@@ -238,12 +333,27 @@ inline void Rodada() {
     On("alerta", [] { ConfirmPower(true); });
     Sleep(40);
     On("fecha", [] { g_alert.Close(); });
+    // A ilha: volume, cartão aberto e fechado.
+    On("ilha", [] { IslandVolume(); });
+    Sleep(60);
+    On("ilha", [] {
+        g_island.Dismiss(GetTickCount64());
+        g_island.Expand(true, GetTickCount64());
+        IslandUpdate(false);
+    });
+    Sleep(60);
+    On("ilha", [] {
+        g_island.Expand(false, GetTickCount64());
+        IslandUpdate(false);
+    });
     On("sobre", [] { OpenAbout(); });
     Sleep(80);
     On("fecha", [] { A.win.Destroy(); });
 }
 
 inline int Rodar(const wchar_t* mod) {
+    // Como no mod, tudo em pixels reais; o gancho de teste usa o contexto de quem o instalou.
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     falso::DefinirModoEscuro(false);
     falso::S().tela = {0, 0, 1366, 768};
     ambiente::Opcoes(mod);
@@ -278,6 +388,7 @@ inline int Rodar(const wchar_t* mod) {
 
     Teclas();
     Volume();
+    Ilha();
     Fixados();
 
     Recursos base{};
@@ -331,6 +442,7 @@ inline int Rodar(const wchar_t* mod) {
     fprintf(stderr, "  encerrou em %llu ms\n", GetTickCount64() - t0);
     Confere(!IsWindow(controle), "a janela de controle continuou viva");
     auto& av = falso::A();
+    Confere(!av.sessao && !ambiente::C().vigiaMidia, "avisos da ilha sem desfazer: sessão %d, mídia %d", av.sessao, ambiente::C().vigiaMidia.load());
     Confere(!av.energia && !av.rede && !av.aparelhos && av.volume.empty() && av.saida.empty() && !ambiente::C().vigias,
             "avisos do Windows sem desfazer: energia %d, rede %d, aparelhos %d, volume %zu, saída %zu, rádio %d", av.energia, av.rede, av.aparelhos,
             av.volume.size(), av.saida.size(), ambiente::C().vigias.load());
