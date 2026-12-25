@@ -303,7 +303,7 @@ O instalador apagava as versões anteriores e ignorava a falha. Quem as segura �
 | F-16 Cor de destaque | 3 | 2 | O azul é fixo (`kAccent`, linha 529). Oferecer a cor do Windows |
 | F-17 Mais idiomas | 2 | 3 | Os textos vêm em pares português e inglês (`Tr`). Um terceiro idioma pede uma tabela |
 | F-18 Senha do Wi-Fi | 3 | 3 | Rede nova abre o painel do Windows (`Join`, linha 4356). Pedir a senha no próprio painel |
-| F-19 Aviso de versão nova | 4 | 2 | **Feito na 2.5.** Uma consulta por dia ao GitHub; havendo versão mais nova, o menu do logo oferece a página dela. Nada é baixado nem executado. Com opção para desligar e registro na privacidade |
+| F-19 Aviso de versão nova | 4 | 2 | **Feito na 2.5.** Uma consulta por dia ao GitHub; havendo versão mais nova, o menu do logo oferece a página dela. Se o GitHub recusar, o que inclui o limite de uso por endereço de internet, tenta de novo em uma hora. Nada é baixado nem executado. Com opção para desligar e registro na privacidade |
 | F-20 Visão geral das janelas | 2 | 5 | Todas as janelas lado a lado. O Win+Tab já cobre boa parte |
 
 ## Correções e acessibilidade

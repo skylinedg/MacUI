@@ -5296,14 +5296,17 @@ static int HoursNow() {
 // Roda em uma fila própria: a internet pode demorar.
 static void AskLatest() {
     const WH_URL_CONTENT* c = Wh_GetUrlContent(kLatestUrl, nullptr);
-    if (!c) {  // sem internet
+    // Sem internet ou recusada. O limite de uso do GitHub é por endereço de internet, que
+    // muita gente pode dividir: se contasse como a consulta do dia, o aviso poderia nunca vir.
+    if (!c || c->statusCode != 200) {
         g_retryAt = GetTickCount64() + 3600000;
+        if (c)
+            Wh_FreeUrlContent(c);
         return;
     }
-    // Qualquer resposta, inclusive a de limite de uso, vale como a consulta do dia.
     Wh_SetIntValue(L"updateCheckedAt", HoursNow());
     std::wstring tag;
-    if (c->statusCode == 200 && c->data && c->length < 1 << 20) {
+    if (c->data && c->length < 1 << 20) {
         try {
             wdj::JsonObject o{nullptr};
             if (wdj::JsonObject::TryParse(winrt::to_hstring(std::string_view(c->data, c->length)), o))

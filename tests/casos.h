@@ -712,7 +712,7 @@ CASO(versao_sem_internet_tenta_de_novo_depois) {
     IGUAL(NewVersion(), L"99.0");
 }
 
-CASO(versao_resposta_invalida_ou_limite_de_uso) {
+CASO(versao_resposta_invalida_ou_recusada) {
     ComConsulta c;
     falso::Guardados()[L"updateLatest"] = L"99.1";
     struct {
@@ -725,9 +725,17 @@ CASO(versao_resposta_invalida_ou_limite_de_uso) {
         falso::R().status = r.status;
         falso::R().corpo = r.corpo;
         Wh_SetIntValue(L"updateCheckedAt", 0);
+        g_retryAt = 0;
+        size_t antes = falso::R().pedidos.size();
         Consultar();
+        IGUAL(falso::R().pedidos.size(), antes + 1);
         IGUAL(Guardado(L"updateLatest"), L"99.1");
-        CONFERE(Guardado(L"updateCheckedAt") != L"0");  // conta: não insiste
+        // Resposta sem versão conta como a do dia; recusa, como o limite de uso, só adia uma hora.
+        bool recusada = r.status != 200;
+        IGUAL(Guardado(L"updateCheckedAt") == L"0", recusada);
+        IGUAL(g_retryAt > GetTickCount64() + 3500000, recusada);
+        Consultar();
+        IGUAL(falso::R().pedidos.size(), antes + 1);  // nos dois casos, não insiste
     }
 }
 
