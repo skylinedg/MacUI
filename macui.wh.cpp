@@ -398,6 +398,7 @@ versão nova* desliga isso. Nenhum outro dado sai do computador.
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <thread>
@@ -2396,6 +2397,182 @@ static void OpenAbout() {
     ShowWindow(wnd, SW_SHOW);
     SetForegroundWindow(wnd);
 }
+
+////////////////////////////////////////////////////////////////////////////////
+// Ilha dinâmica: o que mostrar e quando
+//
+// Só a decisão, sem janelas nem relógio: quem chama informa a hora, em milissegundos. Um
+// aviso curto (o volume e, mais adiante, aparelhos, energia e notificações) cobre a
+// atividade contínua, a música, e depois devolve o lugar a ela.
+
+// Do menos para o mais importante: o mais importante passa à frente do que está à mostra.
+enum class Notice { Device, Notification, Alert, User };
+
+struct IslandEvent {
+    Notice kind = Notice::User;
+    std::wstring group;  // os do mesmo grupo (um app, o controle de volume) viram um só
+    std::wstring title, text;
+    DWORD ms = 4000;  // quanto fica à mostra
+    int count = 1;    // quantos avisos se juntaram neste
+    ULONGLONG at = 0;  // quando chegou
+};
+
+enum class IslandView { Hidden, Idle, Compact, Event, Card };
+
+constexpr DWORD kPausedLinger = 30000;  // a música pausada ainda fica um tempo à mão
+constexpr DWORD kGoneLinger = 700;      // um app que troca de faixa some por um instante
+constexpr DWORD kStaleNotice = 60000;   // o que esperou demais já não diz nada
+constexpr DWORD kAfterHover = 1500;     // depois que o mouse sai de um aviso
+constexpr DWORD kResume = 1500;         // o mínimo que um aviso interrompido volta a ficar
+constexpr size_t kMaxWaiting = 16;
+
+struct IslandQueue {
+    std::optional<IslandEvent> now;   // o aviso à mostra
+    std::deque<IslandEvent> waiting;  // na ordem em que vão aparecer
+    ULONGLONG until = 0;              // quando o aviso à mostra sai
+    bool hover = false;               // o mouse está sobre a ilha: o aviso não vence
+    bool expanded = false;            // o cartão da mídia está aberto
+    // A atividade contínua.
+    bool media = false, playing = false, played = false;
+    ULONGLONG pausedAt = 0, goneAt = 0;
+
+    void Publish(IslandEvent e, ULONGLONG t) {
+        e.at = t;
+        auto same = [&](const IslandEvent& o) { return !e.group.empty() && o.kind == e.kind && o.group == e.group; };
+        if (now && same(*now)) {
+            e.count += now->count;
+            Show(std::move(e), t);
+            return;
+        }
+        for (auto& w : waiting)
+            if (same(w)) {
+                e.count += w.count;
+                w = std::move(e);
+                return;
+            }
+        // Com o cartão aberto a pessoa está usando os controles: só o urgente o cobre.
+        if (expanded && e.kind < Notice::Alert)
+            return Wait(std::move(e), false);
+        if (!now)
+            return Show(std::move(e), t);
+        if (e.kind <= now->kind)
+            return Wait(std::move(e), false);
+        // O interrompido volta depois, pelo tempo que faltava. Uma ação da pessoa já passou.
+        if (now->kind != Notice::User && until >= t + 500) {
+            IslandEvent back = std::move(*now);
+            back.ms = std::max((DWORD)(until - t), kResume);
+            back.at = t;
+            Wait(std::move(back), true);
+        }
+        Show(std::move(e), t);
+    }
+
+    // Tira o que venceu e traz o próximo.
+    void Advance(ULONGLONG t) {
+        if (now && !hover && t >= until)
+            now.reset();
+        while (!now && !waiting.empty() && !(expanded && waiting.front().kind < Notice::Alert)) {
+            IslandEvent e = std::move(waiting.front());
+            waiting.pop_front();
+            if (e.kind == Notice::Alert || t - e.at <= kStaleNotice)
+                Show(std::move(e), t);
+        }
+        if (goneAt && t - goneAt >= kGoneLinger) {
+            goneAt = 0;
+            played = expanded = false;
+        }
+    }
+
+    // Há uma sessão de mídia (`has`) e ela está tocando (`play`).
+    void Media(bool has, bool play, ULONGLONG t) {
+        if (!has) {
+            if (media) {
+                if (MediaVisible(t))
+                    goneAt = t;
+                else  // já não aparecia: não volta por um instante só porque o app fechou
+                    played = expanded = false;
+                if (playing)
+                    pausedAt = t;
+                media = playing = false;
+            }
+            return;
+        }
+        if (playing && !play)
+            pausedAt = t;
+        media = true;
+        goneAt = 0;
+        playing = play;
+        played |= play;
+    }
+
+    // Só aparece a música que se ouviu: a tocando, ou pausada há pouco.
+    bool MediaVisible(ULONGLONG t) const {
+        if (media)
+            return playing || (played && t - pausedAt < kPausedLinger);
+        return goneAt && played && t - goneAt < kGoneLinger;
+    }
+
+    void Hover(bool on, ULONGLONG t) {
+        if (hover && !on && now)
+            until = std::max(until, t + kAfterHover);
+        hover = on;
+    }
+
+    void Expand(bool on, ULONGLONG t) {
+        expanded = on && (media || goneAt);
+        Advance(t);
+    }
+
+    // Fecha o aviso à mostra sem esperar.
+    void Dismiss(ULONGLONG t) {
+        now.reset();
+        hover = false;
+        Advance(t);
+    }
+
+    IslandView View(ULONGLONG t, bool always) const {
+        if (now)
+            return IslandView::Event;
+        if (expanded && (media || goneAt))
+            return IslandView::Card;
+        if (MediaVisible(t))
+            return IslandView::Compact;
+        return always ? IslandView::Idle : IslandView::Hidden;
+    }
+
+    // Quando algo muda sozinho, ou 0 se nada vai mudar.
+    ULONGLONG Due(ULONGLONG t) const {
+        ULONGLONG due = 0;
+        auto at = [&](ULONGLONG v) {
+            if (v > t && (!due || v < due))
+                due = v;
+        };
+        if (now && !hover)
+            at(std::max(until, t + 1));
+        if (media && !playing && played)
+            at(pausedAt + kPausedLinger);
+        if (goneAt)
+            at(goneAt + kGoneLinger);
+        return due;
+    }
+
+private:
+    void Show(IslandEvent e, ULONGLONG t) {
+        until = t + e.ms;
+        now = std::move(e);
+    }
+    // Por importância e, entre os iguais, na ordem de chegada. `first`: à frente dos iguais.
+    void Wait(IslandEvent e, bool first) {
+        auto i = std::find_if(waiting.begin(), waiting.end(), [&](const IslandEvent& o) { return first ? o.kind <= e.kind : o.kind < e.kind; });
+        waiting.insert(i, std::move(e));
+        if (waiting.size() > kMaxWaiting) {  // sai o mais antigo dos menos importantes
+            Notice low = waiting.back().kind;
+            waiting.erase(std::find_if(waiting.begin(), waiting.end(), [&](const IslandEvent& o) { return o.kind == low; }));
+        }
+    }
+};
+
+IslandQueue g_island;
 
 ////////////////////////////////////////////////////////////////////////////////
 // Barra de menus

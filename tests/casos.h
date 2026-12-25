@@ -772,6 +772,176 @@ CASO(versao_nova_no_menu_do_logo) {
     IGUAL(falso::R().pedidos.size(), 0u);
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// Ilha dinâmica: a fila, sem relógio nem desenho
+
+static IslandEvent Aviso(Notice tipo, PCWSTR grupo, DWORD ms = 4000) {
+    IslandEvent e;
+    e.kind = tipo;
+    e.group = grupo;
+    e.ms = ms;
+    return e;
+}
+
+// O grupo do aviso à mostra, ou vazio.
+static std::wstring NaTela(const IslandQueue& q) { return q.now ? q.now->group : L""; }
+
+static std::wstring Esperando(const IslandQueue& q) {
+    std::wstring r;
+    for (auto& e : q.waiting)
+        r += e.group;
+    return r;
+}
+
+CASO(ilha_fila_prioridade) {
+    IslandQueue q;
+    q.Publish(Aviso(Notice::Device, L"a"), 1000);
+    q.Publish(Aviso(Notice::Alert, L"b"), 1100);  // passa à frente
+    IGUAL(NaTela(q), L"b");
+    q.Publish(Aviso(Notice::Notification, L"c"), 1200);  // menos importante: espera
+    IGUAL(NaTela(q), L"b");
+    q.Publish(Aviso(Notice::User, L"v", 1600), 1300);  // a ação da pessoa passa de tudo
+    IGUAL(NaTela(q), L"v");
+    IGUAL(Esperando(q), L"bca");  // alerta, notificação, aparelho
+}
+
+CASO(ilha_fila_interrupcao) {
+    IslandQueue q;
+    q.Publish(Aviso(Notice::Device, L"a"), 1000);
+    q.Publish(Aviso(Notice::Notification, L"n", 2000), 2000);
+    IGUAL(q.waiting.at(0).ms, 3000u);  // volta pelo tempo que faltava
+    q.Advance(4000);
+    IGUAL(NaTela(q), L"a");
+    IGUAL(q.until, 7000u);
+    // Faltando menos que o mínimo, volta por 1,5 s; quase no fim, não volta.
+    q = {};
+    q.Publish(Aviso(Notice::Device, L"a"), 1000);
+    q.Publish(Aviso(Notice::Notification, L"n"), 4200);
+    IGUAL(q.waiting.at(0).ms, 1500u);
+    q = {};
+    q.Publish(Aviso(Notice::Device, L"a"), 1000);
+    q.Publish(Aviso(Notice::Notification, L"n"), 4700);
+    IGUAL(q.waiting.size(), 0u);
+}
+
+CASO(ilha_fila_avisos_seguidos) {
+    IslandQueue q;
+    q.Publish(Aviso(Notice::Notification, L"a", 2000), 0);
+    q.Publish(Aviso(Notice::Notification, L"b", 3000), 100);
+    q.Publish(Aviso(Notice::Notification, L"c", 1000), 200);
+    q.Advance(1999);
+    IGUAL(NaTela(q), L"a");
+    q.Advance(2000);
+    IGUAL(NaTela(q), L"b");  // na ordem de chegada, cada um com o seu tempo
+    IGUAL(q.until, 5000u);
+    q.Advance(5000);
+    IGUAL(NaTela(q), L"c");
+    q.Advance(6000);
+    CONFERE(!q.now);
+}
+
+CASO(ilha_fila_agrupa_por_app) {
+    IslandQueue q;
+    q.Publish(Aviso(Notice::Notification, L"correio"), 0);
+    q.Publish(Aviso(Notice::Notification, L"correio"), 3000);
+    IGUAL(q.now->count, 2);  // o que está à mostra conta mais um e fica mais
+    IGUAL(q.until, 7000u);
+    q.Publish(Aviso(Notice::Notification, L"agenda"), 3100);
+    q.Publish(Aviso(Notice::Notification, L"agenda"), 3200);
+    IGUAL(q.waiting.size(), 1u);  // o que espera também se junta
+    IGUAL(q.waiting.at(0).count, 2);
+    // Sem grupo, cada um é um.
+    q = {};
+    q.Publish(Aviso(Notice::Notification, L""), 0);
+    q.Publish(Aviso(Notice::Notification, L""), 1);
+    IGUAL(q.waiting.size(), 1u);
+    IGUAL(q.now->count, 1);
+}
+
+CASO(ilha_fila_duracao_e_mouse) {
+    IslandQueue q;
+    q.Publish(Aviso(Notice::User, L"v", 1600), 1000);
+    IGUAL(q.Due(1000), 2600u);
+    q.Advance(2599);
+    CONFERE(q.now);
+    q.Hover(true, 2599);
+    IGUAL(q.Due(2599), 0u);  // com o mouse em cima, não há prazo
+    q.Advance(9000);
+    CONFERE(q.now);
+    q.Hover(false, 9000);
+    IGUAL(q.Due(9000), 10500u);
+    q.Advance(10499);
+    CONFERE(q.now);
+    q.Advance(10500);
+    CONFERE(!q.now);
+}
+
+CASO(ilha_fila_volta_a_atividade_continua) {
+    IslandQueue q;
+    IGUAL((int)q.View(0, false), (int)IslandView::Hidden);
+    IGUAL((int)q.View(0, true), (int)IslandView::Idle);
+    q.Media(true, false, 0);  // pausada e nunca ouvida: não aparece
+    IGUAL((int)q.View(0, false), (int)IslandView::Hidden);
+    q.Media(true, true, 100);
+    IGUAL((int)q.View(100, false), (int)IslandView::Compact);
+    q.Publish(Aviso(Notice::User, L"v", 1600), 200);
+    IGUAL((int)q.View(200, false), (int)IslandView::Event);
+    q.Advance(1800);
+    IGUAL((int)q.View(1800, false), (int)IslandView::Compact);
+    // Pausada, fica mais 30 s.
+    q.Media(true, false, 2000);
+    IGUAL((int)q.View(31999, false), (int)IslandView::Compact);
+    IGUAL(q.Due(2000), 32000u);
+    IGUAL((int)q.View(32000, false), (int)IslandView::Hidden);
+    // Fechada depois de já ter sumido: não reaparece.
+    q.Media(false, false, 40000);
+    IGUAL((int)q.View(40000, false), (int)IslandView::Hidden);
+    // O app que some tocando ainda vale por um instante, para a troca de faixa não piscar.
+    q.Media(true, true, 50000);
+    q.Media(false, false, 51000);
+    IGUAL((int)q.View(51600, false), (int)IslandView::Compact);
+    q.Media(true, true, 51650);
+    IGUAL((int)q.View(51650, false), (int)IslandView::Compact);
+    q.Media(false, false, 52000);
+    q.Advance(52700);
+    IGUAL((int)q.View(52700, false), (int)IslandView::Hidden);
+}
+
+CASO(ilha_fila_cartao) {
+    IslandQueue q;
+    q.Expand(true, 0);  // sem música, não há cartão
+    CONFERE(!q.expanded);
+    q.Media(true, true, 0);
+    q.Expand(true, 0);
+    IGUAL((int)q.View(0, false), (int)IslandView::Card);
+    q.Publish(Aviso(Notice::Notification, L"n"), 100);  // espera: a pessoa usa os controles
+    IGUAL((int)q.View(100, false), (int)IslandView::Card);
+    q.Publish(Aviso(Notice::Alert, L"a", 1000), 200);  // o alerta cobre
+    IGUAL(NaTela(q), L"a");
+    q.Advance(1200);
+    IGUAL((int)q.View(1200, false), (int)IslandView::Card);
+    q.Expand(false, 2000);
+    IGUAL(NaTela(q), L"n");
+    // O que esperou demais é descartado.
+    q = {};
+    q.Media(true, true, 0);
+    q.Expand(true, 0);
+    q.Publish(Aviso(Notice::Notification, L"n"), 100);
+    q.Expand(false, 100 + kStaleNotice + 1);
+    CONFERE(!q.now);
+}
+
+CASO(ilha_fila_teto) {
+    IslandQueue q;
+    q.Publish(Aviso(Notice::Alert, L""), 0);
+    for (int i = 0; i < 20; i++)
+        q.Publish(Aviso(Notice::Device, std::to_wstring(i).c_str()), 1 + i);
+    q.Publish(Aviso(Notice::Notification, L"n"), 40);
+    IGUAL(q.waiting.size(), kMaxWaiting);
+    IGUAL(q.waiting.front().group, L"n");
+    IGUAL(q.waiting.back().group, L"19");  // saem os aparelhos mais antigos
+}
+
 inline int Rodar(const wchar_t* mod) {
     g_mod = mod;
     ambiente::Opcoes(mod);
@@ -792,6 +962,7 @@ inline int Rodar(const wchar_t* mod) {
         g_checking = false;
         Y = SysState();
         g_scheduleDay = -1;
+        g_island = {};
         g_readings.clear();
         Q.closedAt = 0;
         N.q = {};
