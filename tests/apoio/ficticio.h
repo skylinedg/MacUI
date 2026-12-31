@@ -80,9 +80,9 @@ inline const std::vector<Modelo>& Modelos() {
     return m;
 }
 
-// Põe os apps de demonstração no lugar dos instalados.
-inline void Apps() {
-    Db = {};
+// Os apps de demonstração, como a leitura dos instalados os devolveria.
+inline AppDb Lista() {
+    AppDb db;
     for (auto& m : Modelos()) {
         auto a = std::make_shared<App>();
         a->aumid = m.aumid;
@@ -91,9 +91,13 @@ inline void Apps() {
         a->parse = L"exemplo:" + a->key;
         a->icon = Icone(m.forma, m.a, m.b, m.cheio);
         a->small = Icone(m.forma, m.a, m.b, m.cheio, 128);
-        Db.byAumid[a->key] = a;
+        db.byAumid[a->key] = a;
     }
+    return db;
 }
+
+// Põe os apps de demonstração no lugar dos instalados.
+inline void Apps() { Db = Lista(); }
 
 inline AppPtr App_(PCWSTR aumid) { return FindAumid(aumid); }
 

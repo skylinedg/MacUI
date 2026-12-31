@@ -43,6 +43,12 @@ struct Central {
     std::vector<uint32_t> dispensados;
     std::atomic<int> leiturasAvisos, pedidosAcesso, vigiaAvisos;
     std::atomic<bool> presente;  // há alguém olhando, sem Não Perturbe
+    // A lista de apps e os ícones, lidos em outras threads: nada do computador é lido.
+    AppDb apps;  // o que a leitura da lista vai devolver
+    std::atomic<DWORD> atrasoApps, atrasoIcone;
+    std::atomic<int> leiturasApps, leiturasIcone;
+    std::set<std::wstring> semResposta, semIcone;  // chaves: o ícone não chega, ou falha
+    std::atomic<bool> soltar;                      // libera os que não respondiam
 };
 
 inline Central& C() {
@@ -92,6 +98,12 @@ inline void SistemaFalso() {
     C().dispensados.clear();
     C().leiturasAvisos = C().pedidosAcesso = C().vigiaAvisos = 0;
     C().presente = false;
+    C().apps = AppDb();
+    C().atrasoApps = C().atrasoIcone = 0;
+    C().leiturasApps = C().leiturasIcone = 0;
+    C().semResposta.clear();
+    C().semIcone.clear();
+    C().soltar = false;
     g_calls = {{Ler<PART_WIFI>, Ler<PART_NETWORKS>, Ler<PART_BT>, Ler<PART_DEVICES>, Ler<PART_AIR>, Ler<PART_QUIET>, Ler<PART_BRIGHT>, Ler<PART_SOUND>,
                 Ler<PART_MEDIA>},
                [](bool on) { C().wifi = on; },
@@ -157,7 +169,26 @@ inline void SistemaFalso() {
                    return true;
                },
                [](bool on) { C().vigiaAvisos = on; },
-               []() { return C().presente.load(); }};
+               []() { return C().presente.load(); },
+               []() {
+                   C().leiturasApps++;
+                   Demorar(C().atrasoApps);
+                   std::lock_guard l(C().trava);
+                   return C().apps;
+               },
+               [](const App& a, int lado) -> std::shared_ptr<IconImage> {
+                   C().leiturasIcone++;
+                   bool presa, falha;
+                   {
+                       std::lock_guard l(C().trava);
+                       presa = C().semResposta.contains(a.key);
+                       falha = C().semIcone.contains(a.key);
+                   }
+                   while (presa && !C().soltar && !g_stopping)
+                       Sleep(10);
+                   Demorar(C().atrasoIcone);
+                   return presa || falha ? nullptr : ficticio::Icone(2, 0x60A5FA, 0x1E3A8A, false, lado);
+               }};
 }
 
 // Padrões do mod mais as opções dos testes.

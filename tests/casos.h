@@ -967,6 +967,104 @@ static bool Vista(IslandView v) {
     return I.view == v;
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// Partida: a lista de apps e os ícones chegam de outras threads
+
+static ItemPtr NoDock(PCWSTR chave) {
+    for (auto& i : D.items)
+        if (i->key == chave)
+            return i;
+    return nullptr;
+}
+
+// Os apps de demonstração sem os ícones já carregados.
+static void SemIcones(std::initializer_list<PCWSTR> chaves) {
+    for (auto k : chaves)
+        Db.byAumid[k]->icon = nullptr;
+}
+
+CASO(dock_icone_chega_depois) {
+    ComIlha ui;
+    DestroyUi();
+    SemIcones({L"exemplo.navegador", L"exemplo.correio"});
+    ambiente::C().atrasoIcone = 300;
+    CreateUi();
+    auto i = NoDock(L"exemplo.navegador");
+    CONFERE(i && i->drawn && !i->app->icon);  // o Dock não esperou ícone nenhum
+    IGUAL((int)i->app->dockIcon, (int)App::Asked);
+    float largura = i->w;
+    CONFERE(Aguardar(3000, [] { return NoDock(L"exemplo.navegador")->app->icon && NoDock(L"exemplo.correio")->app->icon; }) < 3000);
+    IGUAL((int)i->app->dockIcon, (int)App::NotAsked);
+    IGUAL(i->app->icon->w, 256);
+    IGUAL(i->w, largura);
+    IGUAL(ambiente::C().leiturasIcone.load(), 2);
+}
+
+CASO(dock_icone_que_nunca_chega) {
+    ComIlha ui;
+    DestroyUi();
+    SemIcones({L"exemplo.navegador", L"exemplo.correio", L"exemplo.musica"});
+    ambiente::C().semResposta = {L"exemplo.navegador"};
+    CreateUi();
+    // Um preso não segura os outros.
+    CONFERE(Aguardar(3000, [] { return NoDock(L"exemplo.correio")->app->icon && NoDock(L"exemplo.musica")->app->icon; }) < 3000);
+    auto i = NoDock(L"exemplo.navegador");
+    CONFERE(!i->app->icon && i->drawn);
+    IGUAL(i->w, NoDock(L"exemplo.correio")->w);
+    // Uma troca de opções no meio não pede o mesmo ícone de novo.
+    Rebuild();
+    ambiente::Esperar(100);
+    IGUAL(ambiente::C().leiturasIcone.load(), 3);
+    CONFERE(NoDock(L"exemplo.navegador")->drawn);
+    ambiente::C().soltar = true;
+    CONFERE(Aguardar(3000, [] { return Db.byAumid[L"exemplo.navegador"]->dockIcon == App::NoIcon; }) < 3000);
+}
+
+CASO(dock_icone_com_falha) {
+    ComIlha ui;
+    DestroyUi();
+    SemIcones({L"exemplo.navegador"});
+    ambiente::C().semIcone = {L"exemplo.navegador"};
+    CreateUi();
+    CONFERE(Aguardar(3000, [] { return Db.byAumid[L"exemplo.navegador"]->dockIcon == App::NoIcon; }) < 3000);
+    RefreshDock();  // o mesmo item não insiste
+    ambiente::Esperar(100);
+    IGUAL(ambiente::C().leiturasIcone.load(), 1);
+    Rebuild();  // um Dock novo tenta outra vez
+    ambiente::Esperar(100);
+    IGUAL(ambiente::C().leiturasIcone.load(), 2);
+}
+
+CASO(dock_espera_a_lista_de_apps) {
+    ComIlha ui;
+    DestroyUi();
+    Db = {};
+    g_appsPending = true;
+    CreateUi();
+    CONFERE(B.win.hwnd && !D.win.hwnd);
+    CONFERE(N.pins.empty() || Db.byAumid.empty());
+    Rebuild();  // opções trocadas antes de a lista chegar
+    CONFERE(B.win.hwnd && !D.win.hwnd);
+    OnStartData(DATA_APPS, (LPARAM) new AppDb(ficticio::Lista()));
+    CONFERE(!g_appsPending && D.win.hwnd && NoDock(L"exemplo.navegador"));
+    CONFERE(!N.apps.empty() && !N.pins.empty());
+}
+
+CASO(dock_nao_espera_para_sempre) {
+    ComIlha ui;
+    DestroyUi();
+    Db = {};
+    g_appsPending = true;
+    CreateUi();
+    SendMessageW(g_ctl, WM_TIMER, TIMER_APPS, 0);  // a leitura passou do limite
+    CONFERE(!g_appsPending && D.win.hwnd && NoDock(L":start") && NoDock(L":trash"));
+    OnStartData(DATA_APPS, (LPARAM) new AppDb(ficticio::Lista()));  // e chegou depois
+    CONFERE(NoDock(L"exemplo.navegador") && !N.apps.empty());
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Ilha dinâmica: os avisos na interface
+
 CASO(ilha_volume_pelas_teclas) {
     ambiente::C().semMidia = true;
     ComIlha ui;
@@ -2744,6 +2842,7 @@ inline int Rodar(const wchar_t* mod) {
         g_islandAsked = false;
         g_islandRead.reset();
         g_locked = g_screenOff = g_fullscreen = false;
+        g_appsPending = false;
         g_readings.clear();
         Q.closedAt = 0;
         N.q = {};

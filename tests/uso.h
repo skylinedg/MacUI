@@ -410,6 +410,13 @@ inline int Rodar(const wchar_t* mod) {
     falso::S().animacoes = true;  // o caminho com movimento é o que a maioria usa
     ficticio::Apps();
     ambiente::SistemaFalso();  // nenhum rádio, som ou tocador de verdade é consultado
+    // Uma lista de apps lenta e um Dock sem ícones carregados, como logo depois de ligar.
+    ambiente::C().apps = ficticio::Lista();
+    for (auto& i : ambiente::C().apps.byAumid)
+        i.second->icon = nullptr;
+    Db = {};
+    ambiente::C().atrasoApps = 2500;
+    ambiente::C().semResposta = {L"exemplo.navegador"};
     g_prontas = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     CreateThread(nullptr, 0, Falsas, nullptr, 0, nullptr);
     WaitForSingleObject(g_prontas, 5000);
@@ -419,14 +426,26 @@ inline int Rodar(const wchar_t* mod) {
     ULONGLONG t0 = GetTickCount64();
     Confere(WhTool_ModInit(), "WhTool_ModInit falhou");
     g_tid = GetThreadId(g_thread);
-    for (int i = 0; i < 400 && !(g_ctl && B.win.hwnd && D.win.hwnd && g_keyThread); i++)
+    for (int i = 0; i < 400 && !(g_ctl && B.win.hwnd && g_keyThread); i++)
         Sleep(25);
-    fprintf(stderr, "  interface pronta em %llu ms\n", GetTickCount64() - t0);
+    ULONGLONG barraEm = GetTickCount64() - t0;
+    Confere(barraEm < 2000 && !D.win.hwnd && IsWindowVisible(barra), "a barra de menus não esperou a lista de apps: %llu ms, Dock %d", barraEm, !!D.win.hwnd);
+    for (int i = 0; i < 400 && !D.win.hwnd; i++)
+        Sleep(25);
+    fprintf(stderr, "  barra em %llu ms, Dock em %llu ms\n", barraEm, GetTickCount64() - t0);
     Confere(B.win.hwnd && D.win.hwnd, "a barra e o Dock não apareceram");
     Sleep(1500);
     // A lista de apps vem vazia do sistema falso: entra a de demonstração.
     falso::GanchoDeTeste(Gancho, g_tid);
     Confere(falso::A().energia && falso::A().rede && falso::A().aparelhos, "a interface não pediu os avisos do Windows");
+    On("icones", [] {
+        int prontos = 0, sem = 0;
+        for (auto& i : D.items)
+            if (i->app && !KnownApp(i->app->key))  // os de desenho próprio não pedem ícone
+                (i->app->icon ? prontos : sem)++;
+        // Só o que não responde fica sem ícone.
+        Confere(prontos >= 3 && sem == 1 && D.items.size() > 10, "ícones do Dock: %d prontos, %d sem", prontos, sem);
+    });
     On("apps", [] {
         ficticio::Apps();
         LoadStartPins();

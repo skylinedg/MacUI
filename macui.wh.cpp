@@ -1210,7 +1210,7 @@ enum { WM_APP_STOP = WM_APP + 1, WM_APP_REBUILD, WM_APP_APPBAR, WM_APP_RUN, WM_A
        WM_APP_NEWS };  // o que outra thread descobriu para a ilha
 enum { TIMER_STATUS = 1, TIMER_WINDOWS, TIMER_ANIM, TIMER_GUARD, TIMER_REBUILD, TIMER_OSD, TIMER_SYS, TIMER_CLOCK, TIMER_NET, TIMER_RECHECK,
        TIMER_ISLAND, TIMER_ISLAND_HOVER, TIMER_ISLAND_SHAPE, TIMER_NOTICE,
-       TIMER_NOTE, TIMER_NOTE_AGAIN, TIMER_NOTE_WIPE, TIMER_INVITE };
+       TIMER_NOTE, TIMER_NOTE_AGAIN, TIMER_NOTE_WIPE, TIMER_INVITE, TIMER_APPS };
 
 // O temporizador lento só garante o que os avisos e os ganchos não cobrem: um aviso
 // perdido, a barra de tarefas que volta sem avisar, a Lixeira e o modo por horário. A 5 s,
@@ -1232,6 +1232,7 @@ std::atomic<bool> g_stopping;
 std::mutex g_taskbarLock;  // impede ocultar a barra depois de já tê-la restaurado
 bool g_flyoutOpen;         // o Iniciar ou outro painel do Windows ocuparia o lugar do Dock
 bool g_refreshPending;     // já há uma atualização do Dock agendada
+bool g_appsPending;        // a primeira leitura da lista de apps ainda não chegou
 
 static void LoadSettings() {
     S.appearance = StrSetting(L"appearance");
@@ -1565,7 +1566,7 @@ int g_taskbarState = -1;
 // Os valores originais ficam no armazenamento do mod. Se o processo morrer sem
 // restaurar, a próxima execução ainda sabe para onde voltar.
 static void ApplySystemChanges() {
-    if (S.hideTaskbar) {
+    if (S.hideTaskbar && !g_appsPending) {  // na partida, só quando o Dock puder entrar
         if (!Wh_GetIntValue(L"savedTaskbar", 0)) {
             Wh_SetIntValue(L"taskbarState", (int)TaskbarState());
             Wh_SetIntValue(L"savedTaskbar", 1);
@@ -1733,6 +1734,7 @@ struct App {
     std::shared_ptr<IconImage> icon, small;  // 256 e 128 pixels
     std::wstring find;                       // nome normalizado para a busca
     bool asked = false;                      // o ícone de 128 pixels já foi pedido
+    enum : char { NotAsked, Asked, NoIcon } dockIcon = NotAsked;  // o de 256, do Dock
 };
 using AppPtr = std::shared_ptr<App>;
 
@@ -2210,20 +2212,21 @@ static void DrawAppTile(Canvas& c, IconImage* im) {
 }
 
 // Apps do Windows com arte própria.
+// Apps com desenho próprio: não precisam do ícone do Windows.
+static auto KnownApp(const std::wstring& k) -> void (*)(Canvas&) {
+    return k == L"microsoft.windows.explorer"                   ? DrawFolder
+           : k.starts_with(L"microsoft.windowsstore_")          ? DrawStore
+           : k.starts_with(L"windows.immersivecontrolpanel_")   ? DrawSettings
+           : k.starts_with(L"microsoft.windowsterminal")        ? DrawTerminal
+           : k.starts_with(L"microsoft.windows.photos_")        ? DrawPhotos
+                                                                : nullptr;
+}
+
 static bool DrawKnownApp(Canvas& c, const std::wstring& k) {
-    if (k == L"microsoft.windows.explorer")
-        DrawFolder(c);
-    else if (k.starts_with(L"microsoft.windowsstore_"))
-        DrawStore(c);
-    else if (k.starts_with(L"windows.immersivecontrolpanel_"))
-        DrawSettings(c);
-    else if (k.starts_with(L"microsoft.windowsterminal"))
-        DrawTerminal(c);
-    else if (k.starts_with(L"microsoft.windows.photos_"))
-        DrawPhotos(c);
-    else
-        return false;
-    return true;
+    auto draw = KnownApp(k);
+    if (draw)
+        draw(c);
+    return draw != nullptr;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -4403,6 +4406,9 @@ static float DockPadY() { return IconPx() * .29f; }
 static float DockHeight() { return IconPx() + DockPadY() * 2; }
 static float DockMargin() { return 10 * g_scale; }
 
+constexpr int kDockIconPx = 256, kStartIconPx = 128;
+static void AskIcon(const AppPtr& a, int size);
+
 static void DrawItem(DockItem& it) {
     float px = IconPx() * S.magnification / 100;
     if (it.kind == Kind::Sep) {
@@ -4412,15 +4418,23 @@ static void DrawItem(DockItem& it) {
         });
         it.vis.Size({4, DockHeight()});
     } else {
-        if (it.kind == Kind::App && it.app && !it.app->icon)
-            it.app->icon = LoadAppIcon(*it.app, 256);
+        // O ícone vem de outra thread, para um ícone lento não travar o Dock. Até lá, um
+        // bloco neutro do mesmo tamanho.
+        if (it.kind == Kind::App && it.app && !it.app->icon && it.app->dockIcon == App::NotAsked && !KnownApp(it.app->key)) {
+            it.app->dockIcon = App::Asked;
+            AskIcon(it.app, kDockIconPx);
+        }
         it.surf.Draw((int)ceilf(px), (int)ceilf(px), px / 100, [&](Canvas& c) {
             if (it.kind == Kind::Start)
                 DrawStart(c);
             else if (it.kind == Kind::Trash)
                 DrawTrash(c, D.trashFull);
-            else if (!it.app || !DrawKnownApp(c, it.app->key))
-                DrawAppTile(c, it.app ? it.app->icon.get() : nullptr);
+            else if (!it.app || !DrawKnownApp(c, it.app->key)) {
+                if (it.app && !it.app->icon && it.app->dockIcon == App::Asked)
+                    c.Fill(kTile, kTileR, T.off);
+                else
+                    DrawAppTile(c, it.app ? it.app->icon.get() : nullptr);
+            }
         });
         it.vis.Size({ceilf(px), ceilf(px)});
     }
@@ -4807,6 +4821,8 @@ static void RefreshDock() {
         i->kind = kind;
         i->key = key;
         i->app = app;
+        if (app && app->dockIcon == App::NoIcon)
+            app->dockIcon = App::NotAsked;  // um item novo tenta de novo
         i->pinned = pinned;
         next.push_back(i);
         return i;
@@ -6602,6 +6618,9 @@ struct SystemCalls {
     bool (*removeNote)(uint32_t id);
     void (*watchToasts)(bool on);
     bool (*present)();
+    // A lista de apps e os ícones, lidos em outras threads.
+    AppDb (*apps)();
+    std::shared_ptr<IconImage> (*icon)(const App&, int size);
 };
 static void WatchRadio(bool on);
 static void WatchMedia(bool on);
@@ -6611,7 +6630,7 @@ static bool ReadOutput(AudioEnd& o);
 static bool ReadDrive(wchar_t letter, std::wstring& label);
 SystemCalls g_calls = {{ReadWifi, ReadNetworks, ReadBluetoothRadio, ReadDevices, ReadAirplane, ReadQuiet, ReadBright, ReadOutputs, ReadMedia},
                        SetWifi, SetBluetooth, SendMedia, WatchRadio, WatchMedia, WatchDevices, ReadBatteries, ReadLink, ReadOutput, ReadDrive,
-                       ReadNotes, RemoveNote, WatchToasts, PersonPresent};
+                       ReadNotes, RemoveNote, WatchToasts, PersonPresent, ReadApps, LoadAppIcon};
 
 // O que as outras threads descobriram, à espera da thread da interface.
 std::mutex g_newsLock;
@@ -9524,6 +9543,7 @@ struct Hit {
 struct IconMsg {
     AppPtr app;
     std::shared_ptr<IconImage> icon;
+    int size;
 };
 struct FileMsg {
     int gen;
@@ -9547,9 +9567,16 @@ struct Start {
 } N;
 
 std::atomic<int> g_searchGen;
+// Os ícones do Dock e do Iniciar são lidos por uma fila com até duas threads, para um que
+// demore não segurar os outros. Elas saem depois de um tempo sem pedidos.
+struct IconJob {
+    AppPtr app;
+    int size;
+};
 std::mutex g_iconLock;
 std::condition_variable g_iconReady;
-std::deque<AppPtr> g_iconQueue;
+std::deque<IconJob> g_iconQueue;
+int g_iconThreads;  // com g_iconLock
 
 
 constexpr float kStartW = 668, kStartMin = 560, kStartMax = 860, kCell = 104, kCellH = 97, kSpotW = 620;
@@ -9600,24 +9627,46 @@ static std::wstring Fold(const std::wstring& s) {
     return Lower(r);
 }
 
-static void StartIconThread() {
-    std::thread([] {
-        ComThread com;
-        for (;;) {
-            AppPtr a;
-            {
-                std::unique_lock l(g_iconLock);
-                g_iconReady.wait(l, [] { return !g_iconQueue.empty(); });
-                a = g_iconQueue.front();
-                g_iconQueue.pop_front();
-            }
-            if (g_stopping)
+static void IconThread() {
+    ComThread com;
+    for (;;) {
+        IconJob job;
+        {
+            std::unique_lock l(g_iconLock);
+            if (!g_iconReady.wait_for(l, std::chrono::seconds(10), [] { return !g_iconQueue.empty(); })) {
+                g_iconThreads--;
                 return;
-            auto* m = new IconMsg{a, LoadAppIcon(*a, 128)};
-            if (!PostMessageW(g_ctl, WM_APP_ICONS, DATA_ICON, (LPARAM)m))
-                delete m;
+            }
+            job = std::move(g_iconQueue.front());
+            g_iconQueue.pop_front();
         }
-    }).detach();
+        if (g_stopping)
+            return;
+        std::shared_ptr<IconImage> icon;
+        try {
+            icon = g_calls.icon(*job.app, job.size);
+        } catch (...) {
+        }
+        // A referência vai junto: o app só pode ser desfeito na thread da interface.
+        auto* m = new IconMsg{std::move(job.app), std::move(icon), job.size};
+        if (!PostMessageW(g_ctl, WM_APP_ICONS, DATA_ICON, (LPARAM)m))
+            delete m;
+    }
+}
+
+static void AskIcon(const AppPtr& a, int size) {
+    {
+        std::lock_guard l(g_iconLock);
+        // Os do Dock, que está à vista, passam à frente dos do Iniciar.
+        auto at = size == kDockIconPx ? std::find_if(g_iconQueue.begin(), g_iconQueue.end(), [](const IconJob& j) { return j.size != kDockIconPx; })
+                                      : g_iconQueue.end();
+        g_iconQueue.insert(at, {a, size});
+        if (g_iconThreads < 2) {
+            g_iconThreads++;
+            std::thread(IconThread).detach();
+        }
+    }
+    g_iconReady.notify_one();
 }
 
 static IconImage* SmallIcon(const AppPtr& a) {
@@ -9625,19 +9674,10 @@ static IconImage* SmallIcon(const AppPtr& a) {
         return a->small.get();
     if (a->icon)
         return a->icon.get();
-    static bool started = false;
-    if (!started) {
-        started = true;
-        StartIconThread();
+    if (!a->asked) {
+        a->asked = true;
+        AskIcon(a, kStartIconPx);
     }
-    if (a->asked)
-        return nullptr;
-    a->asked = true;
-    {
-        std::lock_guard l(g_iconLock);
-        g_iconQueue.push_back(a);
-    }
-    g_iconReady.notify_one();
     return nullptr;
 }
 
@@ -9767,7 +9807,8 @@ static void LoadStartPins() {
             if (Lower(t) != L"start")
                 add(AppFromToken(t));
     static bool asked = false;
-    if (S.startMenu && !asked && !Wh_GetIntValue(L"startImported", 0)) {
+    // Só com a lista de apps: sem ela, os fixados importados seriam descartados.
+    if (S.startMenu && !asked && !Db.byAumid.empty() && !Wh_GetIntValue(L"startImported", 0)) {
         asked = true;
         ImportPins();
     }
@@ -10567,7 +10608,7 @@ static void ReloadApps() {
     last = now;
     std::thread([] {
         ComThread com;
-        auto* out = new AppDb(ReadApps());
+        auto* out = new AppDb(g_calls.apps());
         if (!PostMessageW(g_ctl, WM_APP_ICONS, DATA_APPS, (LPARAM)out))
             delete out;
     }).detach();
@@ -10618,12 +10659,41 @@ static void ToggleStart(bool spotlight) {
     UpdateWidgetVisibility();
 }
 
+static void UpdateForeground();
+
+// A lista de apps chegou (ou demorou demais): entram o Dock e, com ele, a saída da barra de
+// tarefas.
+static void AppsReady() {
+    g_appsPending = false;
+    KillTimer(g_ctl, TIMER_APPS);
+    g_resolved.clear();  // o que foi visto antes da lista só tinha o caminho do programa
+    g_pinsData.clear();
+    ApplySystemChanges();
+    LoadStartPins();
+    if (S.dock && G && !D.win.hwnd) {
+        CreateDock();
+        CheckTrash(true);
+    }
+    UpdateForeground();
+    SizeStart();
+    if (N.p.Open())
+        N.p.Paint();
+}
+
 static void OnStartData(int kind, LPARAM l) {
     switch (kind) {
         case DATA_ICON: {
             std::unique_ptr<IconMsg> m((IconMsg*)l);
-            m->app->small = m->icon;
-            break;
+            if (m->size != kDockIconPx) {
+                m->app->small = m->icon;
+                break;
+            }
+            m->app->dockIcon = m->icon ? App::NotAsked : App::NoIcon;
+            m->app->icon = std::move(m->icon);
+            for (auto& i : D.items)
+                if (i->app == m->app)
+                    DrawItem(*i);
+            return;
         }
         case DATA_PINS: {
             std::unique_ptr<std::vector<std::wstring>> m((std::vector<std::wstring>*)l);
@@ -10653,7 +10723,12 @@ static void OnStartData(int kind, LPARAM l) {
         }
         case DATA_APPS: {
             std::unique_ptr<AppDb> m((AppDb*)l);
-            if (!MergeApps(std::move(*m)))
+            bool changed = MergeApps(std::move(*m));
+            if (g_appsPending) {  // a primeira leitura, na partida
+                AppsReady();
+                return;
+            }
+            if (!changed)
                 return;
             g_resolved.clear();
             g_pinsData.clear();
@@ -10950,7 +11025,7 @@ static void CreateUi() {
         g_weatherStop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         std::thread(WeatherThread, S.city, g_ctl, g_weatherStop).detach();
     }
-    if (S.dock) {
+    if (S.dock && !g_appsPending) {  // na partida, o Dock espera a lista de apps
         CreateDock();
         CheckTrash(true);  // o Dock novo ainda não sabe se há itens
     }
@@ -11071,6 +11146,13 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     break;
                 case TIMER_REBUILD:
                     Rebuild();
+                    break;
+                case TIMER_APPS:
+                    KillTimer(h, TIMER_APPS);
+                    if (g_appsPending) {
+                        Wh_Log(L"A lista de apps demora: o Dock entra sem ela");
+                        AppsReady();
+                    }
                     break;
                 case TIMER_OSD:
                     KillTimer(h, TIMER_OSD);
@@ -11295,12 +11377,17 @@ static DWORD WINAPI UiThread(void*) {
     if (!g_ctl)
         return 1;
 
+    // A lista de apps é lida em outra thread, enquanto a barra aparece. O Dock entra quando
+    // ela chegar, e só então a barra de tarefas sai.
+    g_appsPending = true;
+    ReloadApps();
+    SetTimer(g_ctl, TIMER_APPS, 10000, nullptr);  // uma leitura presa não segura o Dock
+
     // No logon, o mod pode iniciar antes da barra de tarefas.
     for (int i = 0; i < 100 && !TaskbarWindow(); i++)
         Sleep(200);
 
     LoadSettings();
-    Db = ReadApps();  // demora: a barra de tarefas só sai quando a interface já pode entrar
     // Antes de ocultar a barra de tarefas, para perceber se ela reaparecer.
     const UINT fl = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS;
     HWINEVENTHOOK hooks[] = {
