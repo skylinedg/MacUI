@@ -1026,6 +1026,12 @@ static void DrawTrafficLights(Canvas& c, float x, float y, bool active, int hove
     }
 }
 
+// Onde o cursor de um campo cai, para quem o desenha em uma camada própria.
+struct Caret {
+    Rect r{}, clip{};
+    bool on = false;  // o piscar
+};
+
 // Campo de texto de uma linha.
 struct TextField {
     std::wstring s;
@@ -1162,7 +1168,8 @@ struct TextField {
         }
         return false;
     }
-    void Draw(Canvas& c, Rect r, float size, PCWSTR hint, bool focused, D2D1_COLOR_F ink, D2D1_COLOR_F dim) {
+    // Com `apart`, o cursor não entra no desenho: fica descrito ali.
+    void Draw(Canvas& c, Rect r, float size, PCWSTR hint, bool focused, D2D1_COLOR_F ink, D2D1_COLOR_F dim, Caret* apart = nullptr) {
         if (s.empty())
             c.Text(hint, {r.left + 3, r.top, r.right, r.bottom}, size, dim);
         // Um texto maior que o campo rola para manter o cursor à vista.
@@ -1175,7 +1182,9 @@ struct TextField {
         if (ax != x)
             c.Fill({std::min(ax, x), cy - hh, std::max(ax, x), cy + hh}, 3, C(kAccent, .35f));
         c.Text(s, {x0, r.top, x0 + full + 8, r.bottom}, size, ink);
-        if (focused && blink)
+        if (focused && apart)
+            *apart = {{x, cy - hh, x + 1.6f, cy + hh}, r, blink};
+        else if (focused && blink)
             c.dc->FillRectangle({x, cy - hh, x + 1.6f, cy + hh}, c.Brush(C(kAccent)).get());
         c.dc->PopAxisAlignedClip();
     }
@@ -5711,7 +5720,23 @@ struct Panel {
     wuc::SpriteVisual shadow{nullptr};
     Surface shadowSurf;
     PanelRoll roll;
-    float slid = 0;  // quanto a lista andou desde que a folha foi desenhada
+    float slid = 0;       // quanto a lista andou desde que a folha foi desenhada
+    float shadowFor = 0;  // o que a sombra em nove partes já desenhada representa (0: nada)
+    // O realce fica sob o conteúdo e o cursor, sobre ele.
+    PanelLayer lamp, caret;
+    struct Lamp {
+        Rect r, clip;
+        float radius;
+        bool pressable;  // escurece com o botão do mouse apertado
+        bool rolls;
+    };
+    std::vector<Lamp> lamps;
+    Caret caretAt;
+    struct Watch {
+        Rect r, clip;
+        bool on, rolls;
+    };
+    mutable std::vector<Watch> watched;  // o que o desenho perguntou sobre o mouse
     float w = 0, h = 0, radius = 20;
     int x = 0, y = 0;  // canto do vidro, em pixels de tela
     std::vector<Region> regs;
@@ -5726,7 +5751,18 @@ struct Panel {
     std::function<void()> lost;
 
     bool Open() const { return win.hwnd; }
-    bool Hover(const Rect& r) const { return Inside(r, mx, my) && Inside(clip, mx, my) && (!roll.drawing || Inside(roll.view, mx, my)); }
+    bool Under(const Rect& r, const Rect& in, bool rolls) const {
+        return rolls ? Inside(roll.view, mx, my) && Inside(r, mx, my + slid) : Inside(r, mx, my) && Inside(in, mx, my);
+    }
+    // Quem desenha outra coisa conforme o mouse pergunta aqui; o painel é redesenhado quando
+    // a resposta muda.
+    bool Hover(const Rect& r) const {
+        bool on = Under(r, clip, roll.drawing);
+        watched.push_back({r, clip, on, roll.drawing});
+        return on;
+    }
+    // Um realce simples sob o mouse, sem redesenhar nada: vale no lugar de pintar o fundo.
+    void Light(Rect r, float rad, bool pressable = false) { lamps.push_back({r, clip, rad, pressable, roll.drawing}); }
     bool Down(const Rect& r) const { return pressed && Hover(r); }
     RECT Bounds() const { return {x, y, x + (int)ceilf(w * g_scale), y + (int)ceilf(h * g_scale)}; }
 
@@ -5819,16 +5855,52 @@ struct Panel {
         if (!roll.draw || !roll.port)
             return;
         slid = *roll.scroll - roll.at;
-        if (fabsf(slid) > roll.margin || Hit() != hot) {
+        if (fabsf(slid) > roll.margin) {
             Paint();
             return;
         }
         MoveSheet(ClipRow(roll.view.top));
+        Moved(true);
+    }
+    void Glow() {
+        const Lamp* at = nullptr;
+        for (auto& l : lamps)
+            if (Under(l.r, l.clip, l.rolls))
+                at = &l;
+        if (!at) {
+            lamp.Hide();
+            return;
+        }
+        Rect r = at->r;
+        if (at->rolls)
+            r.top -= slid, r.bottom -= slid;
+        lamp.Show(win, false, r, at->rolls ? roll.view : at->clip, at->radius, pressed && at->pressable ? T.off : T.hover);
+    }
+    // O mouse ou a lista andaram: redesenha só se o desenho depende do ponto novo; senão,
+    // move o realce.
+    void Moved(bool scrolled = false) {
+        for (auto& was : watched)
+            if (Under(was.r, was.clip, was.rolls) != was.on) {
+                Paint();
+                return;
+            }
+        if (int i = Hit(); i != hot || scrolled) {
+            hot = i;
+            Glow();
+        }
+    }
+    void Blink(bool on) {
+        caretAt.on = on;
+        if (caret.vis)
+            caret.vis.IsVisible(on && caretAt.r.right > caretAt.r.left);
     }
     void Paint() {
         if (!win.hwnd)
             return;
         regs.clear();
+        lamps.clear();
+        watched.clear();
+        caretAt = {};
         roll.draw = nullptr;
         slid = 0;
         clip = {0, 0, w, h};
@@ -5842,6 +5914,13 @@ struct Panel {
         });
         PaintRoll();
         hot = Hit();
+        Glow();
+        if (caretAt.r.right > caretAt.r.left) {
+            caret.Show(win, true, caretAt.r, caretAt.clip, 0, C(kAccent));
+            Blink(caretAt.on);
+        } else {
+            caret.Hide();
+        }
     }
     void Place(float nw, float nh, int nx, int ny) {
         w = nw;
@@ -5853,22 +5932,58 @@ struct Panel {
         SetWindowPos(win.hwnd, nullptr, x - m, y - m, pw + 2 * m, ph + 2 * m, SWP_NOZORDER | SWP_NOACTIVATE);
         win.SetGlass((float)m, (float)m, (float)pw, (float)ph, radius * g_scale);
         win.content.Offset({(float)m, (float)m, 0});
-        shadowSurf.Draw(pw + 2 * m, ph + 2 * m, 1, [&](Canvas& c) {
+        Shade(pw, ph, m);
+    }
+    // A sombra é uma imagem em nove partes, como a do Dock: os cantos são desenhados uma vez
+    // e o meio se estica, para a altura mudar sem redesenhar as 17 camadas.
+    void Shade(int pw, int ph, int m) {
+        float rad = radius * g_scale;
+        // Onde as bordas passam a ser retas.
+        int side = (int)ceilf(m + rad) + 2, top = (int)ceilf(m + 8 * g_scale + rad) + 2, bottom = (int)ceilf(m - 6 * g_scale + rad) + 2;
+        int sw = 2 * side + 8, sh = top + bottom + 8;
+        bool nine = pw + 2 * m >= sw && ph + 2 * m >= sh;  // um painel minúsculo é desenhado inteiro
+        float key = nine ? (radius * 1000 + g_scale) * (T.dark ? -1 : 1) : 0;
+        shadow.Size({(float)pw + 2 * m, (float)ph + 2 * m});
+        if (nine && key == shadowFor)
+            return;
+        shadowFor = key;
+        int iw = nine ? sw : pw + 2 * m, ih = nine ? sh : ph + 2 * m;
+        shadowSurf.Draw(iw, ih, 1, [&](Canvas& c) {
             for (int i = 16; i >= 0; i--) {
                 float e = i * 2.1f * g_scale;
-                c.Fill({m - e, m - e + 8 * g_scale, m + pw + e, m + ph + e + 6 * g_scale}, radius * g_scale + e, C(0x020A18, T.dark ? .018f : .0115f));
+                c.Fill({m - e, m - e + 8 * g_scale, iw - m + e, ih - m + e + 6 * g_scale}, rad + e, C(0x020A18, T.dark ? .018f : .0115f));
             }
         });
-        shadow.Size({(float)pw + 2 * m, (float)ph + 2 * m});
-        shadow.Brush(G->comp.CreateSurfaceBrush(shadowSurf.s));
+        auto image = G->comp.CreateSurfaceBrush(shadowSurf.s);
+        if (!nine) {
+            shadow.Brush(image);
+            return;
+        }
+        image.Stretch(wuc::CompositionStretch::Fill);  // exigido pelo NineGridBrush
+        auto parts = G->comp.CreateNineGridBrush();
+        parts.Source(image);
+        parts.LeftInset((float)side);
+        parts.RightInset((float)side);
+        parts.TopInset((float)top);
+        parts.BottomInset((float)bottom);
+        shadow.Brush(parts);
+    }
+    // O que pertence à janela do painel, e não sobrevive a ela.
+    void Forget() {
+        shadowSurf = {};
+        roll = {};
+        shadowFor = 0;
+        lamp = {};
+        caret = {};
+        lamps.clear();
+        watched.clear();
     }
     void Show(float nw, float nh, int nx, int ny, bool focus);
     void Close() {
         if (win.hwnd)
             FadeOut(win);
         shadow = nullptr;
-        shadowSurf = {};
-        roll = {};
+        Forget();
         regs.clear();
         down = {};
         pressed = dragging = false;
@@ -5942,14 +6057,14 @@ static LRESULT PanelProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             locate(l);
             if (p->dragging)
                 drag();
-            else if (int i = p->Hit(); i != p->hot)
-                p->Paint();
+            else
+                p->Moved();
             return 0;
         }
         case WM_MOUSELEAVE:
             if (!p->dragging) {
                 p->mx = p->my = -1;
-                p->Paint();
+                p->Moved();
             }
             return 0;
         case WM_LBUTTONDOWN:
@@ -6030,7 +6145,7 @@ void Panel::Show(float nw, float nh, int nx, int ny, bool focus) {
     win.Attach(h_);
     win.SetTint(T.panel);
     SetWindowLongPtrW(h_, GWLP_USERDATA, (LONG_PTR)this);
-    roll = {};
+    Forget();
     shadow = G->comp.CreateSpriteVisual();
     win.root.Children().InsertAtBottom(shadow);
     Place(nw, nh, nx, ny);
@@ -10599,8 +10714,10 @@ static void FileMenu(const std::wstring& path, const std::wstring& link) {
 static void AppCell(Canvas& c, const AppPtr& a, float x, float y, bool sel) {
     Panel& p = N.p;
     Rect r{x + 3, y + 1, x + kCell - 3, y + kCellH - 3};
-    if (p.Hover(r) || sel)
+    if (sel)
         c.Fill(r, 13, p.Down(r) ? T.off : T.hover);
+    else
+        p.Light(r, 13, true);
     float t = 56, tx = x + (kCell - t) / 2;
     AppTile(c, a, {tx, y + 8, tx + t, y + 8 + t});
     c.Center(a->name, {x + 7, y + 67, x + kCell - 7, y + 88}, 12, T.text);
@@ -10609,8 +10726,10 @@ static void AppCell(Canvas& c, const AppPtr& a, float x, float y, bool sel) {
 
 static void HitRow(Canvas& c, const Hit& h, Rect r, bool sel) {
     Panel& p = N.p;
-    if (sel || p.Hover(r))
-        c.Fill(r, 11, sel ? C(kAccent) : T.hover);
+    if (sel)
+        c.Fill(r, 11, C(kAccent));
+    else
+        p.Light(r, 11);
     auto col = sel ? C(0xFFFFFF) : T.text;
     Rect ic{r.left + 9, r.top + 6, r.left + 41, r.bottom - 6};
     if (h.app)
@@ -10713,8 +10832,7 @@ static float PaintList(Canvas& c, float W, float top, float x0, bool searching, 
                 float half = (W - 48) / 2;
                 int column = (int)i % 2, row = (int)i / 2;
                 Rect r{24 + column * half, y + row * 50.f, 24 + (column + 1) * half - 4, y + row * 50.f + 47};
-                if (p.Hover(r))
-                    c.Fill(r, 11, T.hover);
+                p.Light(r, 11);
                 if (f.icon)
                     DrawBitmap(c, *f.icon, {r.left + 10, r.top + 8, r.left + 41, r.top + 39});
                 c.Text(f.name, {r.left + 51, r.top + 6, r.right - 8, r.top + 25}, 13, T.text, 500);
@@ -10734,7 +10852,7 @@ static void PaintStart(Canvas& c) {
     bool searching = !N.q.s.empty();
     if (N.spot) {
         c.Icon(L"\uE721", {14, 0, 50, 57}, 20, T.dim);
-        N.q.Draw(c, {56, 0, W - 20, 57}, 21, Tr(L"Buscar", L"Search"), true, T.text, T.dim);
+        N.q.Draw(c, {56, 0, W - 20, 57}, 21, Tr(L"Buscar", L"Search"), true, T.text, T.dim, &p.caretAt);
         if (searching) {
             c.HLine(0, W, 58, T.line);
             auto v = Results();
@@ -10749,7 +10867,8 @@ static void PaintStart(Canvas& c) {
     c.Fill(box, 11, T.dark ? C(0xFFFFFF, .10f) : C(0xFFFFFF, .72f));
     c.Stroke({box.left + .5f, box.top + .5f, box.right - .5f, box.bottom - .5f}, 10.5f, searching ? C(kAccent, .75f) : T.line, searching ? 1.6f : 1);
     c.Icon(L"\uE721", {box.left + 6, box.top, box.left + 38, box.bottom}, 14.5f, T.dim);
-    N.q.Draw(c, {box.left + 40, box.top, box.right - 40, box.bottom - 1}, 14.5f, Tr(L"Buscar apps, ajustes e arquivos", L"Search apps, settings and files"), true, T.text, T.dim);
+    N.q.Draw(c, {box.left + 40, box.top, box.right - 40, box.bottom - 1}, 14.5f, Tr(L"Buscar apps, ajustes e arquivos", L"Search apps, settings and files"), true, T.text, T.dim,
+             &p.caretAt);
     if (searching) {
         Rect x{box.right - 32, box.top + 7, box.right - 8, box.top + 31};
         c.Dot((x.left + x.right) / 2, (x.top + x.bottom) / 2, 8.5f, T.dim);
@@ -10779,8 +10898,7 @@ static void PaintStart(Canvas& c) {
     c.HLine(0, W, foot, T.line);
     float nw = std::min(TextWidth(N.user, 13.5f, 500), 260.f);
     Rect u{18, foot + 9, 18 + 48 + nw + 12, H - 9};
-    if (p.Hover(u))
-        c.Fill(u, 11, T.hover);
+    p.Light(u, 11);
     Rect face{u.left + 6, foot + 14, u.left + 36, foot + 44};
     if (N.face)
         c.Clip(face, 15, [&] { DrawBitmap(c, *N.face, face, true); });
@@ -10797,8 +10915,7 @@ static void PaintStart(Canvas& c) {
     } btn[] = {{L"\uE8B7", [] { Launch(L"shell:::{f874310e-b6b7-47dc-bc84-b9e6b38f5903}"); }}, {L"\uE713", [] { Launch(L"ms-settings:"); }}, {L"\uE7E8", [] { PowerMenu(N.p.w - 40, N.p.h - 52); }}};
     for (int i = 0; i < 3; i++) {
         Rect r{W - 138 + i * 40.f, foot + 11, W - 102 + i * 40.f, H - 11};
-        if (p.Hover(r))
-            c.Fill(r, 10, T.hover);
+        p.Light(r, 10);
         c.Icon(btn[i].glyph, r, 16.5f, T.text);
         p.Add(r, btn[i].act);
     }
@@ -10837,8 +10954,11 @@ static void ScrollTo(float v) {
 
 static void StartKey(UINT m, WPARAM w) {
     if (m == WM_TIMER) {
-        if (w == 1)
+        if (w == 1) {  // só a camada do cursor
             N.q.blink = !N.q.blink;
+            N.p.Blink(N.q.blink);
+            return;
+        }
         N.p.Paint();
         return;
     }

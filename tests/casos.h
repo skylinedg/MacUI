@@ -1137,6 +1137,52 @@ CASO(dock_amplia_nos_quadros) {
     CONFERE(DockParado() && D.mag == 0 && D.slide == 1);
 }
 
+CASO(iniciar_parado_nao_redesenha) {
+    ComIlha ui;
+    ToggleStart(false);
+    ambiente::Esperar(100);
+    static int desenhos;
+    N.p.paint = [](Canvas& c) {
+        desenhos++;
+        PaintStart(c);
+    };
+    N.p.Paint();
+    CONFERE(N.p.caret.vis && N.p.caret.vis.IsVisible());
+    desenhos = 0;
+    // O cursor pisca em uma camada própria.
+    int acesos = 0, apagados = 0;
+    for (ULONGLONG t = GetTickCount64(); GetTickCount64() - t < 1800;) {
+        ambiente::Esperar(40);
+        (N.p.caret.vis.IsVisible() ? acesos : apagados)++;
+    }
+    CONFERE(acesos > 5 && apagados > 5);
+    IGUAL(desenhos, 0);
+    // O mouse sobre um app acende o realce sem redesenhar; clicado, escurece.
+    auto centro = [](const Region& r) { return MAKELPARAM((int)(((r.r.left + r.r.right) / 2 + kMargin) * g_scale), (int)(((r.r.top + r.r.bottom) / 2 - N.p.slid + kMargin) * g_scale)); };
+    int app = -1;
+    for (int i = 0; i < (int)N.p.regs.size() && app < 0; i++)
+        if (N.p.regs[i].rolls)
+            app = i;
+    CONFERE(app >= 0);
+    SendMessageW(N.p.win.hwnd, WM_MOUSEMOVE, 0, centro(N.p.regs[app]));
+    CONFERE(N.p.lamp.vis && N.p.lamp.vis.IsVisible());
+    IGUAL(desenhos, 0);
+    auto onde = N.p.lamp.vis.Offset();
+    CONFERE(app + 1 < (int)N.p.regs.size());
+    SendMessageW(N.p.win.hwnd, WM_MOUSEMOVE, 0, centro(N.p.regs[app + 1]));
+    CONFERE(N.p.lamp.vis.IsVisible() && N.p.lamp.vis.Offset().x > onde.x);
+    SendMessageW(N.p.win.hwnd, WM_MOUSELEAVE, 0, 0);
+    CONFERE(!N.p.lamp.vis.IsVisible());
+    IGUAL(desenhos, 0);
+    // Mudar a altura usa a mesma sombra.
+    float sombra = N.p.shadowFor;
+    CONFERE(sombra != 0);
+    N.p.Place(N.p.w, N.p.h - 60, N.p.x, N.p.y);
+    CONFERE(N.p.shadowFor == sombra && N.p.shadow.Size().y > 0);
+    CloseStart();
+    CONFERE(!N.p.lamp.vis && !N.p.caret.vis && N.p.shadowFor == 0);
+}
+
 CASO(iniciar_rola_sem_redesenhar) {
     ComIlha ui;
     falso::S().animacoes = true;
@@ -1149,7 +1195,6 @@ CASO(iniciar_rola_sem_redesenhar) {
         desenhos++;
         PaintStart(c);
     };
-    KillTimer(N.p.win.hwnd, 1);  // o cursor piscando também redesenha
     N.p.Paint();
     CONFERE(N.limit > 300 && N.p.roll.port && N.p.roll.thumb.vis.IsVisible());
     float topo = N.p.roll.sheet.Offset().y, barra = N.p.roll.thumb.vis.Offset().y;
@@ -2976,7 +3021,7 @@ inline int Rodar(const wchar_t* mod) {
         g_locked = g_screenOff = g_fullscreen = false;
         g_appsPending = false;
         g_readings.clear();
-        Q.closedAt = 0;
+        Q.closedAt = N.closedAt = 0;
         N.q = {};
         N.hits.clear();
         N.files.clear();
