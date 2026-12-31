@@ -1137,6 +1137,32 @@ CASO(dock_amplia_nos_quadros) {
     CONFERE(DockParado() && D.mag == 0 && D.slide == 1);
 }
 
+CASO(dock_lixeira_avisa) {
+    WCHAR temp[MAX_PATH];
+    GetTempPathW(MAX_PATH, temp);
+    std::wstring pasta = std::wstring(temp) + L"macui-teste-lixeira-" + std::to_wstring(GetCurrentProcessId());
+    CreateDirectoryW(pasta.c_str(), nullptr);
+    ambiente::C().lixeiras = {{pasta, 1, true}};  // no lugar das lixeiras de verdade
+    {
+        ComIlha ui;
+        CheckTrash(true);
+        CONFERE(Aguardar(3000, [] { return g_trashWatch.size() == 1; }) < 3000);
+        ambiente::Esperar(300);
+        falso::S().consultasLixeira = 0;
+        HANDLE f = CreateFileW((pasta + L"\\$R000001.txt").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr);
+        CONFERE(f != INVALID_HANDLE_VALUE);
+        CloseHandle(f);
+        CONFERE(Aguardar(3000, [] { return falso::S().consultasLixeira >= 1; }) < 2000);  // bem antes da próxima verificação
+        ambiente::Esperar(300);
+        falso::S().consultasLixeira = 0;
+        DeleteFileW((pasta + L"\\$R000001.txt").c_str());  // esvaziar também avisa
+        CONFERE(Aguardar(3000, [] { return falso::S().consultasLixeira >= 1; }) < 2000);
+        DestroyDock();
+        CONFERE(g_trashWatch.empty());
+    }
+    RemoveDirectoryW(pasta.c_str());
+}
+
 CASO(iniciar_parado_nao_redesenha) {
     ComIlha ui;
     ToggleStart(false);

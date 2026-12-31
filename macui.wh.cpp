@@ -1214,13 +1214,13 @@ struct Theme {
     D2D1_COLOR_F tile, tileHot, off, edge;  // blocos e bordas dos painéis
 } T;
 
-enum { WM_APP_STOP = WM_APP + 1, WM_APP_REBUILD, WM_APP_APPBAR, WM_APP_RUN, WM_APP_WEATHER, WM_APP_REFRESH, WM_APP_TRASH, WM_APP_SYS, WM_APP_HOTKEY, WM_APP_ICONS, WM_APP_DONE,
+enum { WM_APP_STOP = WM_APP + 1, WM_APP_REBUILD, WM_APP_APPBAR, WM_APP_RUN, WM_APP_WEATHER, WM_APP_REFRESH, WM_APP_TRASH, WM_APP_SYS, WM_APP_HOTKEY, WM_APP_ICONS, WM_APP_DONE, WM_APP_BIN, WM_APP_BINS,
        WM_APP_ISLAND, WM_APP_SOUND, WM_APP_NET, WM_APP_BLUETOOTH, WM_APP_RADIO, WM_APP_MEDIA,  // os cinco últimos: avisos do Windows
        WM_APP_NEWS,     // o que outra thread descobriu para a ilha
        WM_APP_FRAME };  // um quadro novo, enquanto o Dock se amplia ou o Iniciar rola
 enum { TIMER_STATUS = 1, TIMER_WINDOWS, TIMER_SLIDE, TIMER_GUARD, TIMER_REBUILD, TIMER_OSD, TIMER_SYS, TIMER_CLOCK, TIMER_NET, TIMER_RECHECK,
        TIMER_ISLAND, TIMER_ISLAND_HOVER, TIMER_ISLAND_SHAPE, TIMER_NOTICE,
-       TIMER_NOTE, TIMER_NOTE_AGAIN, TIMER_NOTE_WIPE, TIMER_INVITE, TIMER_APPS };
+       TIMER_NOTE, TIMER_NOTE_AGAIN, TIMER_NOTE_WIPE, TIMER_INVITE, TIMER_APPS, TIMER_BIN };
 
 // O temporizador lento só garante o que os avisos e os ganchos não cobrem: um aviso
 // perdido, a barra de tarefas que volta sem avisar, a Lixeira e o modo por horário. A 5 s,
@@ -4917,32 +4917,33 @@ static std::wstring UserSid() {
 
 // Consultar a Lixeira lê um arquivo por item apagado e pode acordar discos parados. Por
 // isso roda em outra thread e, a menos que `force` peça, só quando a pasta dela mudou.
-static void CheckTrash(bool force) {
-    static std::atomic<bool> running, forced;
-    static int calls = 0;
-    if (force || calls++ % 20 == 0)
-        forced = true;
-    if (running.exchange(true))
-        return;
-    std::thread([] {
-        static const std::wstring sid = UserSid();
-        static ULONGLONG seen = 0;
-        ULONGLONG stamp = 1;
-        DWORD drives = GetLogicalDrives();
-        for (int i = 0; i < 26; i++) {
-            std::wstring root = std::wstring(1, (WCHAR)(L'A' + i)) + L":\\";
-            WIN32_FILE_ATTRIBUTE_DATA fa;
-            if (drives >> i & 1 && GetDriveTypeW(root.c_str()) == DRIVE_FIXED && GetFileAttributesExW((root + L"$Recycle.Bin\\" + sid).c_str(), GetFileExInfoStandard, &fa))
-                stamp = stamp * 31 + ((ULONGLONG)fa.ftLastWriteTime.dwHighDateTime << 32 | fa.ftLastWriteTime.dwLowDateTime);
-        }
-        SHQUERYRBINFO rb{sizeof rb};
-        if ((forced.exchange(false) || stamp != seen) && SUCCEEDED(SHQueryRecycleBinW(nullptr, &rb))) {
-            seen = stamp;
-            PostMessageW(g_ctl, WM_APP_TRASH, rb.i64NumItems > 0, 0);
-        }
-        running = false;
-    }).detach();
+// Uma lixeira do usuário: a pasta dele na unidade e quando ela mudou pela última vez.
+struct TrashBin {
+    std::wstring folder;
+    ULONGLONG changed;
+    // Só a unidade do Windows é vigiada: manter uma pasta aberta em um disco externo
+    // impediria a remoção segura dele.
+    bool watch;
+};
+
+static std::vector<TrashBin> ReadTrashBins() {
+    static const std::wstring sid = UserSid();
+    WCHAR windows[MAX_PATH]{};
+    GetWindowsDirectoryW(windows, MAX_PATH);
+    std::vector<TrashBin> out;
+    DWORD drives = GetLogicalDrives();
+    for (int i = 0; i < 26; i++) {
+        std::wstring root = std::wstring(1, (WCHAR)(L'A' + i)) + L":\\";
+        WIN32_FILE_ATTRIBUTE_DATA fa;
+        if (drives >> i & 1 && GetDriveTypeW(root.c_str()) == DRIVE_FIXED && GetFileAttributesExW((root + L"$Recycle.Bin\\" + sid).c_str(), GetFileExInfoStandard, &fa))
+            out.push_back({root + L"$Recycle.Bin\\" + sid, (ULONGLONG)fa.ftLastWriteTime.dwHighDateTime << 32 | fa.ftLastWriteTime.dwLowDateTime,
+                           towupper(windows[0]) == root[0]});
+    }
+    return out;
 }
+
+static void CheckTrash(bool force);
+static void WatchTrash(const std::vector<TrashBin>& bins);
 
 std::vector<HWND> g_appWindows;  // as que o Dock já conhece
 
@@ -5300,6 +5301,7 @@ static void CreateDock() {
 }
 
 static void DestroyDock() {
+    WatchTrash({});
     if (D.appbar) {
         APPBARDATA d{sizeof d};
         d.hWnd = D.hit;
@@ -7038,6 +7040,7 @@ struct SystemCalls {
     void (*watchToasts)(bool on);
     bool (*present)();
     // A lista de apps e os ícones, lidos em outras threads.
+    std::vector<TrashBin> (*bins)();
     AppDb (*apps)();
     std::shared_ptr<IconImage> (*icon)(const App&, int size);
 };
@@ -7049,7 +7052,76 @@ static bool ReadOutput(AudioEnd& o);
 static bool ReadDrive(wchar_t letter, std::wstring& label);
 SystemCalls g_calls = {{ReadWifi, ReadNetworks, ReadBluetoothRadio, ReadDevices, ReadAirplane, ReadQuiet, ReadBright, ReadOutputs, ReadMedia},
                        SetWifi, SetBluetooth, SendMedia, WatchRadio, WatchMedia, WatchDevices, ReadBatteries, ReadLink, ReadOutput, ReadDrive,
-                       ReadNotes, RemoveNote, WatchToasts, PersonPresent, ReadApps, LoadAppIcon};
+                       ReadNotes, RemoveNote, WatchToasts, PersonPresent, ReadTrashBins, ReadApps, LoadAppIcon};
+
+// A lixeira: o sistema de arquivos avisa quando algo entra ou sai da unidade do Windows, e o
+// ícone muda na hora. A verificação de tempos em tempos continua como era, para as outras
+// unidades e para quando o aviso não vem.
+struct TrashWatch {
+    std::wstring folder;
+    HANDLE change = nullptr, wait = nullptr;
+};
+std::vector<TrashWatch> g_trashWatch;  // só na thread da interface
+
+// Cada vigia avisa uma vez só e é refeita depois da consulta: uma pasta que sumisse ficaria
+// avisando sem parar.
+static void CALLBACK TrashChanged(void*, BOOLEAN) {
+    PostMessageW(g_ctl, WM_APP_BIN, 0, 0);
+}
+
+static void WatchTrash(const std::vector<TrashBin>& bins) {
+    std::vector<std::wstring> folders;
+    for (auto& b : bins)
+        if (b.watch)
+            folders.push_back(b.folder);
+    if (folders.size() == g_trashWatch.size() && std::equal(folders.begin(), folders.end(), g_trashWatch.begin(), [](auto& a, auto& b) { return a == b.folder; }))
+        return;
+    for (auto& w : g_trashWatch) {
+        if (w.wait)
+            UnregisterWaitEx(w.wait, INVALID_HANDLE_VALUE);  // espera o que estiver em andamento
+        if (w.change)
+            FindCloseChangeNotification(w.change);
+    }
+    g_trashWatch.clear();
+    for (auto& folder : folders) {
+        TrashWatch w{folder};
+        HANDLE c = FindFirstChangeNotificationW(folder.c_str(), FALSE, FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME);
+        if (c != INVALID_HANDLE_VALUE) {
+            w.change = c;
+            if (!RegisterWaitForSingleObject(&w.wait, c, TrashChanged, nullptr, INFINITE, WT_EXECUTEONLYONCE))
+                w.wait = nullptr;
+        }
+        g_trashWatch.push_back(std::move(w));
+    }
+}
+
+static void CheckTrash(bool force) {
+    static std::atomic<bool> running, forced;
+    static int calls = 0;
+    if (force || calls++ % 20 == 0)
+        forced = true;
+    if (running.exchange(true))
+        return;
+    std::thread([] {
+        static ULONGLONG seen = 0;
+        auto bins = g_calls.bins();
+        ULONGLONG stamp = 1;
+        for (auto& b : bins)
+            stamp = stamp * 31 + b.changed;
+        auto* list = new std::vector<TrashBin>(std::move(bins));
+        if (!PostMessageW(g_ctl, WM_APP_BINS, 0, (LPARAM)list))
+            delete list;
+        SHQUERYRBINFO rb{sizeof rb};
+        bool asked = forced.exchange(false);
+        if ((asked || stamp != seen) && SUCCEEDED(SHQueryRecycleBinW(nullptr, &rb))) {
+            seen = stamp;
+            PostMessageW(g_ctl, WM_APP_TRASH, rb.i64NumItems > 0, 0);
+        }
+        running = false;
+        if (forced)  // um aviso chegou durante a consulta
+            PostMessageW(g_ctl, WM_APP_BIN, 0, 0);
+    }).detach();
+}
 
 // O que as outras threads descobriram, à espera da thread da interface.
 std::mutex g_newsLock;
@@ -11577,6 +11649,11 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 case TIMER_REBUILD:
                     Rebuild();
                     break;
+                case TIMER_BIN:
+                    KillTimer(h, TIMER_BIN);
+                    WatchTrash({});  // a consulta devolve as pastas, e as vigias voltam
+                    CheckTrash(true);
+                    break;
                 case TIMER_APPS:
                     KillTimer(h, TIMER_APPS);
                     if (g_appsPending) {
@@ -11752,6 +11829,15 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             RefreshDock();
             CheckTrash(true);
             return 0;
+        case WM_APP_BIN:  // esvaziar são muitos avisos seguidos: consulta quando pararem
+            SetTimer(h, TIMER_BIN, 300, nullptr);
+            return 0;
+        case WM_APP_BINS: {
+            std::unique_ptr<std::vector<TrashBin>> bins((std::vector<TrashBin>*)l);
+            if (D.win.hwnd)
+                WatchTrash(*bins);
+            return 0;
+        }
         case WM_APP_TRASH:
             if (D.win.hwnd && D.trashFull != !!w) {
                 D.trashFull = w;

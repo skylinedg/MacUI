@@ -43,6 +43,7 @@ struct Central {
     std::vector<uint32_t> dispensados;
     std::atomic<int> leiturasAvisos, pedidosAcesso, vigiaAvisos;
     std::atomic<bool> presente;  // há alguém olhando, sem Não Perturbe
+    std::vector<TrashBin> lixeiras;  // as pastas vigiadas: nenhuma lixeira de verdade
     // A lista de apps e os ícones, lidos em outras threads: nada do computador é lido.
     AppDb apps;  // o que a leitura da lista vai devolver
     std::atomic<DWORD> atrasoApps, atrasoIcone;
@@ -98,6 +99,7 @@ inline void SistemaFalso() {
     C().dispensados.clear();
     C().leiturasAvisos = C().pedidosAcesso = C().vigiaAvisos = 0;
     C().presente = false;
+    C().lixeiras.clear();
     C().apps = AppDb();
     C().atrasoApps = C().atrasoIcone = 0;
     C().leiturasApps = C().leiturasIcone = 0;
@@ -170,6 +172,10 @@ inline void SistemaFalso() {
                },
                [](bool on) { C().vigiaAvisos = on; },
                []() { return C().presente.load(); },
+               []() {
+                   std::lock_guard l(C().trava);
+                   return C().lixeiras;
+               },
                []() {
                    C().leiturasApps++;
                    Demorar(C().atrasoApps);
