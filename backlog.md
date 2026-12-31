@@ -38,7 +38,7 @@ A ilha depende de duas peças que também melhoram o resto do mod: animação fe
 | Etapa | Itens | Por que nesta ordem |
 | --- | --- | --- |
 | 1. Base segura (feita) | Q-1, Q-2, C-1, C-2, C-3, D-11 | Um push no `main` já chega a quem instala. Vale proteger isso antes de mudanças grandes |
-| 2. Ilha, primeira entrega | D-3 (feito na 2.5), I-1, I-2 | Já entrega mídia, volume, Bluetooth, bateria e rede com animação |
+| 2. Ilha, primeira entrega | D-3 (feito na 2.5), I-1 (feito na 2.6), I-2 | Já entrega mídia, volume, Bluetooth, bateria e rede com animação |
 | 3. Ilha com notificações | I-3 (Q-3 já feito) | Parte com mais risco técnico, isolada das outras |
 | 4. Fluidez | D-1, D-2, D-4 (feito na 2.5), D-5 | Leva a técnica de animação da ilha ao Dock e aos painéis |
 | 5. Uso diário | F-2, F-8, F-9, F-19 (feito na 2.5), F-1 | Ganhos visíveis em telas que já existem |
@@ -74,6 +74,22 @@ Medido em 25/12/2026, sem instalar: a interface parada em uma área de trabalho 
 | Threads | 10 e 8 | 11 e 10 |
 
 No teste de uso, que abre o Iniciar, a Central e os menus oito vezes, a memória depois da última volta variou, entre uma execução e outra, de 64 a 69 MB (32 bits) e de 70 a 79 MB (64 bits) na 2.4.4, e de 66 a 69 MB e de 70 a 79 MB na 2.5, sem crescer com as voltas. A interface passou a ter uns 7 objetos USER a mais, que surgem quando as threads de leitura entregam o resultado e também não crescem (provavelmente o contexto de entrada de cada thread).
+
+### Antes e depois da 2.6
+
+Medido em 31/12/2026, sem instalar, no mesmo modo da tabela acima, com duas diferenças: janelas de 60 segundos e a mídia sempre fictícia. Duas voltas alternadas, 32 bits. A 2.5 não mostra nada em nenhum dos cenários, e por isso a coluna dela junta as seis medidas.
+
+| Por minuto | 2.5 | 2.6, ilha oculta | 2.6, compacta sem onda | 2.6, compacta com a onda |
+| --- | --- | --- | --- | --- |
+| Temporizadores que acordam a interface | 13 a 18 | 13 e 13 | 13 e 18 | 13 e 13 |
+| Trocas de contexto da thread da interface | 66 a 167 | 75 e 74 | 94 e 149 | 107 e 110 |
+| CPU do processo | 0 a 47 ms | 63 e 63 ms | 0 e 109 ms | 16 e 31 ms |
+| Ciclos do processo | 43 a 74 milhões | 102 e 49 milhões | 69 e 92 milhões | 67 e 78 milhões |
+| Memória privada | 20,1 a 22,0 MB | 21,3 e 21,5 MB | 25,4 e 25,0 MB | 25,3 e 25,3 MB |
+
+A ilha não acrescenta temporizador nem consulta periódica: a mídia chega por avisos do Windows. O contador de CPU anda de 16 em 16 ms, e o maior valor visto, 109 ms por minuto, é menos de 0,2% de um núcleo. Com a ilha à vista, o processo usa cerca de 4 MB a mais.
+
+A onda é animada pelo compositor e não gasta CPU do MacUI, mas faz o Windows montar um quadro a cada atualização da tela enquanto a música toca. Medido no `dwm.exe` (31/12/2026, com o computador em uso, quatro voltas alternadas de 5 segundos): o CPU ficou igual com a onda parada ou em movimento (cerca de 184 ms por segundo nos dois, dominado pelo resto do computador), e a placa de vídeo passou de 0% para 7,7% de um motor. É um teto, porque inclui o trabalho da captura usada na medição. A onda para quando a música pausa, quando a ilha some (tela cheia, tela bloqueada) e com a tela apagada. Em degraus de 30 por segundo o uso seria de 5,8%, ganho pequeno para uma onda menos fluida, e por isso ficou contínua.
 
 ### Teste de viabilidade da ilha
 
@@ -134,13 +150,25 @@ Prioridade entre eventos: ação do usuário (volume), alerta (bateria fraca), n
 
 Limites da prova: mede o que o compositor do Windows montou, não o que o monitor exibiu; uma forma só, sem carga na máquina.
 
+**Feito na 2.6.**
+
+- **Decisões:** preta nos dois modos; oculta em repouso, com a opção `islandAlways` de deixar a cápsula à vista; ligada para quem atualiza, com a opção `island` para desligar. Com a barra de menus desligada não há ilha, e o indicador de volume é o de antes.
+- **Espaço na barra:** o meio é reservado sempre no tamanho compacto, para a barra não mudar quando a música começa. Primeiro o nome do app é encurtado; depois os últimos menus vão para **»**; do lado direito, o relógio perde a data e saem os ícones cujas funções estão na Central.
+- **Mídia:** `WatchMedia` assina os avisos da sessão atual. Música nunca ouvida não aparece; pausada, fica 30 segundos.
+
+**Ritmo da ilha real, medido sem nada na tela** (31/12/2026): em uma área de trabalho isolada, `GraphicsCaptureItem.CreateFromVisual` entrega cada quadro que o compositor desenha do visual (precisa de `MinUpdateInterval`, senão para em 60 por segundo). Em todas as transições, intervalo mediano de 4,17 ms (240 Hz) e maior passo de 8 px a 150%. Trocando o destino no meio, a largura segue no mesmo sentido, desacelera e volta, sem salto, com um intervalo de 12 ms (dois quadros) na troca. O primeiro quadro aparece 20 a 36 ms depois do comando. Em uma das seis passagens para o aviso de volume houve um intervalo de 34 ms, que não se repetiu na segunda rodada. É o que o compositor montou, não o que o monitor exibiu.
+
+Para as próximas etapas: um aviso novo entra com `g_island.Publish` seguido de `IslandUpdate(true)`; `IslandNews` é o ponto que recebe os avisos do sistema; o estado `Event` em `DrawIsland` e a largura em `IslandSize` hoje só desenham o volume, e precisam passar a escolher pelo grupo do evento. A fila já trata prioridade, interrupção, agrupamento e teto.
+
+Não conferido: a troca de sessão entre dois apps de mídia de verdade (só com dados falsos), e a ilha instalada pelo Windhawk.
+
 Pronto quando:
-- [ ] As transições acompanham a taxa da tela e podem ser interrompidas no meio sem salto.
-- [ ] Nenhuma sobreposição com os menus em 1366x768 a 100% e em 2560x1600 a 150%.
-- [ ] Some em tela cheia, junto com a barra.
-- [ ] Cliques fora da cápsula chegam ao app que está atrás.
-- [ ] Conferida por imagem nos modos claro e escuro.
-- [ ] Parada, não aumenta de forma perceptível a CPU medida acima.
+- [x] As transições acompanham a taxa da tela e podem ser interrompidas no meio sem salto. (Ritmo acima.)
+- [x] Nenhuma sobreposição com os menus em 1366x768 a 100% e em 2560x1600 a 150%. (Caso `ilha_barra_sem_sobreposicao` e imagem `ilha_barra_nome_longo`.)
+- [x] Some em tela cheia, junto com a barra. (Teste de uso, com as animações, e caso `ilha_tela_cheia_e_bloqueada`.)
+- [x] Cliques fora da cápsula chegam ao app que está atrás. (Teste de uso, com `WindowFromPoint` ao redor da cápsula e do cartão.)
+- [x] Conferida por imagem nos modos claro e escuro. (Imagens `ilha_*`.)
+- [x] Parada, não aumenta de forma perceptível a CPU medida acima. (Tabela da 2.6.)
 
 ### I-2. Dispositivos, energia e rede
 

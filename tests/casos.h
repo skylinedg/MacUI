@@ -1040,6 +1040,29 @@ CASO(ilha_sem_titulo_e_texto_estranho) {
     CONFERE(g_track.title.find(L'\n') == std::wstring::npos && g_track.title.find(L'\t') == std::wstring::npos);
 }
 
+CASO(ilha_troca_de_sessao) {
+    ComIlha ui;
+    CONFERE(Vista(IslandView::Compact));
+    std::wstring chave = I.key;
+    SysState s = ficticio::Sistema();
+    s.title = L"Outra faixa";
+    s.artist = L"Outro app";
+    s.source = L"Outro.App";
+    s.art = nullptr;  // e sem capa: a do app anterior não pode ficar
+    IslandMedia(s);
+    IslandUpdate(true);
+    IGUAL(g_track.title, L"Outra faixa");
+    IGUAL(g_track.source, L"Outro.App");
+    CONFERE(!g_track.art);
+    CONFERE(I.key != chave);  // o conteúdo novo aparece enquanto o antigo some
+    IGUAL((int)I.view, (int)IslandView::Compact);
+    // O outro está pausado: assume o lugar e fica os mesmos 30 s.
+    s.playing = false;
+    IslandMedia(s);
+    IslandUpdate(true);
+    CONFERE(!g_island.playing && g_island.MediaVisible(GetTickCount64()));
+}
+
 CASO(ilha_cartao_e_comandos) {
     ComIlha ui;
     CONFERE(Vista(IslandView::Compact));

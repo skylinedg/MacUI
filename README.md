@@ -2,14 +2,14 @@
 
 <p align="center">
   <b>O Windows 11 com o jeito do macOS, nos modos claro e escuro.</b><br>
-  Um mod para o <a href="https://windhawk.net">Windhawk</a>: barra de menus, Dock, menu Iniciar,
-  Central de Controle, Explorador e botões de janela.
+  Um mod para o <a href="https://windhawk.net">Windhawk</a>: barra de menus, ilha dinâmica, Dock,
+  menu Iniciar, Central de Controle, Explorador e botões de janela.
 </p>
 
 <p align="center">
   <img alt="Windows 11 22H2 ou mais recente" src="https://img.shields.io/badge/Windows%2011-22H2%2B-0078D4">
   <img alt="Windhawk 1.7 ou mais recente" src="https://img.shields.io/badge/Windhawk-1.7%2B-5C2D91">
-  <img alt="Versão 2.5" src="https://img.shields.io/badge/vers%C3%A3o-2.5-2ea44f">
+  <img alt="Versão 2.6" src="https://img.shields.io/badge/vers%C3%A3o-2.6-2ea44f">
   <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-lightgrey"></a>
 </p>
 
@@ -46,6 +46,14 @@ esperado antes de instalar.
 > above to install it (and Windhawk, if needed). The interface follows your Windows language.
 
 ## Galeria
+
+### Ilha dinâmica
+
+Uma cápsula preta no meio da barra de menus. Com música tocando, ela mostra a capa e uma onda;
+um clique, ou o mouse parado sobre ela, abre o cartão com os controles. As teclas de volume
+fazem o aviso descer dela. Sem nada acontecendo, ela some.
+
+<img src="docs/ilha.jpg" width="100%" alt="Ilha dinâmica compacta na barra de menus, o aviso de volume e o cartão da música com os controles">
 
 ### Central de Controle, Bluetooth e calendário
 
@@ -96,6 +104,7 @@ demonstração, sobre o papel de parede do Windows 11. O Explorador é uma captu
 | Parte | Como fica |
 | --- | --- |
 | Barra de menus | App ativo, menus, Wi-Fi, Bluetooth, bateria, volume, busca, central, relógio e notificações |
+| Ilha dinâmica | Música em reprodução, com capa, onda e controles, e o aviso de volume. Preta nos dois modos, como a da Apple |
 | Dock | Oculto até o mouse tocar a borda inferior da tela. Vidro, ampliação, indicadores e menus de contexto. Mostra os apps fixados na sua barra de tarefas e encolhe os ícones quando eles não cabem |
 | Menu Iniciar | Fixados, todos os apps, recentes e busca de apps, ajustes e arquivos. Nos recentes, o botão direito copia, recorta, compartilha, compacta em ZIP e mais |
 | Central de Controle | Wi-Fi, Bluetooth, modo avião, não perturbe, modo escuro, brilho, som e mídia |
@@ -104,7 +113,7 @@ demonstração, sobre o papel de parede do Windows 11. O Explorador é uma captu
 | Menus | Menus de contexto, das barras de menus e do sistema em vidro, com ícones |
 | Explorador | Barra única, quatro modos de exibição, abas, barra lateral, busca e pastas azuis |
 | Painéis do Windows | Notificações, calendário, Projetar (Win+P) e Transmitir (Win+K) com o vidro, os cantos e o azul do MacUI |
-| Extras | Widgets de clima e calendário, indicador de volume e "Sobre o Windows" |
+| Extras | Widgets de clima e calendário, indicador de volume (com a ilha desligada) e "Sobre o Windows" |
 
 A interface fica em português quando o Windows está em português e em inglês nos demais
 idiomas. As opções do mod no Windhawk também estão nos dois.
@@ -131,6 +140,11 @@ desligada separadamente.
 
 - **Modo escuro:** Central de Controle > *Modo Escuro*. Em *Aparência*, dá para fixar um modo
   ou alternar por horário.
+- **Ilha dinâmica:** mostra a música dos apps que aparecem nos controles de mídia do Windows.
+  Pausada, ela fica mais 30 segundos e some. Nas opções, *Ilha dinâmica* a desliga (o
+  indicador de volume volta a ser o de antes) e *Manter a ilha à vista em repouso* a deixa
+  sempre na barra. Para abrir espaço no meio, um nome de app comprido é encurtado e, em telas
+  estreitas, os últimos menus vão para **»** e o relógio mostra só a hora.
 - **Bandeja do sistema:** logo do Windows > *Mostrar Barra de Tarefas*.
 - **Dock:** leve o mouse até a borda inferior da tela para exibi-lo. Em *Comportamento do
   Dock*, ele pode ficar sempre visível.
@@ -156,7 +170,11 @@ janelas voltam ao que eram. O Windhawk continua instalado; se não quiser mais, 
 - Menus que o próprio app desenha, como os do Chrome e do Office, não mudam.
 - Os menus Arquivo, Editar e Visualizar da barra enviam os atalhos comuns (Ctrl+S, Ctrl+C
   etc.) ao app ativo. Não leem os menus próprios de cada app.
-- A barra de menus e o Dock aparecem somente no monitor principal.
+- A barra de menus, a ilha e o Dock aparecem somente no monitor principal.
+- A ilha faz parte da barra de menus: com a barra desligada nas opções, não há ilha. Ela some
+  quando um app fica em tela cheia e na tela bloqueada.
+- O aviso de volume da ilha aparece com as teclas de volume do teclado. Quando outro app muda
+  o volume, só o ícone da barra muda.
 - Com um app de administrador em primeiro plano, a tecla Windows abre o Iniciar original.
 - Em computadores ARM64, o instalador compila o mod, mas ele não foi testado neles.
 
@@ -192,6 +210,9 @@ recente. Nada vai junto além da própria consulta; como em qualquer site, o Git
 endereço de internet. Quando há uma versão mais nova, o menu do logo do Windows oferece a
 página dela, e nada é baixado nem instalado sozinho. Para não consultar, desligue *Avisar
 quando houver versão nova* nas opções do mod.
+
+Para a ilha dinâmica, o MacUI lê o título, o artista e a capa do que está tocando. Eles são
+só mostrados na tela: não são guardados, registrados nem enviados.
 
 Nenhum outro dado sai do computador.
 

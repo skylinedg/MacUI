@@ -13,9 +13,9 @@ roda só os casos.
 
 | Parte | O que faz |
 | --- | --- |
-| `casos` | Confere busca, datas, calendário, opções, leituras da Central, avisos do Windows, relógio e aviso de versão nova, chamando as funções do mod, em português e inglês |
+| `casos` | Confere busca, datas, calendário, opções, leituras da Central, avisos do Windows, relógio, aviso de versão nova e a ilha dinâmica (fila, janelas, mídia e barra), chamando as funções do mod, em português e inglês |
 | `imagens` | Desenha as telas em 1366x768 a 100% e 2560x1600 a 150%, claro e escuro, e compara com `referencia/` |
-| `uso` | Roda a interface de verdade em uma área de trabalho que não aparece: tecla Windows, atalhos, volume, painéis, menus, mudança de resolução e de tema, vazamentos e a volta da barra de tarefas |
+| `uso` | Roda a interface de verdade em uma área de trabalho que não aparece: tecla Windows, atalhos, volume, ilha dinâmica, painéis, menus, mudança de resolução e de tema, vazamentos e a volta da barra de tarefas |
 
 Para rodar só uma parte: `testar.ps1 -So casos` (ou `imagens`, `uso`). Com
 `-Arquiteturas 32` roda só em 32 bits, que é como a interface roda de verdade.

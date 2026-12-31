@@ -3,7 +3,7 @@
 // @name            MacUI
 // @description     Gives Windows 11 a macOS look: menu bar, Dock, Start menu, Control Center, context menus, File Explorer and window buttons, in light and dark modes
 // @description:pt-BR Deixa o Windows 11 no estilo macOS: barra de menus, Dock, menu Iniciar, Central de Controle, menus de contexto, Explorador e botões de janela, nos modos claro e escuro
-// @version         2.5
+// @version         2.6
 // @author          skylinedg
 // @github          https://github.com/skylinedg
 // @license         MIT
@@ -20,6 +20,8 @@
 Turns Windows 11 into a macOS-style environment, in light and dark modes.
 
 * **Menu bar** with the name of the active app, working menus and indicators.
+* **Dynamic island** in the middle of the menu bar: what is playing, with artwork, a
+  wave and playback controls, and the volume when you press the volume keys.
 * Glass **Dock** with magnification, indicators and context menus.
 * Its own **Start menu**: pinned apps, all apps, recent files, and search for apps,
   settings and files. Opens with the Windows key, above the Dock.
@@ -49,6 +51,8 @@ when Windows is in Portuguese, and in English for all other languages.
 * **Control Center:** Win+A or its icon in the menu bar.
 * **System tray:** Windows logo > *Show Taskbar*.
 * **File Explorer:** Ctrl+L edits the path, Ctrl+F searches and Ctrl+T opens a tab.
+* **Dynamic island:** click it, or rest the mouse on it, to see the controls. The options
+  *Dynamic island* and *Keep the island visible at rest* turn it off or keep it in sight.
 
 ## Limitations
 
@@ -58,7 +62,9 @@ when Windows is in Portuguese, and in English for all other languages.
   original Start menu. In that case, the Dock moves out of the way.
 * Windows of apps running as administrator may keep the original buttons: Windows does
   not let other programs act on them.
-* The menu bar and the Dock appear on the primary monitor only.
+* The menu bar, the island and the Dock appear on the primary monitor only. The island is
+  part of the menu bar, and shows the music of apps that appear in the Windows media
+  controls.
 * File search uses the Windows index: folders outside it do not show up.
 * If an app does not work well with the mod, add it to the exclusion list, in the
   *Advanced* tab, and to *Apps with their own title bar that keep the original buttons*.
@@ -72,7 +78,8 @@ web*, in the Start menu, opens a Google search for the typed text in the browser
 when you choose that option. Once a day, MacUI asks GitHub (api.github.com) for the number
 of its latest version, sending nothing beyond the request itself; GitHub sees your internet
 address, as any site does, and the option *Tell me when there is a new version* turns this
-off. No other data leaves the computer.
+off. For the dynamic island, the title, artist and artwork of what is playing are read and
+only shown on screen. No other data leaves the computer.
 
 ---
 
@@ -81,6 +88,8 @@ off. No other data leaves the computer.
 Transforma o Windows 11 em um ambiente no estilo macOS, nos modos claro e escuro.
 
 * **Barra de menus** com o nome do app ativo, menus funcionais e indicadores.
+* **Ilha dinâmica** no meio da barra: a música em reprodução, com capa, onda e controles,
+  e o volume quando você usa as teclas de volume.
 * **Dock** de vidro com ampliação, indicadores e menus de contexto.
 * **Menu Iniciar** próprio: fixados, todos os apps, recentes e busca de apps,
   ajustes e arquivos. Abre com a tecla Windows, acima do Dock.
@@ -113,6 +122,9 @@ está em português e em inglês nos demais.
 * **Central de Controle:** Win+A ou o ícone na barra de menus.
 * **Bandeja do sistema:** logo do Windows > *Mostrar Barra de Tarefas*.
 * **Explorador:** Ctrl+L edita o caminho, Ctrl+F busca e Ctrl+T abre uma aba.
+* **Ilha dinâmica:** clique nela, ou deixe o mouse parado sobre ela, para ver os controles.
+  As opções *Ilha dinâmica* e *Manter a ilha à vista em repouso* a desligam ou a deixam
+  sempre à vista.
 
 ## Limitações
 
@@ -122,7 +134,9 @@ está em português e em inglês nos demais.
   Iniciar original. Nesse caso, o Dock sai da frente.
 * Janelas de apps executados como administrador podem manter os botões originais: o
   Windows não deixa outros programas agirem sobre elas.
-* A barra de menus e o Dock aparecem somente no monitor principal.
+* A barra de menus, a ilha e o Dock aparecem somente no monitor principal. A ilha faz
+  parte da barra, e mostra a música dos apps que aparecem nos controles de mídia do
+  Windows.
 * A busca de arquivos usa o índice do Windows: pastas fora dele não aparecem.
 * Se algum app não se adaptar bem, inclua-o na lista de exclusão, na aba *Avançado*, e
   em *Apps com barra própria que mantêm os botões originais*.
@@ -136,7 +150,8 @@ na Web*, no menu Iniciar, abre no navegador uma pesquisa do Google com o texto d
 só quando você escolhe essa opção. Uma vez por dia, o MacUI pergunta ao GitHub
 (api.github.com) o número da versão mais recente, sem enviar nada além da própria consulta;
 o GitHub vê o seu endereço de internet, como qualquer site, e a opção *Avisar quando houver
-versão nova* desliga isso. Nenhum outro dado sai do computador.
+versão nova* desliga isso. Para a ilha dinâmica, o título, o artista e a capa do que está
+tocando são lidos e só mostrados na tela. Nenhum outro dado sai do computador.
 */
 // ==/WindhawkModReadme==
 
