@@ -266,6 +266,7 @@ inline void Volume() {
     Sleep(1700);
     On("osd", [&] { aberto = g_osd.Open(); });
     Confere(!aberto, "o indicador de volume some sozinho");
+    Confere(Ate(2000, [] { return !ambiente::C().vigiaAparelhos; }), "sem a ilha, a vigia do Bluetooth continuou ligada");
     falso::Definir("island", "true");
     WhTool_ModSettingsChanged();
     Sleep(800);
@@ -442,7 +443,8 @@ inline int Rodar(const wchar_t* mod) {
     fprintf(stderr, "  encerrou em %llu ms\n", GetTickCount64() - t0);
     Confere(!IsWindow(controle), "a janela de controle continuou viva");
     auto& av = falso::A();
-    Confere(!av.sessao && !ambiente::C().vigiaMidia, "avisos da ilha sem desfazer: sessão %d, mídia %d", av.sessao, ambiente::C().vigiaMidia.load());
+    Confere(!av.sessao && !ambiente::C().vigiaMidia && !ambiente::C().vigiaAparelhos, "avisos da ilha sem desfazer: sessão %d, mídia %d, aparelhos %d", av.sessao,
+            ambiente::C().vigiaMidia.load(), ambiente::C().vigiaAparelhos.load());
     Confere(!av.energia && !av.rede && !av.aparelhos && av.volume.empty() && av.saida.empty() && !ambiente::C().vigias,
             "avisos do Windows sem desfazer: energia %d, rede %d, aparelhos %d, volume %zu, saída %zu, rádio %d", av.energia, av.rede, av.aparelhos,
             av.volume.size(), av.saida.size(), ambiente::C().vigias.load());

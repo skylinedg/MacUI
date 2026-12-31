@@ -31,6 +31,7 @@ struct Sistema {
     std::set<int> teclas;  // as que estão pressionadas
     int barrasRegistradas = 0, barrasRemovidas = 0, entradas = 0;
     std::vector<std::wstring> efeitos;  // o que o mod tentou fazer no computador
+    std::wstring parametros;  // os do último programa que o mod mandou abrir
 };
 
 inline Sistema& S() {
@@ -504,6 +505,7 @@ inline UINT_PTR WINAPI SHAppBarMessage_(DWORD m, PAPPBARDATA) {
     return m == ABM_GETSTATE ? ABS_ALWAYSONTOP : TRUE;
 }
 inline BOOL WINAPI ShellExecuteExW_(SHELLEXECUTEINFOW* x) {
+    S().parametros = x->lpParameters ? x->lpParameters : L"";
     Efeito(std::wstring(L"abrir ") + (x->lpFile ? x->lpFile : L""));
     return TRUE;
 }

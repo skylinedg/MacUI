@@ -30,6 +30,14 @@ struct Central {
     std::atomic<int> vigiaMidia;  // avisos da mídia ligados
     std::atomic<bool> tocando;    // o que a leitura da mídia vai dizer
     std::atomic<bool> semMidia;   // nenhum app com mídia
+    // O que a ilha vigia. Nada aqui pergunta nada ao computador de verdade.
+    std::atomic<int> vigiaAparelhos;  // vigia do Bluetooth ligada
+    std::atomic<int> leiturasCarga, leiturasRede, leiturasSaida, leiturasUnidade;
+    std::mutex trava;  // das respostas abaixo
+    std::vector<std::pair<GUID, int>> cargas;
+    WifiLink rede;
+    AudioEnd saida;
+    std::map<wchar_t, std::wstring> unidades;  // as removíveis com volume, e o nome de cada uma
 };
 
 inline Central& C() {
@@ -69,13 +77,45 @@ inline void SistemaFalso() {
         m = 0;
     C().wifi = C().bt = C().tocando = true;
     C().semMidia = false;
+    C().leiturasCarga = C().leiturasRede = C().leiturasSaida = C().leiturasUnidade = 0;
+    C().cargas.clear();
+    C().rede = {true, L"Rede de exemplo"};
+    C().saida = {L"caixas", L"Alto-falantes"};
+    C().unidades.clear();
     g_calls = {{Ler<PART_WIFI>, Ler<PART_NETWORKS>, Ler<PART_BT>, Ler<PART_DEVICES>, Ler<PART_AIR>, Ler<PART_QUIET>, Ler<PART_BRIGHT>, Ler<PART_SOUND>,
                 Ler<PART_MEDIA>},
                [](bool on) { C().wifi = on; },
                [](bool on) { C().bt = on; },
                [](int what) { C().midia[what]++; },
                [](bool on) { C().vigias = on; },
-               [](bool on) { C().vigiaMidia = on; }};
+               [](bool on) { C().vigiaMidia = on; },
+               [](bool on) { C().vigiaAparelhos = on; },
+               []() {
+                   std::lock_guard l(C().trava);
+                   C().leiturasCarga++;
+                   return C().cargas;
+               },
+               [](WifiLink& r) {
+                   std::lock_guard l(C().trava);
+                   C().leiturasRede++;
+                   r = C().rede;
+                   return true;
+               },
+               [](AudioEnd& s) {
+                   std::lock_guard l(C().trava);
+                   C().leiturasSaida++;
+                   s = C().saida;
+                   return true;
+               },
+               [](wchar_t letra, std::wstring& nome) {
+                   std::lock_guard l(C().trava);
+                   C().leiturasUnidade++;
+                   auto i = C().unidades.find(letra);
+                   if (i == C().unidades.end())
+                       return false;
+                   nome = i->second;
+                   return true;
+               }};
 }
 
 // Padrões do mod mais as opções dos testes.

@@ -233,6 +233,32 @@ tocando são lidos e só mostrados na tela. Nenhum outro dado sai do computador.
   $name:pt-BR: Manter a ilha à vista em repouso
   $description: When off, the island only appears when there is something to show
   $description:pt-BR: Desligada, a ilha só aparece quando há algo para mostrar
+- islandBluetooth: true
+  $name: "Island: Bluetooth devices"
+  $name:pt-BR: "Ilha: aparelhos Bluetooth"
+  $description: A notice when a paired device connects, with its battery, or disconnects
+  $description:pt-BR: Um aviso quando um aparelho pareado conecta, com a bateria dele, ou desconecta
+- islandPower: true
+  $name: "Island: charger and low battery"
+  $name:pt-BR: "Ilha: carregador e bateria fraca"
+  $description: A notice when the charger is plugged in or out, and at 20% and 10% of battery
+  $description:pt-BR: Um aviso ao ligar ou desligar o carregador, e com 20% e 10% de bateria
+- islandConnections: true
+  $name: "Island: USB drives, Wi-Fi and sound output"
+  $name:pt-BR: "Ilha: unidades USB, Wi-Fi e saída de som"
+  $description: A short notice when a USB drive is plugged in, Wi-Fi connects or drops, or the sound output changes
+  $description:pt-BR: Um aviso curto quando uma unidade USB é ligada, o Wi-Fi conecta ou cai, ou a saída de som muda
+- brightnessIndicator: false
+  $name: MacUI brightness indicator
+  $name:pt-BR: Indicador de brilho do MacUI
+  $description: >-
+    Shows the screen brightness in the island (or, without it, where the volume indicator
+    appears). Off by default because Windows also shows its own indicator for the brightness
+    keys, and MacUI cannot hide it: with this on, you see both
+  $description:pt-BR: >-
+    Mostra o brilho da tela na ilha (ou, sem ela, onde aparece o indicador de volume). Vem
+    desligado porque o Windows também mostra o indicador dele para as teclas de brilho, e o
+    MacUI não consegue escondê-lo: ligado, aparecem os dois
 - windowsPanels: true
   $name: MacUI look on the Windows panels
   $name:pt-BR: Visual do MacUI nos painéis do Windows
@@ -373,6 +399,8 @@ tocando são lidos e só mostrados na tela. Nenhum outro dado sai do computador.
 #include <endpointvolume.h>
 #include <iphlpapi.h>
 #include <mmdeviceapi.h>
+#include <dbt.h>
+#include <netlistmgr.h>
 #include <powrprof.h>
 #include <propsys.h>
 #include <propvarutil.h>
@@ -959,6 +987,7 @@ struct Settings {
     std::wstring appearance, wallpaper, font, dockMode, city;
     std::wstring aboutModel, aboutVersion, aboutTagline;
     bool hideTaskbar, menuBar, batteryPct, updateCheck, dock, indicators, startMenu, osd, island, islandAlways;
+    bool islandBluetooth, islandPower, islandConnections, brightnessIndicator;
     bool runningApps, taskbarPins, weather, calendar;
     int barHeight, iconSize, magnification;
     std::vector<std::wstring> dockApps;
@@ -972,9 +1001,10 @@ struct Theme {
 } T;
 
 enum { WM_APP_STOP = WM_APP + 1, WM_APP_REBUILD, WM_APP_APPBAR, WM_APP_RUN, WM_APP_WEATHER, WM_APP_REFRESH, WM_APP_TRASH, WM_APP_SYS, WM_APP_HOTKEY, WM_APP_ICONS, WM_APP_DONE,
-       WM_APP_ISLAND, WM_APP_SOUND, WM_APP_NET, WM_APP_BLUETOOTH, WM_APP_RADIO, WM_APP_MEDIA };  // os cinco últimos: avisos do Windows
+       WM_APP_ISLAND, WM_APP_SOUND, WM_APP_NET, WM_APP_BLUETOOTH, WM_APP_RADIO, WM_APP_MEDIA,  // os cinco últimos: avisos do Windows
+       WM_APP_NEWS };  // o que outra thread descobriu para a ilha
 enum { TIMER_STATUS = 1, TIMER_WINDOWS, TIMER_ANIM, TIMER_GUARD, TIMER_REBUILD, TIMER_OSD, TIMER_SYS, TIMER_CLOCK, TIMER_NET, TIMER_RECHECK,
-       TIMER_ISLAND, TIMER_ISLAND_HOVER, TIMER_ISLAND_SHAPE };
+       TIMER_ISLAND, TIMER_ISLAND_HOVER, TIMER_ISLAND_SHAPE, TIMER_NOTICE };
 
 // O temporizador lento só garante o que os avisos e os ganchos não cobrem: um aviso
 // perdido, a barra de tarefas que volta sem avisar, a Lixeira e o modo por horário. A 5 s,
@@ -1018,6 +1048,10 @@ static void LoadSettings() {
     S.osd = Wh_GetIntSetting(L"volumeIndicator");
     S.island = Wh_GetIntSetting(L"island");
     S.islandAlways = Wh_GetIntSetting(L"islandAlways");
+    S.islandBluetooth = Wh_GetIntSetting(L"islandBluetooth");
+    S.islandPower = Wh_GetIntSetting(L"islandPower");
+    S.islandConnections = Wh_GetIntSetting(L"islandConnections");
+    S.brightnessIndicator = Wh_GetIntSetting(L"brightnessIndicator");
     S.hideTaskbar = Wh_GetIntSetting(L"hideTaskbar");
     S.menuBar = Wh_GetIntSetting(L"menuBar");
     S.batteryPct = Wh_GetIntSetting(L"batteryPercentage");
@@ -2454,6 +2488,13 @@ struct IslandEvent {
     DWORD ms = 4000;  // quanto fica à mostra
     int count = 1;    // quantos avisos se juntaram neste
     ULONGLONG at = 0;  // quando chegou
+    // Os avisos do sistema. Sem ícone, é o indicador com a barra: volume ou brilho.
+    PCWSTR glyph = nullptr;
+    int level = -1;             // bateria, de 0 a 100: desenha o anel
+    bool dim = false;           // o que se desligou
+    bool warn = false;          // bateria fraca
+    std::wstring about;         // de que aparelho ou unidade fala
+    std::function<void()> act;  // o que o botão do aviso faz
 };
 
 enum class IslandView { Hidden, Idle, Compact, Event, Card };
@@ -2493,6 +2534,9 @@ struct IslandQueue {
         if (expanded && e.kind < Notice::Alert)
             return Wait(std::move(e), false);
         if (!now)
+            return Show(std::move(e), t);
+        // Volume e brilho são um indicador só: a última ação da pessoa é a que vale.
+        if (e.kind == Notice::User && now->kind == Notice::User)
             return Show(std::move(e), t);
         if (e.kind <= now->kind)
             return Wait(std::move(e), false);
@@ -2562,6 +2606,36 @@ struct IslandQueue {
         Advance(t);
     }
 
+    // O aviso de um grupo, à mostra ou na espera.
+    IslandEvent* Find(const std::wstring& group) {
+        if (now && now->group == group)
+            return &*now;
+        for (auto& w : waiting)
+            if (w.group == group)
+                return &w;
+        return nullptr;
+    }
+
+    // Retira os avisos que deixaram de valer. Devolve se algum saiu.
+    bool Remove(const std::function<bool(const IslandEvent&)>& which, ULONGLONG t) {
+        size_t before = waiting.size();
+        std::erase_if(waiting, which);
+        bool removed = waiting.size() != before;
+        if (now && which(*now)) {
+            now.reset();
+            removed = true;
+        }
+        if (removed)
+            Advance(t);
+        return removed;
+    }
+
+    // O aviso à mostra ganhou algo para ler: fica pelo menos até `t`.
+    void Keep(const IslandEvent* e, ULONGLONG t) {
+        if (now && e == &*now)
+            until = std::max(until, t);
+    }
+
     // Fecha o aviso à mostra sem esperar.
     void Dismiss(ULONGLONG t) {
         now.reset();
@@ -2611,12 +2685,543 @@ private:
     }
 };
 
+////////////////////////////////////////////////////////////////////////////////
+// Ilha dinâmica: o que vale a pena avisar
+//
+// Aparelhos, energia, rede, brilho e unidades mandam observações, muitas vezes repetidas
+// ou fora de ordem. Aqui se decide o que é uma mudança que a pessoa precisa ver. Como a
+// fila, não tem janelas nem relógio: quem chama informa a hora, em milissegundos.
+
+constexpr DWORD kStartQuiet = 5000;    // na partida, o que se descobre não é mudança
+constexpr DWORD kWakeQuiet = 10000;    // nem logo depois de acordar
+constexpr DWORD kWakeLink = 20000;     // o Wi-Fi demora mais a voltar
+constexpr DWORD kReturn = 30000;       // quem estava antes do repouso pode voltar sem aviso
+constexpr DWORD kBtHold = 4000;        // uma desconexão espera: reconectar na hora não é notícia
+constexpr DWORD kPlugHold = 8000;      // um carregador com mau contato avisa uma vez
+constexpr DWORD kOutputSettle = 1500;  // a saída de som pode trocar duas vezes seguidas
+constexpr DWORD kOutputBt = 3000;      // com um fone no meio, o aviso dele vem primeiro
+constexpr DWORD kOutputMerge = 12000;  // saída e aparelho mudando juntos são um aviso só
+constexpr DWORD kLinkUp = 2000, kLinkDown = 6000;  // trocar de ponto de acesso não é notícia
+constexpr DWORD kPowerSettle = 3000;   // ao trocar de fonte, o brilho muda sozinho
+constexpr DWORD kBatteryAsk[] = {800, 1500, 2500, 2500};  // a carga pode demorar a chegar
+
+// Uma notícia da vigia dos aparelhos Bluetooth, que tem uma lista clássica e outra de
+// baixa energia.
+struct BtSignal {
+    enum Kind { Added, Updated, Removed, Listed, Reset };  // Listed: a lista inicial acabou
+    Kind kind = Added;
+    bool le = false;
+    std::wstring id;
+    std::optional<bool> on, paired;
+    std::optional<GUID> container;  // o mesmo nas duas listas, para o mesmo aparelho
+    std::wstring name;
+    PCWSTR glyph = nullptr;
+};
+
+struct WifiLink {
+    bool connected = false;
+    std::wstring name;
+};
+struct AudioEnd {
+    std::wstring id, name;
+    GUID container{};  // o mesmo do aparelho Bluetooth, quando a saída é um fone
+    PCWSTR glyph = L"\uE7F5";
+};
+
+static std::wstring GuidText(const GUID& g) {
+    WCHAR b[40]{};
+    if (!IsEqualGUID(g, GUID{}))
+        StringFromGUID2(g, b, 40);
+    return b;
+}
+
+// Só abre a pasta no Explorador: nada do que a unidade trouxer é executado.
+static void OpenDrive(wchar_t letter) {
+    WCHAR windows[MAX_PATH]{};
+    GetWindowsDirectoryW(windows, MAX_PATH);
+    const wchar_t root[] = {letter, L':', L'\\', 0};
+    Open(std::wstring(windows) + L"\\explorer.exe", root);
+}
+
+struct NoticeRules {
+    // O que sai: avisos novos, avisos que deixaram de valer e perguntas pela bateria.
+    std::vector<IslandEvent> out;
+    std::vector<std::pair<std::wstring, std::wstring>> retract;  // grupo (começo) e, se houver, de quem
+    struct Ask {
+        std::wstring group;
+        ULONGLONG at;
+        size_t step;
+    };
+    std::vector<Ask> asks;
+    bool readLink = false;  // hora de reler o Wi-Fi
+    // As opções.
+    bool showBt = true, showPower = true, showOther = true;
+
+    bool asleep = false;  // suspenso ou com a tela apagada
+    ULONGLONG quietUntil = 0, woke = 0;
+    bool Quiet(ULONGLONG t) const { return asleep || t < quietUntil; }
+    bool Back(ULONGLONG t) const { return woke && t < woke + kReturn; }
+
+    void Start(ULONGLONG t) { quietUntil = t + kStartQuiet; }
+
+    void Sleep() {
+        if (!asleep)
+            sleptWith = output.id;
+        asleep = true;
+        for (auto& [key, d] : devs) {
+            d.sleeping |= d.shown;
+            if (d.offAt)
+                d.shown = false, d.offAt = 0;
+        }
+        outNext.reset();
+        linkNext.reset();
+        plugHold = 0;
+        asks.clear();
+    }
+
+    void Wake(ULONGLONG t) {
+        asleep = false;
+        woke = t;
+        quietUntil = t + kWakeQuiet;
+        linkQuiet = linkRead = t + kWakeLink;
+        adopt = true;
+    }
+
+    // --- Bluetooth -----------------------------------------------------------------
+    // O mesmo fone aparece nas duas listas. Vale o aparelho: conectado em qualquer uma.
+    struct End {
+        std::wstring key, name;
+        bool on = false, paired = false, le = false;
+        PCWSTR glyph = nullptr;
+        GUID container{};
+    };
+    struct Dev {
+        bool shown = false;     // o que a pessoa já sabe
+        bool sleeping = false;  // estava conectado antes do repouso
+        ULONGLONG offAt = 0;    // uma desconexão esperando confirmação
+        ULONGLONG changed = 0;
+        std::wstring name;
+        PCWSTR glyph = nullptr;
+        GUID container{};
+    };
+    std::map<std::wstring, End> ends;
+    std::map<std::wstring, Dev> devs;
+    bool listed[2]{};
+    bool radio = true;
+
+    void Bluetooth(const BtSignal& s, ULONGLONG t) {
+        if (s.kind == BtSignal::Listed) {
+            listed[s.le] = true;
+            return;
+        }
+        if (s.kind == BtSignal::Reset) {  // a vigia recomeçou: a lista nova não é notícia
+            listed[s.le] = false;
+            std::erase_if(ends, [&](auto& e) { return e.second.le == s.le; });
+            return;
+        }
+        std::wstring id = (s.le ? L"L" : L"C") + s.id;
+        if (s.kind != BtSignal::Added && !ends.contains(id))
+            return;
+        End& e = ends[id];
+        e.le = s.le;
+        if (s.on)
+            e.on = *s.on;
+        if (s.paired)
+            e.paired = *s.paired;
+        if (s.container)
+            e.container = *s.container;
+        if (!s.name.empty())
+            e.name = s.name;
+        if (s.glyph)
+            e.glyph = s.glyph;
+        if (s.kind == BtSignal::Removed)
+            e.on = e.paired = false;
+        std::wstring before = e.key;
+        e.key = GuidText(e.container);
+        if (e.key.empty())
+            e.key = id;
+        std::wstring key = e.key;
+        Dev& d = devs[key];
+        d.container = e.container;
+        // Vale o nome e o ícone da lista clássica; a outra completa o que faltar.
+        if (d.name.empty() || !e.le)
+            d.name = e.name;
+        if (e.glyph && (!d.glyph || !wcscmp(d.glyph, L"\uE702") || (!e.le && wcscmp(e.glyph, L"\uE702"))))
+            d.glyph = e.glyph;
+        if (s.kind == BtSignal::Removed)
+            ends.erase(id);
+        if (!before.empty() && before != key)
+            Union(before, t, true);
+        Union(key, t, !listed[s.le]);
+    }
+
+    void Radio(bool on) {
+        radio = on;
+        if (on)
+            return;
+        for (auto& [key, d] : devs)
+            if (d.offAt)
+                d.shown = false, d.offAt = 0;
+        Retract(L"bt:");  // desligar o rádio não é uma fila de despedidas
+    }
+
+    // --- Energia e brilho ----------------------------------------------------------
+    bool powerSeen = false, plugged = false, told = false, low20 = false, low10 = false;
+    int battery = -1, bright = -1;
+    ULONGLONG plugHold = 0, powerAt = 0, brightAt = 0;
+
+    void Power(int level, bool ac, ULONGLONG t) {
+        bool changed = powerSeen && ac != plugged;
+        plugged = ac;
+        battery = level;
+        if (changed) {
+            powerAt = t;
+            if (brightAt && t - brightAt < 1500)  // o brilho mudou por causa da troca
+                Retract(L"brightness");
+        }
+        if (!powerSeen) {
+            powerSeen = true;
+            told = ac;
+            low20 = !ac && level >= 0 && level <= 20;
+            low10 = !ac && level >= 0 && level <= 10;
+            return;
+        }
+        if (level < 0)  // sem bateria, não há o que dizer
+            return;
+        // Cada limite avisa uma vez por descarga. Volta a valer com a carga acima dele.
+        if (level > 25 || (ac && level > 20))
+            low20 = false;
+        if (level > 15 || (ac && level > 10))
+            low10 = false;
+        bool low = false;
+        if (!ac && level <= 10 && !low10)
+            low = low10 = low20 = true;
+        else if (!ac && level <= 20 && !low20)
+            low = low20 = true;
+        if (Quiet(t)) {
+            told = ac;
+            plugHold = 0;
+            return;
+        }
+        if (ac)
+            Retract(L"low");
+        if (low) {
+            Retract(L"power");
+            if (showPower) {
+                IslandEvent e;
+                e.kind = Notice::Alert;
+                e.group = L"low";
+                e.title = Tr(L"Bateria fraca", L"Low battery");
+                e.text = Tr(L"Ligue o carregador", L"Plug in the charger");
+                e.glyph = L"\uE7BA";
+                e.level = level;
+                e.warn = true;
+                e.ms = 8000;
+                out.push_back(std::move(e));
+            }
+            told = ac;
+        }
+        if (changed) {
+            if (t >= plugHold && ac != told)
+                Plug();
+            plugHold = t + kPlugHold;
+        }
+    }
+
+    // O brilho guardado pelo Windows mudou. Devolve se foi a pessoa que mudou.
+    bool Brightness(int level, bool ac, ULONGLONG t) {
+        bool first = bright < 0, same = level == bright;
+        bright = level;
+        if (first || same)
+            return false;
+        if (ac != plugged)  // a fonte está trocando e o aviso dela ainda não chegou
+            powerAt = t;
+        if (Quiet(t) || (powerAt && t < powerAt + kPowerSettle))
+            return false;
+        brightAt = t;
+        return true;
+    }
+
+    // --- Saída de som --------------------------------------------------------------
+    AudioEnd output;
+    std::optional<AudioEnd> outNext;
+    ULONGLONG outAt = 0, outSeen = 0;  // quando avisar e quando a troca aconteceu
+    std::wstring sleptWith;
+    bool haveOutput = false;
+
+    void Output(const AudioEnd& o, ULONGLONG t) {
+        if (o.id.empty())
+            return;
+        if (!haveOutput || o.id == output.id) {
+            haveOutput = true;
+            output = o;
+            outNext.reset();
+            return;
+        }
+        if (outNext && outNext->id == o.id)
+            return;
+        outNext = o;
+        outSeen = t;
+        outAt = t + (KnownBt(o.container) || KnownBt(output.container) ? kOutputBt : kOutputSettle);
+    }
+
+    // --- Wi-Fi ---------------------------------------------------------------------
+    WifiLink link;
+    std::optional<WifiLink> linkNext;
+    ULONGLONG linkAt = 0, linkQuiet = 0, linkRead = 0;
+    bool haveLink = false, adopt = false;
+
+    void Link(const WifiLink& l, ULONGLONG t) {
+        if (!haveLink) {
+            haveLink = true;
+            link = l;
+            return;
+        }
+        if (asleep)
+            return;
+        if (t < linkQuiet) {  // voltando do repouso: a rede ainda está se ajeitando
+            if (l.connected)
+                link = l, adopt = false;
+            linkNext.reset();
+            return;
+        }
+        if (adopt || t < quietUntil) {
+            adopt = false;
+            link = l;
+            linkNext.reset();
+            return;
+        }
+        if (l.connected == link.connected && (!l.connected || l.name.empty() || l.name == link.name)) {
+            linkNext.reset();
+            return;
+        }
+        if (linkNext && linkNext->connected == l.connected && linkNext->name == l.name)
+            return;
+        linkNext = l;
+        linkAt = t + (l.connected ? kLinkUp : kLinkDown);
+    }
+
+    // --- Unidades removíveis -------------------------------------------------------
+    struct Drive {
+        bool gone = false, slept = false;
+    };
+    std::map<wchar_t, Drive> drives;
+
+    void DriveIn(wchar_t letter, const std::wstring& label, ULONGLONG t) {
+        auto i = drives.find(letter);
+        bool back = i != drives.end() && (!i->second.gone || (i->second.slept && Back(t)));
+        drives[letter] = {};
+        if (back || Quiet(t) || !showOther)
+            return;
+        IslandEvent e;
+        e.kind = Notice::Device;
+        e.group = L"usb";
+        e.title = label.empty() ? std::wstring(Tr(L"Unidade USB", L"USB drive")) : label;
+        e.text = std::wstring(Tr(L"Unidade ", L"Drive ")) + letter + Tr(L": conectada", L": connected");
+        e.glyph = L"\uE88E";
+        e.about = letter;
+        e.ms = 6000;
+        e.act = [letter] { OpenDrive(letter); };
+        out.push_back(std::move(e));
+    }
+
+    void DriveOut(wchar_t letter, ULONGLONG t) {
+        if (Quiet(t))
+            drives[letter] = {true, true};
+        else
+            drives.erase(letter);
+        Retract(L"usb", std::wstring(1, letter));
+    }
+
+    // --- O que vence com o tempo ---------------------------------------------------
+    void Advance(ULONGLONG t) {
+        for (auto& [key, d] : devs) {
+            if (!d.offAt || t < d.offAt + kBtHold)
+                continue;
+            d.offAt = 0;
+            d.shown = false;
+            if (!Quiet(t) && radio)
+                Device(key, d, false, t);
+        }
+        if (plugHold && t >= plugHold) {
+            plugHold = 0;
+            if (plugged != told && !Quiet(t) && battery >= 0)
+                Plug();
+        }
+        if (outNext && t >= outAt) {
+            AudioEnd before = std::move(output);
+            output = std::move(*outNext);
+            outNext.reset();
+            bool silent = Quiet(t) || (output.id == sleptWith && Back(t));
+            if (!silent && showOther && !(showBt && (RecentBt(output.container, outSeen) || RecentBt(before.container, outSeen)))) {
+                IslandEvent e;
+                e.kind = Notice::Device;
+                e.group = L"output";
+                e.title = Tr(L"Saída de som", L"Sound output");
+                e.text = output.name;
+                e.glyph = output.glyph;
+                e.about = GuidText(output.container) + GuidText(before.container);
+                out.push_back(std::move(e));
+            }
+        }
+        if (linkNext && t >= linkAt) {
+            WifiLink before = std::move(link);
+            link = std::move(*linkNext);
+            linkNext.reset();
+            if (!Quiet(t) && showOther) {
+                IslandEvent e;
+                e.kind = Notice::Device;
+                e.group = L"wifi";
+                e.title = link.connected ? Tr(L"Wi-Fi conectado", L"Wi-Fi connected") : Tr(L"Wi-Fi desconectado", L"Wi-Fi disconnected");
+                e.text = link.connected ? link.name : before.name;
+                e.glyph = link.connected ? L"\uE701" : L"\uEB5E";
+                e.dim = !link.connected;
+                out.push_back(std::move(e));
+            }
+        }
+        if (linkRead && t >= linkRead) {
+            linkRead = 0;
+            readLink = true;
+        }
+    }
+
+    // As perguntas pela bateria que venceram, já remarcadas.
+    std::vector<std::wstring> DueAsks(ULONGLONG t) {
+        std::vector<std::wstring> due;
+        for (auto& a : asks)
+            if (t >= a.at) {
+                due.push_back(a.group);
+                a.at = a.step < std::size(kBatteryAsk) ? t + kBatteryAsk[a.step] : 0;
+                a.step++;
+            }
+        std::erase_if(asks, [](const Ask& a) { return !a.at; });
+        return due;
+    }
+
+    void StopAsking(const std::wstring& group) {
+        std::erase_if(asks, [&](const Ask& a) { return a.group == group; });
+    }
+
+    // Quando chamar Advance outra vez, ou 0.
+    ULONGLONG Due(ULONGLONG t) const {
+        ULONGLONG due = 0;
+        auto at = [&](ULONGLONG v) {
+            v = std::max(v, t + 1);
+            if (!due || v < due)
+                due = v;
+        };
+        for (auto& [key, d] : devs)
+            if (d.offAt)
+                at(d.offAt + kBtHold);
+        for (ULONGLONG v : {plugHold, outNext ? outAt : 0, linkNext ? linkAt : 0, linkRead})
+            if (v)
+                at(v);
+        for (auto& a : asks)
+            at(a.at);
+        return due;
+    }
+
+private:
+    // Um aviso novo pode tornar outro, ainda na fila ou a caminho, sem sentido.
+    void Retract(const std::wstring& group, const std::wstring& about = {}) {
+        retract.push_back({group, about});
+        std::erase_if(out, [&](const IslandEvent& e) { return Matches(e, group, about); });
+    }
+
+public:
+    static bool Matches(const IslandEvent& e, const std::wstring& group, const std::wstring& about) {
+        return e.group.starts_with(group) && (about.empty() || e.about.find(about) != std::wstring::npos);
+    }
+
+private:
+    bool KnownBt(const GUID& c) const {
+        if (IsEqualGUID(c, GUID{}))
+            return false;
+        return std::any_of(devs.begin(), devs.end(), [&](auto& d) { return IsEqualGUID(d.second.container, c); });
+    }
+    bool RecentBt(const GUID& c, ULONGLONG t) const {
+        if (IsEqualGUID(c, GUID{}))
+            return false;
+        return std::any_of(devs.begin(), devs.end(), [&](auto& d) {
+            // O aparelho pode avisar antes ou depois da troca de saída.
+            return IsEqualGUID(d.second.container, c) && d.second.changed && std::abs((LONGLONG)(t - d.second.changed)) < (LONGLONG)kOutputMerge;
+        });
+    }
+
+    // Junta as duas listas de um aparelho. `baseline`: é a lista inicial, não é notícia.
+    void Union(const std::wstring& key, ULONGLONG t, bool baseline) {
+        auto i = devs.find(key);
+        if (i == devs.end())
+            return;
+        Dev& d = i->second;
+        bool on = std::any_of(ends.begin(), ends.end(), [&](auto& e) { return e.second.key == key && e.second.on && e.second.paired; });
+        if (baseline) {
+            d.shown = on;
+            d.offAt = 0;
+        } else if (on) {
+            d.offAt = 0;
+            if (d.shown)
+                return;
+            d.shown = true;
+            d.changed = t;
+            bool silent = Quiet(t) || (d.sleeping && Back(t));
+            d.sleeping = false;
+            if (!silent && radio)
+                Device(key, d, true, t);
+        } else if (d.shown && !d.offAt) {
+            d.changed = t;
+            if (Quiet(t))
+                d.shown = false, d.sleeping = true;
+            else
+                d.offAt = t;
+        }
+    }
+
+    void Device(const std::wstring& key, const Dev& d, bool on, ULONGLONG t) {
+        if (!showBt)
+            return;
+        std::wstring about = GuidText(d.container);
+        if (!about.empty())  // o aviso do aparelho já diz que a saída de som mudou
+            Retract(L"output", about);
+        IslandEvent e;
+        e.kind = Notice::Device;
+        e.group = L"bt:" + key;
+        e.title = d.name.empty() ? std::wstring(Tr(L"Dispositivo Bluetooth", L"Bluetooth device")) : d.name;
+        e.text = on ? Tr(L"Conectado", L"Connected") : Tr(L"Desconectado", L"Disconnected");
+        e.glyph = d.glyph ? d.glyph : L"\uE702";
+        e.dim = !on;
+        e.about = about;
+        e.ms = on ? 5000 : 3000;
+        StopAsking(e.group);
+        if (on && !about.empty())
+            asks.push_back({e.group, t, 0});
+        out.push_back(std::move(e));
+    }
+
+    void Plug() {
+        told = plugged;
+        if (!showPower)
+            return;
+        IslandEvent e;
+        e.kind = Notice::Device;
+        e.group = L"power";
+        e.title = plugged ? Tr(L"Carregador conectado", L"Charger connected") : Tr(L"Usando a bateria", L"On battery power");
+        e.text = Tr(L"Bateria em ", L"Battery at ") + std::to_wstring(battery) + L"%";
+        e.glyph = plugged ? L"\uE945" : L"\uE83F";
+        e.level = battery;
+        out.push_back(std::move(e));
+    }
+};
+
 static void IslandUpdate(bool repaint = false);
 static void IslandYield(bool volumeToo);
 static void IslandMediaRefresh();
+static void NoticeSleep();
+static void NoticeWake();
 
 // Sobrevive à recriação da interface: a atividade em curso não se perde.
 IslandQueue g_island;
+NoticeRules g_rules;
 constexpr float kIslandCompact = 184;  // o lugar que a barra reserva para ela, em DIP
 static bool IslandOn() { return S.island && S.menuBar; }
 
@@ -2932,6 +3537,7 @@ static void CheckSchedule() {
 // Depois do repouso, de a tela ligar ou de o relógio ser acertado, nada do que estava
 // marcado vale mais.
 static void Wake() {
+    NoticeWake();          // antes das releituras: o que elas acharem não é notícia
     IslandMediaRefresh();  // as sessões podem ser outras
     UpdateStatus();
     ArmClock();
@@ -4800,7 +5406,7 @@ enum { PART_WIFI, PART_NETWORKS, PART_BT, PART_DEVICES, PART_AIR, PART_QUIET, PA
 // Filas, cada uma com a própria thread, para um assunto lento não atrasar os outros. As
 // mudanças de um assunto ficam na fila da leitura dele, na ordem em que foram pedidas; os
 // comandos de mídia têm a sua, para a música obedecer mesmo com uma leitura presa.
-enum { LANE_WIFI, LANE_BT, LANE_DEVICES, LANE_RADIO, LANE_BRIGHT, LANE_SOUND, LANE_MEDIA, LANE_COMMAND, LANE_UPDATE, LANE_COUNT };
+enum { LANE_WIFI, LANE_BT, LANE_DEVICES, LANE_RADIO, LANE_BRIGHT, LANE_SOUND, LANE_MEDIA, LANE_COMMAND, LANE_UPDATE, LANE_DRIVE, LANE_COUNT };
 static const int kLaneOf[PART_COUNT] = {LANE_WIFI, LANE_WIFI, LANE_BT, LANE_DEVICES, LANE_RADIO, LANE_RADIO, LANE_BRIGHT, LANE_SOUND, LANE_MEDIA};
 
 struct Lane {
@@ -5087,6 +5693,19 @@ static void ReadBluetoothRadio(SysState& s) {
     s.btOn = r && r.State() == radios::RadioState::On;
 }
 
+// Os aparelhos pareados, na lista clássica ou na de baixa energia: a mesma consulta para
+// ler e para vigiar. `IssueInquiry:=False`: nada de procurar aparelhos novos pelo ar.
+static std::vector<winrt::hstring> BtProperties(bool le) {
+    std::wstring type = le ? L"System.Devices.Aep.Bluetooth.Le.Appearance." : L"System.Devices.Aep.Bluetooth.Cod.";
+    return {L"System.Devices.Aep.IsPaired", L"System.Devices.Aep.IsConnected", L"System.Devices.Aep.ContainerId",
+            winrt::hstring(type + (le ? L"Category" : L"Major")), winrt::hstring(type + (le ? L"Subcategory" : L"Minor"))};
+}
+
+static std::wstring BtQuery(bool le) {
+    return std::wstring(L"System.Devices.DevObjectType:=5 AND System.Devices.Aep.ProtocolId:=\"") + (le ? L"{BB7BB05E-5972-42B5-94FC-76EAA7084D49}" : L"{E0CBF06C-CD8B-4647-BB8A-263B43F0F974}") +
+           L"\" AND (System.Devices.Aep.IsPaired:=System.StructuredQueryType.Boolean#True OR System.Devices.Aep.Bluetooth.IssueInquiry:=System.StructuredQueryType.Boolean#False)";
+}
+
 static void ReadDevices(SysState& s) {
     ReadBluetoothRadio(s);
     if (!s.btOn)
@@ -5095,11 +5714,8 @@ static void ReadDevices(SysState& s) {
     std::vector<GUID> seen;
     // Fones costumam aparecer duas vezes: pelo Bluetooth clássico e pelo de baixa energia.
     for (bool le : {false, true}) {
-        std::wstring type = le ? L"System.Devices.Aep.Bluetooth.Le.Appearance." : L"System.Devices.Aep.Bluetooth.Cod.";
-        std::vector<winrt::hstring> want{L"System.Devices.Aep.IsPaired", L"System.Devices.Aep.IsConnected", L"System.Devices.Aep.ContainerId", winrt::hstring(type + (le ? L"Category" : L"Major")), winrt::hstring(type + (le ? L"Subcategory" : L"Minor"))};
-        std::wstring query = std::wstring(L"System.Devices.DevObjectType:=5 AND System.Devices.Aep.ProtocolId:=\"") + (le ? L"{BB7BB05E-5972-42B5-94FC-76EAA7084D49}" : L"{E0CBF06C-CD8B-4647-BB8A-263B43F0F974}") +
-                             L"\" AND (System.Devices.Aep.IsPaired:=System.StructuredQueryType.Boolean#True OR System.Devices.Aep.Bluetooth.IssueInquiry:=System.StructuredQueryType.Boolean#False)";
-        for (auto d : Await(devices::DeviceInformation::FindAllAsync(winrt::hstring(query), std::vector(want), devices::DeviceInformationKind::AssociationEndpoint))) {
+        auto want = BtProperties(le);
+        for (auto d : Await(devices::DeviceInformation::FindAllAsync(winrt::hstring(BtQuery(le)), std::vector(want), devices::DeviceInformationKind::AssociationEndpoint))) {
             auto props = d.Properties();
             auto get = [&](int i) {
                 auto v = props.TryLookup(want[(size_t)i]);
@@ -5224,6 +5840,7 @@ std::mutex g_brightLock;
 std::condition_variable g_brightReady;
 int g_brightTarget = -1;  // -1: nada a fazer
 ULONGLONG g_brightAt = 0;  // último ajuste feito pelo usuário; só a interface usa
+int g_brightShown = 0;     // o brilho no indicador da ilha e no antigo
 
 // Leva o brilho da tela até `g_brightTarget`, em passos curtos e espaçados: mandar cada
 // posição do controle sobrecarrega o driver de vídeo, que pode piscar.
@@ -5433,11 +6050,221 @@ struct SystemCalls {
     void (*media)(int what);
     void (*watchRadio)(bool on);
     void (*watchMedia)(bool on);
+    // O que a ilha vigia para os avisos.
+    void (*watchDevices)(bool on);
+    std::vector<std::pair<GUID, int>> (*batteries)();
+    bool (*link)(WifiLink&);
+    bool (*output)(AudioEnd&);
+    bool (*drive)(wchar_t letter, std::wstring& label);
 };
 static void WatchRadio(bool on);
 static void WatchMedia(bool on);
+static void WatchDevices(bool on);
+static bool ReadLink(WifiLink& l);
+static bool ReadOutput(AudioEnd& o);
+static bool ReadDrive(wchar_t letter, std::wstring& label);
 SystemCalls g_calls = {{ReadWifi, ReadNetworks, ReadBluetoothRadio, ReadDevices, ReadAirplane, ReadQuiet, ReadBright, ReadOutputs, ReadMedia},
-                       SetWifi, SetBluetooth, SendMedia, WatchRadio, WatchMedia};
+                       SetWifi, SetBluetooth, SendMedia, WatchRadio, WatchMedia, WatchDevices, ReadBatteries, ReadLink, ReadOutput, ReadDrive};
+
+// O que as outras threads descobriram, à espera da thread da interface.
+std::mutex g_newsLock;
+std::vector<std::function<void()>> g_news;
+
+static void NewsLater(std::function<void()> f) {
+    {
+        std::lock_guard l(g_newsLock);
+        g_news.push_back(std::move(f));
+    }
+    PostMessageW(g_ctl, WM_APP_NEWS, 0, 0);
+}
+
+static void BtFeed(BtSignal s) {
+    NewsLater([s = std::move(s)] { g_rules.Bluetooth(s, GetTickCount64()); });
+}
+
+// Lê o que veio nas propriedades de um aparelho; a atualização só traz o que mudou.
+static void BtRead(winrt::Windows::Foundation::Collections::IMapView<winrt::hstring, winrt::Windows::Foundation::IInspectable> const& props, bool le, BtSignal& s) {
+    auto want = BtProperties(le);
+    auto get = [&](int i) {
+        auto v = props.TryLookup(want[(size_t)i]);
+        return v ? v.try_as<winrt::Windows::Foundation::IPropertyValue>() : nullptr;
+    };
+    using winrt::Windows::Foundation::PropertyType;
+    if (auto v = get(0); v && v.Type() == PropertyType::Boolean)
+        s.paired = v.GetBoolean();
+    if (auto v = get(1); v && v.Type() == PropertyType::Boolean)
+        s.on = v.GetBoolean();
+    if (auto v = get(2); v && v.Type() == PropertyType::Guid)
+        s.container = v.GetGuid();
+    int kind = 0, sub = 0;
+    if (auto v = get(3); v && v.Type() == PropertyType::UInt16)
+        kind = v.GetUInt16();
+    if (auto v = get(4); v && v.Type() == PropertyType::UInt16)
+        sub = v.GetUInt16();
+    if (kind || !s.name.empty())
+        s.glyph = DeviceGlyph(le, kind, sub, s.name);
+}
+
+// Vigia as conexões nas duas listas. Roda na fila do Bluetooth; com `on` falso, só desfaz.
+// Os avisos chegam em threads do Windows e só deixam um recado. Nenhum nome é registrado.
+struct DeviceWatch {
+    devices::DeviceWatcher watcher{nullptr};
+    winrt::event_token added, updated, removed, listed;
+};
+DeviceWatch* const g_deviceWatch = new DeviceWatch[2];  // nunca destruídas, como as filas
+std::mutex g_deviceWatchLock;
+
+static void WatchDevices(bool on) {
+    std::lock_guard l(g_deviceWatchLock);
+    for (int le = 0; le < 2; le++) {
+        DeviceWatch& d = g_deviceWatch[le];
+        if (!d.watcher)
+            continue;
+        try {
+            d.watcher.Added(d.added);
+            d.watcher.Updated(d.updated);
+            d.watcher.Removed(d.removed);
+            d.watcher.EnumerationCompleted(d.listed);
+            d.watcher.Stop();
+            // Parada a vigia, nenhum aviso chega mais: só então o mod pode sair da memória.
+            for (int i = 0; i < 100 && d.watcher.Status() == devices::DeviceWatcherStatus::Stopping; i++)
+                Sleep(10);
+        } catch (const winrt::hresult_error& e) {
+            Wh_Log(L"Vigia do Bluetooth: %08X", (int)e.code());
+        }
+        d.watcher = nullptr;
+    }
+    if (!on)
+        return;
+    for (bool le : {false, true}) {
+        DeviceWatch& d = g_deviceWatch[le];
+        BtFeed({BtSignal::Reset, le});
+        d.watcher = devices::DeviceInformation::CreateWatcher(winrt::hstring(BtQuery(le)), BtProperties(le), devices::DeviceInformationKind::AssociationEndpoint);
+        d.added = d.watcher.Added([le](auto&&, devices::DeviceInformation const& info) {
+            BtSignal s{BtSignal::Added, le, std::wstring(info.Id())};
+            s.name = info.Name();
+            BtRead(info.Properties(), le, s);
+            BtFeed(std::move(s));
+        });
+        d.updated = d.watcher.Updated([le](auto&&, devices::DeviceInformationUpdate const& info) {
+            BtSignal s{BtSignal::Updated, le, std::wstring(info.Id())};
+            BtRead(info.Properties(), le, s);
+            BtFeed(std::move(s));
+        });
+        d.removed = d.watcher.Removed([le](auto&&, devices::DeviceInformationUpdate const& info) {
+            BtFeed({BtSignal::Removed, le, std::wstring(info.Id())});
+        });
+        d.listed = d.watcher.EnumerationCompleted([le](auto&&, auto&&) { BtFeed({BtSignal::Listed, le}); });
+        d.watcher.Start();
+    }
+}
+
+// Conectado a qual rede Wi-Fi. O estado vem do serviço de Wi-Fi e o nome, do perfil de rede
+// do Windows: perguntar o nome ao adaptador exigiria o serviço de localização. Roda na fila
+// do Wi-Fi.
+static bool ReadLink(WifiLink& l) {
+    DWORD v;
+    if (!K.wlan && WlanOpenHandle(2, nullptr, &v, &K.wlan)) {
+        K.wlan = nullptr;
+        return false;
+    }
+    WLAN_INTERFACE_INFO_LIST* list = nullptr;
+    if (WlanEnumInterfaces(K.wlan, nullptr, &list) || !list)
+        return false;
+    GUID adapter{};
+    for (DWORD i = 0; i < list->dwNumberOfItems && !l.connected; i++)
+        if (list->InterfaceInfo[i].isState == wlan_interface_state_connected) {
+            l.connected = true;
+            adapter = list->InterfaceInfo[i].InterfaceGuid;
+        }
+    WlanFreeMemory(list);
+    if (!l.connected)
+        return true;
+    com_ptr<INetworkListManager> nlm;
+    com_ptr<IEnumNetworkConnections> connections;
+    if (FAILED(CoCreateInstance(CLSID_NetworkListManager, nullptr, CLSCTX_ALL, IID_PPV_ARGS(nlm.put()))) || FAILED(nlm->GetNetworkConnections(connections.put())))
+        return true;
+    for (;;) {
+        com_ptr<INetworkConnection> c;
+        ULONG n = 0;
+        if (connections->Next(1, c.put(), &n) != S_OK || !n)
+            break;
+        GUID id{};
+        com_ptr<INetwork> network;
+        BSTR name = nullptr;
+        if (SUCCEEDED(c->GetAdapterId(&id)) && IsEqualGUID(id, adapter) && SUCCEEDED(c->GetNetwork(network.put())) && SUCCEEDED(network->GetName(&name)) && name) {
+            l.name = name;
+            SysFreeString(name);
+            break;
+        }
+    }
+    return true;
+}
+
+// A saída de som padrão: qual é, o nome e o aparelho dela. Depois de Endpoint.
+static bool ReadOutput(AudioEnd& o) {
+    static const PROPERTYKEY container = {{0x8C7ED206, 0x3F8A, 0x4827, {0xB3, 0xAB, 0xAE, 0x9E, 0x1F, 0xAE, 0xFC, 0x6C}}, 2};
+    static const PROPERTYKEY form = {{0x1DA5D803, 0xD492, 0x4EDD, {0x8C, 0x23, 0xE0, 0xC0, 0xFF, 0xEE, 0x7F, 0x0E}}, 0};
+    com_ptr<IMMDevice> d;
+    PWSTR id = nullptr;
+    if (!g_sound.devices || FAILED(g_sound.devices->GetDefaultAudioEndpoint(eRender, eMultimedia, d.put())) || FAILED(d->GetId(&id)))
+        return false;
+    o.id = id;
+    CoTaskMemFree(id);
+    com_ptr<IPropertyStore> ps;
+    if (FAILED(d->OpenPropertyStore(STGM_READ, ps.put())))
+        return true;
+    PROPVARIANT v;
+    PropVariantInit(&v);
+    if (SUCCEEDED(ps->GetValue(kPropDeviceName, &v)) && v.vt == VT_LPWSTR)
+        o.name = v.pwszVal;
+    PropVariantClear(&v);
+    if (SUCCEEDED(ps->GetValue(container, &v)) && v.vt == VT_CLSID && v.puuid)
+        o.container = *v.puuid;
+    PropVariantClear(&v);
+    if (SUCCEEDED(ps->GetValue(form, &v)) && v.vt == VT_UI4)  // EndpointFormFactor
+        o.glyph = v.ulVal == 3 || v.ulVal == 5 ? L"\uE7F6" : v.ulVal == 9 ? L"\uE7F4" : L"\uE7F5";
+    PropVariantClear(&v);
+    return true;
+}
+
+// Uma unidade removível com um volume montado. Partições internas e um leitor de cartão
+// vazio não contam; um disco externo ligado pelo USB conta, mesmo que o Windows o chame de
+// fixo. Roda em uma fila própria: o disco pode levar um tempo para responder.
+static bool ReadDrive(wchar_t letter, std::wstring& label) {
+    const wchar_t root[] = {letter, L':', L'\\', 0}, volume[] = {L'\\', L'\\', L'.', L'\\', letter, L':', 0};
+    UINT type = GetDriveTypeW(root);
+    if (type != DRIVE_REMOVABLE && type != DRIVE_FIXED)
+        return false;
+    DWORD mode = 0;
+    SetThreadErrorMode(SEM_FAILCRITICALERRORS, &mode);  // sem a janela "insira um disco"
+    if (type == DRIVE_FIXED) {
+        STORAGE_BUS_TYPE bus = BusTypeUnknown;
+        HANDLE h = CreateFileW(volume, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (h != INVALID_HANDLE_VALUE) {
+            STORAGE_PROPERTY_QUERY q{StorageDeviceProperty, PropertyStandardQuery};
+            BYTE b[1024]{};
+            DWORD got = 0;
+            if (DeviceIoControl(h, IOCTL_STORAGE_QUERY_PROPERTY, &q, sizeof q, b, sizeof b, &got, nullptr) && got >= sizeof(STORAGE_DEVICE_DESCRIPTOR))
+                bus = ((STORAGE_DEVICE_DESCRIPTOR*)b)->BusType;
+            CloseHandle(h);
+        }
+        if (bus != BusTypeUsb && bus != BusType1394 && bus != BusTypeSd && bus != BusTypeMmc) {
+            SetThreadErrorMode(mode, nullptr);
+            return false;
+        }
+    }
+    WCHAR name[MAX_PATH + 1]{};
+    bool mounted = false;
+    for (int i = 0; i < 4 && !mounted && g_working; i++) {  // o volume pode estar montando
+        if (i)
+            Sleep(400);
+        mounted = GetVolumeInformationW(root, name, MAX_PATH, nullptr, nullptr, nullptr, nullptr, 0);
+    }
+    SetThreadErrorMode(mode, nullptr);
+    label = name;
+    return mounted;
+}
 
 // Uma leitura pronta, à espera da thread da interface.
 struct Reading {
@@ -5578,20 +6405,27 @@ static const GUID kPowerSource = {0x5D3E9A59, 0xE9D5, 0x4B00, {0xA6, 0xBD, 0xFF,
 static const GUID kBatteryLevel = {0xA7AD8041, 0xB45A, 0x4CAE, {0x87, 0xA3, 0xEE, 0xCB, 0xB4, 0x68, 0xA9, 0xE1}};
 static const GUID kDisplayState = {0x6FE69556, 0x704A, 0x47A0, {0x8F, 0x24, 0xC2, 0x8D, 0x93, 0x6F, 0xDA, 0x47}};
 
+// O brilho escolhido pela pessoa, nas teclas ou em um controle: o Windows o guarda no plano
+// de energia. Escurecer sozinho (inatividade, economia de energia, sensor) não muda esse valor.
+static const GUID kBrightness = {0xADED5E82, 0xB909, 0x4619, {0x99, 0x49, 0xF5, 0xD7, 0x1D, 0xAC, 0x0B, 0xCB}};
+
 struct Notices {
     bool session = false;
     HANDLE net = nullptr;
-    HPOWERNOTIFY power[3]{}, suspend{};
+    HPOWERNOTIFY power[4]{}, suspend{};
     HCMNOTIFICATION radio{};
 } g_notices;
+
+static void SensesApply();
+static void SensesStop();
 
 // Pede ao Windows para avisar as mudanças, em vez de perguntar a toda hora. O volume e a
 // saída de som são pedidos em Endpoint.
 static void StartNotices() {
     g_pending = 0;
     NotifyIpInterfaceChange(AF_UNSPEC, NetChanged, nullptr, FALSE, &g_notices.net);
-    const GUID* what[] = {&kPowerSource, &kBatteryLevel, &kDisplayState};
-    for (int i = 0; i < 3; i++)
+    const GUID* what[] = {&kPowerSource, &kBatteryLevel, &kDisplayState, &kBrightness};
+    for (int i = 0; i < 4; i++)
         g_notices.power[i] = RegisterPowerSettingNotification(g_ctl, what[i], DEVICE_NOTIFY_WINDOW_HANDLE);
     g_notices.suspend = RegisterSuspendResumeNotification(g_ctl, DEVICE_NOTIFY_WINDOW_HANDLE);
     CM_NOTIFY_FILTER f{};
@@ -5604,6 +6438,8 @@ static void StartNotices() {
     // Bloqueio da sessão: a ilha não mostra nada na tela bloqueada.
     g_notices.session = WTSRegisterSessionNotification(g_ctl, NOTIFY_FOR_THIS_SESSION);
     IslandMediaRefresh();
+    g_rules.Start(GetTickCount64());  // o que já está ligado não é notícia
+    SensesApply();
 }
 
 // Depois de StopWorkers, para a fila do Bluetooth não refazer o que se desfaz aqui.
@@ -5630,6 +6466,7 @@ static void StopNotices() {
     } catch (const winrt::hresult_error& e) {
         Wh_Log(L"Mídia: %08X", (int)e.code());
     }
+    SensesStop();
     ReleaseVolume();
     ReleaseDevices();
 }
@@ -6625,6 +7462,35 @@ static D2D1_SIZE_F IslandSize(IslandView v) {
     }
 }
 
+static void DragIndicator(float x);
+static void NoticeBattery(const std::vector<std::pair<GUID, int>>& found);
+
+// Um aviso do sistema: ícone, duas linhas e, à direita, a bateria ou um botão.
+static void DrawNotice(Canvas& c, const IslandEvent& e, D2D1_SIZE_F size) {
+    const float W = size.width, H = size.height, mid = H / 2;
+    const D2D1_COLOR_F white = C(0xFFFFFF, .96f), soft = C(0xFFFFFF, .62f), red = C(0xFF453A);
+    c.Dot(31, mid, 17, e.warn ? C(0xFF453A, .24f) : C(0xFFFFFF, .14f));
+    c.Icon(e.glyph, {14, mid - 17, 48, mid + 17}, 17, e.warn ? red : e.dim ? soft : white);
+    float right = W - 16;
+    if (e.act) {
+        Rect r{W - 72, mid - 13, W - 15, mid + 13};
+        c.Fill(r, 13, C(0xFFFFFF, I.hot == (int)I.regs.size() ? .30f : .17f));
+        c.Center(Tr(L"Abrir", L"Open"), {r.left, r.top - 1, r.right, r.bottom}, 12.5f, white, 600);
+        I.regs.push_back({r, e.act, {}, {}});
+        right = r.left - 8;
+    } else if (e.level >= 0) {
+        BatteryRing(c, W - 29, mid, e.level);
+        c.Right(std::to_wstring(e.level) + L"%", {W - 100, 0, W - 46, H - 1}, 13, e.level <= 20 ? red : soft, 600);
+        right = W - 92;
+    }
+    if (e.text.empty()) {
+        IslandText(c, e.title, {58, 0, right, H - 1}, 13.5f, white, 600);
+        return;
+    }
+    IslandText(c, e.title, {58, mid - 19, right, mid + 1}, 13.5f, white, 600);
+    IslandText(c, e.text, {58, mid - 1, right, mid + 18}, 12, soft, 400);
+}
+
 static void DrawIsland(Canvas& c, IslandView v, D2D1_SIZE_F size) {
     const float W = size.width, H = size.height;
     const D2D1_COLOR_F white = C(0xFFFFFF, .96f), soft = C(0xFFFFFF, .62f);
@@ -6634,16 +7500,19 @@ static void DrawIsland(Canvas& c, IslandView v, D2D1_SIZE_F size) {
     if (v == IslandView::Compact) {
         float a = H - 8;
         IslandArt(c, {6, 4, 6 + a, 4 + a}, a * .28f);
-    } else if (v == IslandView::Event) {  // o volume; outros avisos vêm com as próximas etapas
-        int vol = B.muted ? 0 : std::max(0, B.volume);
-        c.Icon(VolumeGlyph(), {14, 0, 46, H}, 20, white);
+    } else if (v == IslandView::Event && g_island.now && g_island.now->glyph) {
+        DrawNotice(c, *g_island.now, size);
+    } else if (v == IslandView::Event) {  // o indicador de volume ou de brilho
+        bool bright = g_island.now && g_island.now->group == L"brightness";
+        int level = bright ? g_brightShown : B.muted ? 0 : std::max(0, B.volume);
+        c.Icon(bright ? L"\uE706" : VolumeGlyph(), {14, 0, 46, H}, 20, white);
         Rect r{56, H / 2 - 3, W - 70, H / 2 + 3};
         c.Fill(r, 3, C(0xFFFFFF, .24f));
-        if (vol)
-            c.Fill({r.left, r.top, r.left + std::max(6.f, (r.right - r.left) * vol / 100), r.bottom}, 3, white);
-        bool muted = B.muted || B.volume < 0;
-        c.Right(muted ? std::wstring(Tr(L"Mudo", L"Muted")) : std::to_wstring(vol), {W - 66, 0, W - 18, H - 1}, muted ? 12.5f : 13.5f, muted ? soft : white, 600);
-        add({r.left, 0, r.right, H}, {}, [](float x) { SetVolume(x); });
+        if (level)
+            c.Fill({r.left, r.top, r.left + std::max(6.f, (r.right - r.left) * level / 100), r.bottom}, 3, white);
+        bool muted = !bright && (B.muted || B.volume < 0);
+        c.Right(muted ? std::wstring(Tr(L"Mudo", L"Muted")) : std::to_wstring(level), {W - 66, 0, W - 18, H - 1}, muted ? 12.5f : 13.5f, muted ? soft : white, 600);
+        add({r.left, 0, r.right, H}, {}, bright ? DragIndicator : [](float x) { SetVolume(x); });
     } else if (v == IslandView::Card) {
         IslandArt(c, {18, 18, 74, 74}, 12);
         float right = IslandWaveArea(v, size).left - 10;
@@ -6756,7 +7625,7 @@ static std::wstring IslandKey(IslandView v) {
         case IslandView::Compact:
             return L"compact\n" + g_track.title + L"\n" + g_track.artist;
         case IslandView::Event:
-            return L"event\n" + (g_island.now ? g_island.now->group : L"");
+            return L"event\n" + (g_island.now ? g_island.now->group + L"\n" + g_island.now->title + L"\n" + g_island.now->text : L"");
         case IslandView::Card:
             return L"card\n" + g_track.title + L"\n" + g_track.artist;
         default:
@@ -6946,30 +7815,248 @@ static void IslandFollow() {
         ShowWindow(I.win, SW_HIDE);
 }
 
-// Uma tecla de volume: o aviso aparece, ou só se atualiza se já estiver à mostra.
-static void IslandVolume() {
+// O indicador com a barra: volume (`volume`) ou brilho (`brightness`).
+static bool Indicating(PCWSTR group) {
+    return g_island.now && g_island.now->group == group;
+}
+
+// Uma ação da pessoa: o indicador aparece, ou só se atualiza se já estiver à mostra.
+static void IslandIndicator(PCWSTR group) {
     IslandEvent e;
     e.kind = Notice::User;
-    e.group = L"volume";
+    e.group = group;
     e.ms = 1600;
     g_island.Publish(std::move(e), GetTickCount64());
     IslandUpdate(true);
 }
+static void IslandVolume() { IslandIndicator(L"volume"); }
 
-// Os avisos do sistema passam por aqui, vindos de Publish. Mudança de volume feita por
-// outro app não abre nada: só atualiza o aviso que já estiver aberto. Os aparelhos, a
-// energia e as notificações vão criar os eventos deles aqui.
-static void IslandNews(unsigned news) {
-    if (news & (NEWS_VOLUME | NEWS_OUTPUT) && I.view == IslandView::Event && g_island.now && g_island.now->group == L"volume")
+////////////////////////////////////////////////////////////////////////////////
+// Ilha dinâmica: os avisos do sistema, das regras para a tela
+
+// Com a tela cheia ou a sessão bloqueada, o que é passageiro se perde; o alerta de bateria
+// fraca espera a ilha voltar.
+std::optional<IslandEvent> g_heldLow;
+bool g_btWatching;
+std::atomic<bool> g_linkAsked;
+
+static void LinkRefresh() {
+    if (!IslandOn() || !S.islandConnections || g_linkAsked.exchange(true))
+        return;
+    Job(LANE_WIFI, [] {
+        g_linkAsked = false;
+        WifiLink l;
+        if (g_calls.link(l))
+            NewsLater([l] { g_rules.Link(l, GetTickCount64()); });
+    });
+}
+
+// Leva o que as regras decidiram para a fila e marca a próxima hora de olhar.
+static void NoticeFlush() {
+    ULONGLONG t = GetTickCount64();
+    g_rules.showBt = S.islandBluetooth;
+    g_rules.showPower = S.islandPower;
+    g_rules.showOther = S.islandConnections;
+    g_rules.Advance(t);
+    bool changed = false;
+    for (auto& [group, about] : g_rules.retract) {
+        changed |= g_island.Remove([&](const IslandEvent& e) { return NoticeRules::Matches(e, group, about); }, t);
+        if (g_heldLow && NoticeRules::Matches(*g_heldLow, group, about))
+            g_heldLow.reset();
+    }
+    g_rules.retract.clear();
+    for (auto& e : g_rules.out) {
+        if (!IslandOn())
+            break;
+        if (Q.p.Open() && (e.group == L"wifi" || e.group == L"output"))
+            continue;  // a Central já mostra a rede e a saída, e quase sempre foi ela quem trocou
+        if (!g_fullscreen && !g_locked) {
+            g_island.Publish(std::move(e), t);
+            changed = true;
+        } else if (e.kind == Notice::Alert) {
+            g_heldLow = std::move(e);
+        }
+    }
+    g_rules.out.clear();
+    if (g_rules.readLink) {
+        g_rules.readLink = false;
+        LinkRefresh();
+    }
+    bool ask = false;
+    for (auto& group : g_rules.DueAsks(t)) {
+        if (g_island.Find(group))
+            ask = true;
+        else
+            g_rules.StopAsking(group);  // o aviso já saiu: a carga não o traz de volta
+    }
+    if (ask)
+        Job(LANE_DEVICES, [] {
+            auto found = g_calls.batteries();
+            NewsLater([found] { NoticeBattery(found); });
+        });
+    if (changed)
+        IslandUpdate(true);
+    if (ULONGLONG due = g_rules.Due(t))
+        SetTimer(g_ctl, TIMER_NOTICE, (UINT)std::max<ULONGLONG>(due - t, 10), nullptr);
+    else
+        KillTimer(g_ctl, TIMER_NOTICE);
+}
+
+// A carga chegou: completa o aviso do aparelho, se ele ainda estiver aberto ou na fila.
+static void NoticeBattery(const std::vector<std::pair<GUID, int>>& found) {
+    std::map<std::wstring, int> levels;  // cada aparelho pode informar em vários nós
+    for (auto& [id, level] : found) {
+        std::wstring about = GuidText(id);
+        if (about.empty())
+            continue;
+        auto [i, fresh] = levels.try_emplace(about, level);
+        if (!fresh)
+            i->second = std::min(i->second, level);
+    }
+    bool changed = false;
+    auto apply = [&](IslandEvent& e) {
+        auto i = levels.find(e.about);
+        if (!e.group.starts_with(L"bt:") || e.dim || i == levels.end() || e.level == i->second)
+            return;
+        e.level = i->second;
+        g_island.Keep(&e, GetTickCount64() + 2500);  // tempo para ler o anel
+        changed = true;
+    };
+    if (g_island.now)
+        apply(*g_island.now);
+    for (auto& w : g_island.waiting)
+        apply(w);
+    if (changed)
         IslandUpdate(true);
 }
 
-// Um painel ou menu vai abrir: o cartão fecha, e o aviso de volume também se for a Central.
+static void RunNews() {
+    std::vector<std::function<void()>> news;
+    {
+        std::lock_guard l(g_newsLock);
+        news.swap(g_news);
+    }
+    for (auto& f : news)
+        f();
+    NoticeFlush();
+}
+
+static void NoticeSleep() {
+    g_rules.Sleep();
+    NoticeFlush();
+}
+
+static void NoticeWake() {
+    g_rules.Wake(GetTickCount64());
+    NoticeFlush();
+}
+
+// A tela cheia ou o bloqueio começaram ou acabaram. Antes de IslandUpdate.
+static void NoticeVisibility() {
+    ULONGLONG t = GetTickCount64();
+    if (g_fullscreen || g_locked) {
+        g_island.Remove([](const IslandEvent& e) {
+            if (e.kind == Notice::Alert)
+                g_heldLow = e;
+            return e.kind != Notice::User;
+        }, t);
+    } else if (g_heldLow) {
+        if (IslandOn() && !g_rules.plugged)
+            g_island.Publish(std::move(*g_heldLow), t);
+        g_heldLow.reset();
+    }
+}
+
+static void OutputSeen() {
+    AudioEnd o;
+    if (IslandOn() && S.islandConnections && g_calls.output(o))
+        g_rules.Output(o, GetTickCount64());
+}
+
+// Liga e desliga as vigias conforme as opções, e anota o estado atual como ponto de partida.
+static void SensesApply() {
+    ULONGLONG t = GetTickCount64();
+    g_rules.Power(B.battery, B.charging, t);
+    g_rules.Radio(B.bt);
+    bool bt = IslandOn() && S.islandBluetooth;
+    if (bt != g_btWatching) {
+        g_btWatching = bt;
+        Job(LANE_BT, [bt] { g_calls.watchDevices(bt); });
+        if (!bt)
+            g_rules.ends.clear(), g_rules.devs.clear();
+    }
+    if (IslandOn() && S.islandConnections) {
+        OutputSeen();
+        LinkRefresh();
+    } else {
+        g_rules.haveOutput = g_rules.haveLink = false;
+        g_rules.drives.clear();
+    }
+    NoticeFlush();
+}
+
+// Depois de StopWorkers, como o resto de StopNotices.
+static void SensesStop() {
+    if (g_ctl)
+        KillTimer(g_ctl, TIMER_NOTICE);
+    g_btWatching = false;
+    try {
+        g_calls.watchDevices(false);
+    } catch (const winrt::hresult_error& e) {
+        Wh_Log(L"Vigia do Bluetooth: %08X", (int)e.code());
+    }
+    std::lock_guard l(g_newsLock);
+    g_news.clear();
+    g_linkAsked = false;
+    g_rules = {};
+    g_heldLow.reset();
+}
+
+// Uma unidade apareceu ou saiu. `mask`: um bit por letra.
+static void VolumesChanged(DWORD mask, bool arrived) {
+    if (!IslandOn() || !S.islandConnections)
+        return;
+    for (int i = 0; i < 26; i++) {
+        if (!(mask >> i & 1))
+            continue;
+        wchar_t letter = (wchar_t)(L'A' + i);
+        if (!arrived) {
+            g_rules.DriveOut(letter, GetTickCount64());
+        } else {
+            Job(LANE_DRIVE, [letter] {
+                std::wstring label;
+                if (g_calls.drive(letter, label))
+                    NewsLater([letter, label] { g_rules.DriveIn(letter, label, GetTickCount64()); });
+            });
+        }
+    }
+    NoticeFlush();
+}
+
+// Os avisos do sistema passam por aqui, vindos de Publish. Mudança de volume feita por
+// outro app não abre nada: só atualiza o indicador que já estiver aberto.
+static void IslandNews(unsigned news) {
+    if (news & (NEWS_VOLUME | NEWS_OUTPUT) && I.view == IslandView::Event && Indicating(L"volume"))
+        IslandUpdate(true);
+    if (news & NEWS_POWER)
+        g_rules.Power(B.battery, B.charging, GetTickCount64());
+    if (news & NEWS_BLUETOOTH)
+        g_rules.Radio(B.bt);
+    if (news & NEWS_OUTPUT)
+        OutputSeen();
+    if (news & NEWS_NETWORK)
+        LinkRefresh();
+    if (news & (NEWS_POWER | NEWS_BLUETOOTH | NEWS_OUTPUT))
+        NoticeFlush();
+}
+
+// Um painel ou menu vai abrir: o cartão fecha, e o indicador também se for a Central.
 static void IslandYield(bool volumeToo) {
-    if (!g_island.expanded && !(volumeToo && g_island.now && g_island.now->group == L"volume"))
+    bool indicator = volumeToo && (Indicating(L"volume") || Indicating(L"brightness"));
+    if (!g_island.expanded && !indicator)
         return;
     ULONGLONG t = GetTickCount64();
-    if (volumeToo && g_island.now && g_island.now->group == L"volume")
+    if (indicator)
         g_island.Dismiss(t);
     g_island.Expand(false, t);
     KillTimer(g_ctl, TIMER_ISLAND_HOVER);
@@ -7029,7 +8116,7 @@ static LRESULT IslandProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             if (int i = IslandHit(p); i != I.hot) {
                 I.hot = i;
-                if (I.view == IslandView::Card)
+                if (I.view != IslandView::Compact)
                     IslandUpdate(true);
             }
             return 0;
@@ -7044,7 +8131,7 @@ static LRESULT IslandProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 SetTimer(g_ctl, TIMER_ISLAND_HOVER, 350, nullptr);
             if (I.hot >= 0) {
                 I.hot = -1;
-                if (I.view == IslandView::Card)
+                if (I.view != IslandView::Compact)
                     IslandUpdate(true);
             }
             return 0;
@@ -7072,7 +8159,9 @@ static LRESULT IslandProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 g_island.Expand(true, t);
                 IslandUpdate(false);
             } else if (I.view == IslandView::Event) {
-                g_island.Dismiss(t);  // tira o aviso da frente do app
+                if (int i = IslandHit(IslandPoint(l)); i >= 0 && I.regs[i].click)
+                    RunLater(I.regs[i].click);  // o botão do aviso
+                g_island.Dismiss(t);            // tira o aviso da frente do app
                 IslandUpdate(false);
             } else if (int i = IslandHit(IslandPoint(l)); i >= 0 && I.regs[i].click) {
                 RunLater(I.regs[i].click);
@@ -7083,8 +8172,10 @@ static LRESULT IslandProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             I.dragging = false;
             return 0;
         case WM_MOUSEWHEEL:
-            if (I.view == IslandView::Event)
+            if (I.view == IslandView::Event && Indicating(L"volume"))
                 SetVolume(std::max(0, B.volume) / 100.f + GET_WHEEL_DELTA_WPARAM(w) / 120.f * .02f);
+            else if (I.view == IslandView::Event && Indicating(L"brightness"))
+                DragIndicator(g_brightShown / 100.f + GET_WHEEL_DELTA_WPARAM(w) / 120.f * .02f);
             return 0;
     }
     return DefWindowProcW(h, m, w, l);
@@ -7179,6 +8270,7 @@ static void DestroyIsland() {
 // Desligada nas opções: para de vigiar a mídia e esquece o que havia.
 static void IslandForget() {
     g_island = {};
+    g_heldLow.reset();
     g_track = {};
     if (g_working)
         Job(LANE_MEDIA, [] { g_calls.watchMedia(false); });
@@ -7192,7 +8284,54 @@ static void CloseOsd() {
     UpdateWidgetVisibility();
 }
 
-static void ShowOsd();
+static void ShowOsd(bool bright = false);
+bool g_osdBright;  // o indicador antigo mostra o brilho, não o volume
+
+// O brilho guardado pelo Windows mudou (teclas, ou o controle de algum painel).
+static void BrightnessSeen(int level) {
+    ULONGLONG t = GetTickCount64();
+    SYSTEM_POWER_STATUS ps{};
+    GetSystemPowerStatus(&ps);
+    bool news = g_rules.Brightness(level, ps.ACLineStatus == 1, t);
+    NoticeFlush();
+    bool ours = t - g_brightAt < 1500;  // o eco do que acabamos de gravar
+    if (!ours && Q.p.Open() && Q.page == PAGE_MAIN && !Q.p.dragging && Y.bright >= 0 && Y.bright != level) {
+        Y.bright = level;
+        Q.p.Paint();
+    }
+    if (!S.brightnessIndicator)
+        return;
+    bool open = I.win ? Indicating(L"brightness") : g_osd.Open() && g_osdBright;
+    if (open && !ours)
+        g_brightShown = level;
+    if (!news) {
+        if (open && I.win)
+            IslandUpdate(true);
+        else if (open)
+            g_osd.Paint();
+        return;
+    }
+    // Com um painel à vista, a pessoa já vê o controle; e o nosso ajuste não abre nada.
+    if (g_fullscreen || g_locked || g_flyoutOpen || Q.p.Open() || (ours && !open))
+        return;
+    if (!ours)
+        g_brightShown = level;
+    if (I.win)
+        IslandIndicator(L"brightness");
+    else
+        ShowOsd(true);
+}
+
+// O controle do indicador de brilho: o mesmo caminho do controle da Central.
+static void DragIndicator(float x) {
+    Y.bright = g_brightShown;
+    DragBrightness(std::clamp(x, 0.f, 1.f));
+    g_brightShown = Y.bright;
+    if (I.win)
+        IslandUpdate(true);
+    else if (g_osd.Open())
+        g_osd.Paint();
+}
 
 static void VolumeKey(int what) {
     auto e = Endpoint();
@@ -7219,11 +8358,12 @@ static void VolumeKey(int what) {
         ShowOsd();
 }
 
-static void ShowOsd() {
+static void ShowOsd(bool bright) {
+    g_osdBright = bright;
     g_osd.radius = 18;
     g_osd.paint = [](Canvas& c) {
-        int v = B.muted ? 0 : std::max(0, B.volume);
-        c.Icon(VolumeGlyph(), {14, 0, 46, g_osd.h}, 20, T.text);
+        int v = g_osdBright ? g_brightShown : B.muted ? 0 : std::max(0, B.volume);
+        c.Icon(g_osdBright ? L"\uE706" : VolumeGlyph(), {14, 0, 46, g_osd.h}, 20, T.text);
         Rect r{56, g_osd.h / 2 - 3.5f, g_osd.w - 58, g_osd.h / 2 + 3.5f};
         c.Fill(r, 3.5f, T.off);
         if (v)
@@ -8651,6 +9791,7 @@ static void UpdateForeground() {
             UpdateStatus();
         if (B.win.hwnd)
             ShowWindow(B.win.hwnd, full ? SW_HIDE : SW_SHOWNOACTIVATE);
+        NoticeVisibility();
         IslandUpdate(false);
     }
     UpdateDockVisibility();
@@ -8826,6 +9967,7 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     break;
                 case TIMER_NET:
                     UpdateStatus(NEWS_NETWORK);
+                    LinkRefresh();  // a rede pode ser outra sem o tipo dela mudar
                     if (--g_netChecks <= 0)
                         KillTimer(h, TIMER_NET);
                     break;
@@ -8866,6 +10008,10 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 case TIMER_ISLAND_SHAPE:
                     IslandFollow();
                     break;
+                case TIMER_NOTICE:
+                    KillTimer(h, TIMER_NOTICE);
+                    NoticeFlush();
+                    break;
                 case TIMER_SYS:
                     if (Q.page == PAGE_BATTERY)
                         Q.p.Paint();
@@ -8884,6 +10030,16 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_APP_SYS:
             OnSystemState();
             return 0;
+        case WM_APP_NEWS:
+            RunNews();
+            return 0;
+        case WM_DEVICECHANGE:
+            if ((w == DBT_DEVICEARRIVAL || w == DBT_DEVICEREMOVECOMPLETE) && l && ((DEV_BROADCAST_HDR*)l)->dbch_devicetype == DBT_DEVTYP_VOLUME) {
+                auto* v = (DEV_BROADCAST_VOLUME*)l;
+                if (!(v->dbcv_flags & DBTF_NET))
+                    VolumesChanged(v->dbcv_unitmask, w == DBT_DEVICEARRIVAL);
+            }
+            return TRUE;
         case WM_APP_DONE:
             OnCommandDone((unsigned)w);
             return 0;
@@ -8906,6 +10062,7 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_WTSSESSION_CHANGE:
             if (w == WTS_SESSION_LOCK || w == WTS_SESSION_UNLOCK) {
                 g_locked = w == WTS_SESSION_LOCK;
+                NoticeVisibility();
                 IslandUpdate(false);
             }
             return 0;
@@ -8936,17 +10093,23 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     g_screenOff = p->Data[0] == 0;
                     IslandWave();  // apagada, a onda não anima
                     static bool off;
-                    if (p->Data[0] == 0)
+                    if (p->Data[0] == 0) {
                         off = true;
-                    else if (p->Data[0] == 1 && off) {
+                        NoticeSleep();
+                    } else if (p->Data[0] == 1 && off) {
                         off = false;
                         Wake();
                     }
+                } else if (IsEqualGUID(p->PowerSetting, kBrightness)) {
+                    if (p->DataLength >= sizeof(DWORD))
+                        BrightnessSeen((int)*(DWORD*)p->Data);
                 } else {
                     PowerChanged();
                 }
             } else if (w == PBT_APMPOWERSTATUSCHANGE) {
                 PowerChanged();
+            } else if (w == PBT_APMSUSPEND) {
+                NoticeSleep();
             } else if (w == PBT_APMRESUMEAUTOMATIC || w == PBT_APMRESUMESUSPEND) {
                 Wake();
             }
@@ -8996,6 +10159,8 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             Rebuild();
             if (!island && IslandOn() && g_working)
                 IslandMediaRefresh();
+            if (g_working)
+                SensesApply();
             return 0;
         }
         case WM_DISPLAYCHANGE:

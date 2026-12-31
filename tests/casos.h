@@ -972,13 +972,15 @@ CASO(ilha_volume_pelas_teclas) {
     ComIlha ui;
     CONFERE(I.win && I.input);
     IGUAL((int)I.view, (int)IslandView::Hidden);
+    ULONGLONG tecla = GetTickCount64();  // o aviso dura a partir da tecla, não do fim do desenho
     VolumeKey(1);
     IGUAL((int)I.view, (int)IslandView::Event);
     CONFERE(!g_osd.Open());  // o indicador antigo dá lugar ao da ilha
     IGUAL(falso::S().volume, 60);
     CONFERE(IsWindowVisible(I.win) && IsWindowVisible(I.input));
-    DWORD ms = Aguardar(4000, [] { return I.view == IslandView::Hidden; });
-    CONFERE(ms >= 1200 && ms < 2600);
+    Aguardar(4000, [] { return I.view == IslandView::Hidden; });
+    ULONGLONG ms = GetTickCount64() - tecla;
+    CONFERE(ms >= 1500 && ms < 3000);
     Aguardar(1000, [] { return !IsWindowVisible(I.win); });
     CONFERE(!IsWindowVisible(I.win) && !IsWindowVisible(I.input));
     // Outro app muda o volume: o ícone da barra muda, e nada se abre.
@@ -1161,6 +1163,667 @@ CASO(ilha_janela_do_mouse_do_tamanho_da_capsula) {
     CONFERE(GetWindowLongPtrW(I.input, GWL_EXSTYLE) & WS_EX_NOACTIVATE);
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// Ilha dinâmica: avisos do sistema. Primeiro as regras, com a hora informada pelo caso.
+// Nomes de aparelhos, redes e unidades são inventados.
+
+static const GUID kFone = {0x11111111, 0x1111, 0x1111, {1, 1, 1, 1, 1, 1, 1, 1}};
+static const GUID kMouse = {0x22222222, 0x2222, 0x2222, {2, 2, 2, 2, 2, 2, 2, 2}};
+static const GUID kRelogio = {0x33333333, 0x3333, 0x3333, {3, 3, 3, 3, 3, 3, 3, 3}};
+
+static BtSignal Ponta(const wchar_t* id, bool le, bool conectado, const GUID& g, const wchar_t* nome = L"Fone de exemplo",
+                      BtSignal::Kind tipo = BtSignal::Added) {
+    BtSignal s{tipo, le, id};
+    s.on = conectado;
+    if (tipo == BtSignal::Added) {
+        s.paired = true;
+        s.container = g;
+        s.name = nome;
+        s.glyph = L"\uE7F6";
+    }
+    return s;
+}
+static BtSignal Muda(const wchar_t* id, bool le, bool conectado) {
+    return Ponta(id, le, conectado, {}, L"", BtSignal::Updated);
+}
+
+// Regras já em uso: as listas iniciais terminaram.
+static NoticeRules Regras() {
+    NoticeRules r;
+    r.Bluetooth({BtSignal::Listed, false}, 0);
+    r.Bluetooth({BtSignal::Listed, true}, 0);
+    return r;
+}
+
+// Os avisos que saíram, como "título|texto;", e a lista é esvaziada.
+static std::wstring Saidas(NoticeRules& r) {
+    std::wstring s;
+    for (auto& e : r.out)
+        s += e.title + L"|" + e.text + L";";
+    r.out.clear();
+    return s;
+}
+
+static std::wstring Aviso(const wchar_t* titulo, const wchar_t* pt, const wchar_t* en) {
+    return std::wstring(titulo) + L"|" + Tr(pt, en) + L";";
+}
+static std::wstring Ligado(const wchar_t* nome) { return Aviso(nome, L"Conectado", L"Connected"); }
+static std::wstring Desligado(const wchar_t* nome) { return Aviso(nome, L"Desconectado", L"Disconnected"); }
+
+CASO(avisos_bluetooth_um_aparelho_em_duas_listas) {
+    NoticeRules r = Regras();
+    r.Bluetooth(Ponta(L"c1", false, true, kFone), 10000);
+    r.Bluetooth(Ponta(L"l1", true, true, kFone), 10050);
+    IGUAL(Saidas(r), Ligado(L"Fone de exemplo"));
+    // Uma das duas cai e a outra continua: o aparelho segue conectado.
+    r.Bluetooth(Muda(L"l1", true, false), 20000);
+    r.Advance(30000);
+    IGUAL(Saidas(r), L"");
+    r.Bluetooth(Muda(L"c1", false, false), 31000);
+    r.Advance(31000 + kBtHold);
+    IGUAL(Saidas(r), Desligado(L"Fone de exemplo"));
+    IGUAL(r.Due(40000), 0u);
+}
+
+CASO(avisos_bluetooth_lista_inicial_nao_e_conexao) {
+    NoticeRules r;
+    r.Bluetooth(Ponta(L"c1", false, true, kFone), 100);
+    r.Bluetooth({BtSignal::Listed, false}, 200);
+    r.Bluetooth(Ponta(L"l1", true, true, kFone), 300);  // a outra lista ainda está chegando
+    r.Bluetooth({BtSignal::Listed, true}, 400);
+    r.Bluetooth(Muda(L"c1", false, true), 9000);
+    IGUAL(Saidas(r), L"");
+    // Depois das listas, um aparelho recém-pareado e conectado é notícia.
+    r.Bluetooth(Ponta(L"c2", false, true, kMouse, L"Mouse de exemplo"), 10000);
+    IGUAL(Saidas(r), Ligado(L"Mouse de exemplo"));
+    // Quem apenas aparece na lista, sem conectar, não é.
+    r.Bluetooth(Ponta(L"c3", false, false, kRelogio, L"Relógio de exemplo"), 11000);
+    IGUAL(Saidas(r), L"");
+}
+
+CASO(avisos_bluetooth_reconexao_rapida_nao_repete) {
+    NoticeRules r = Regras();
+    r.Bluetooth(Ponta(L"c1", false, true, kFone), 1000);
+    Saidas(r);
+    for (ULONGLONG t = 5000; t < 20000; t += 1000) {
+        r.Bluetooth(Muda(L"c1", false, false), t);
+        r.Advance(t + 500);
+        r.Bluetooth(Muda(L"c1", false, true), t + 600);
+    }
+    r.Advance(60000);
+    IGUAL(Saidas(r), L"");
+}
+
+CASO(avisos_bluetooth_desligado_em_massa) {
+    NoticeRules r = Regras();
+    r.Bluetooth(Ponta(L"c1", false, true, kFone), 1000);
+    r.Bluetooth(Ponta(L"c2", false, true, kMouse, L"Mouse de exemplo"), 1000);
+    r.Bluetooth(Ponta(L"l3", true, true, kRelogio, L"Relógio de exemplo"), 1000);
+    Saidas(r);
+    r.Bluetooth(Muda(L"c1", false, false), 5000);
+    r.Bluetooth(Muda(L"c2", false, false), 5000);
+    r.Radio(false);  // o aviso do rádio chega no meio das despedidas
+    r.Bluetooth(Muda(L"l3", true, false), 5100);
+    r.Advance(5100 + kBtHold);
+    IGUAL(Saidas(r), L"");
+    CONFERE(std::any_of(r.retract.begin(), r.retract.end(), [](auto& a) { return a.first == L"bt:"; }));
+}
+
+CASO(avisos_bluetooth_pergunta_a_bateria_por_um_tempo) {
+    NoticeRules r = Regras();
+    r.Bluetooth(Ponta(L"c1", false, true, kFone), 1000);
+    CONFERE(!r.out.empty() && r.out[0].about == GuidText(kFone) && r.out[0].level < 0);
+    int perguntas = 0;
+    for (ULONGLONG t = 1000; t < 60000; t += 100)
+        perguntas += (int)r.DueAsks(t).size();
+    IGUAL(perguntas, 1 + (int)std::size(kBatteryAsk));
+    IGUAL(r.Due(60000), 0u);
+}
+
+CASO(avisos_energia_carregador) {
+    NoticeRules r;
+    r.Power(84, false, 0);  // como estava na partida
+    IGUAL(Saidas(r), L"");
+    r.Power(84, true, 10000);
+    IGUAL(Saidas(r), Aviso(Tr(L"Carregador conectado", L"Charger connected"), L"Bateria em 84%", L"Battery at 84%"));
+    // Mau contato: várias trocas seguidas não repetem o aviso.
+    for (ULONGLONG t = 11000; t < 15000; t += 400)
+        r.Power(84, t / 400 % 2, t);
+    r.Power(84, true, 16000);
+    r.Advance(30000);
+    IGUAL(Saidas(r), L"");
+    // Se no fim das trocas ficou diferente do que foi dito, um aviso só, depois.
+    r.Power(84, false, 40000);
+    IGUAL(Saidas(r), Aviso(Tr(L"Usando a bateria", L"On battery power"), L"Bateria em 84%", L"Battery at 84%"));
+    r.Power(84, true, 41000);
+    IGUAL(Saidas(r), L"");
+    r.Advance(41000 + kPlugHold);
+    IGUAL(Saidas(r), Aviso(Tr(L"Carregador conectado", L"Charger connected"), L"Bateria em 84%", L"Battery at 84%"));
+}
+
+CASO(avisos_energia_sem_bateria) {
+    NoticeRules r;
+    r.Power(-1, true, 0);
+    r.Power(-1, false, 10000);
+    r.Power(-1, true, 30000);
+    r.Advance(60000);
+    IGUAL(Saidas(r), L"");
+}
+
+static std::wstring Fraca() {
+    return Aviso(Tr(L"Bateria fraca", L"Low battery"), L"Ligue o carregador", L"Plug in the charger");
+}
+
+CASO(avisos_energia_bateria_fraca_uma_vez_por_descarga) {
+    NoticeRules r;
+    r.Power(30, false, 0);
+    ULONGLONG t = 10000;
+    auto nivel = [&](int n, bool tomada = false) { r.Power(n, tomada, t += 20000); };
+    nivel(20);
+    CONFERE(!r.out.empty() && r.out.back().warn && r.out.back().level == 20);
+    IGUAL(Saidas(r), Fraca());
+    nivel(19);
+    nivel(21);  // o medidor oscila em volta do limite
+    nivel(20);
+    IGUAL(Saidas(r), L"");
+    nivel(10);
+    CONFERE(!r.out.empty() && r.out.back().warn && r.out.back().level == 10);
+    IGUAL(Saidas(r), Fraca());
+    nivel(9);
+    IGUAL(Saidas(r), L"");
+    // O carregador retira o alerta; só uma carga acima dos limites o arma de novo.
+    r.retract.clear();
+    nivel(9, true);
+    CONFERE(std::any_of(r.retract.begin(), r.retract.end(), [](auto& a) { return a.first == L"low"; }));
+    Saidas(r);
+    nivel(12, true);
+    nivel(12);
+    Saidas(r);
+    nivel(10);
+    CONFERE(!r.out.empty() && r.out.back().warn && r.out.back().level == 10);
+    IGUAL(Saidas(r), Fraca());  // carregou acima de 10: esse limite voltou a valer
+    nivel(40, true);
+    nivel(40);
+    Saidas(r);
+    nivel(9);  // caiu direto: só o aviso mais grave
+    CONFERE(!r.out.empty() && r.out.back().warn && r.out.back().level == 9);
+    IGUAL(Saidas(r), Fraca());
+}
+
+CASO(avisos_energia_fraca_ao_tirar_da_tomada) {
+    NoticeRules r;
+    r.Power(15, true, 0);
+    r.Power(15, false, 10000);
+    CONFERE(!r.out.empty() && r.out.back().warn && r.out.back().level == 15);
+    IGUAL(Saidas(r), Fraca());  // sem um segundo aviso de "usando a bateria"
+    r.Advance(60000);
+    IGUAL(Saidas(r), L"");
+    // Já abaixo do limite na partida: o ícone da barra já mostra, sem aviso.
+    NoticeRules partida;
+    partida.Power(15, false, 0);
+    partida.Power(14, false, 60000);
+    IGUAL(Saidas(partida), L"");
+    partida.Power(10, false, 90000);
+    CONFERE(!partida.out.empty() && partida.out.back().warn && partida.out.back().level == 10);
+    IGUAL(Saidas(partida), Fraca());
+}
+
+CASO(avisos_silencio_na_partida_e_depois_do_repouso) {
+    NoticeRules r;
+    r.Start(1000);
+    r.Power(50, false, 1000);
+    r.Bluetooth(Ponta(L"c1", false, false, kFone), 1100);
+    r.Bluetooth(Ponta(L"c2", false, false, kMouse, L"Mouse de exemplo"), 1100);
+    r.Bluetooth({BtSignal::Listed, false}, 1200);
+    r.Bluetooth({BtSignal::Listed, true}, 1200);
+    r.Bluetooth(Muda(L"c1", false, true), 2000);  // chega atrasado, ainda na partida
+    r.Power(50, true, 3000);
+    r.DriveIn(L'E', L"Pendrive de exemplo", 3500);
+    r.Advance(60000);
+    IGUAL(Saidas(r), L"");
+
+    r.Sleep();
+    r.Bluetooth(Muda(L"c1", false, false), 100000);
+    r.DriveOut(L'E', 100000);
+    r.Power(19, false, 3600000);
+    r.Wake(3600000);
+    r.Bluetooth(Muda(L"c1", false, true), 3605000);   // volta logo
+    r.DriveIn(L'E', L"Pendrive de exemplo", 3615000);  // e a unidade também, um pouco depois
+    r.Bluetooth(Muda(L"c1", false, false), 3616000);
+    r.Bluetooth(Muda(L"c1", false, true), 3617000);
+    r.Advance(3660000);
+    IGUAL(Saidas(r), L"");
+    // Passado o silêncio, o que é novo aparece: o mouse não estava conectado antes.
+    r.Bluetooth(Muda(L"c2", false, true), 3700000);
+    IGUAL(Saidas(r), Ligado(L"Mouse de exemplo"));
+}
+
+CASO(avisos_voltar_do_repouso_muito_depois_e_noticia) {
+    NoticeRules r = Regras();
+    r.Bluetooth(Ponta(L"c1", false, true, kFone), 1000);
+    Saidas(r);
+    r.Sleep();
+    r.Bluetooth(Muda(L"c1", false, false), 50000);
+    r.Wake(100000);
+    r.Bluetooth(Muda(L"c1", false, true), 100000 + kReturn + 1);
+    IGUAL(Saidas(r), Ligado(L"Fone de exemplo"));
+}
+
+static AudioEnd Saida(const wchar_t* id, const wchar_t* nome, const GUID& g = {}) { return {id, nome, g}; }
+static std::wstring Som(const wchar_t* nome) { return std::wstring(Tr(L"Saída de som", L"Sound output")) + L"|" + nome + L";"; }
+
+CASO(avisos_saida_de_som_so_quando_muda) {
+    NoticeRules r;
+    r.Output(Saida(L"caixas", L"Alto-falantes"), 0);
+    r.Output(Saida(L"caixas", L"Alto-falantes"), 10000);
+    r.Advance(20000);
+    IGUAL(Saidas(r), L"");
+    r.Output(Saida(L"tela", L"Monitor"), 30000);
+    r.Output(Saida(L"caixas", L"Alto-falantes"), 30200);  // voltou antes de assentar
+    r.Advance(40000);
+    IGUAL(Saidas(r), L"");
+    r.Output(Saida(L"tela", L"Monitor"), 50000);
+    r.Advance(50000 + kOutputSettle);
+    IGUAL(Saidas(r), Som(L"Monitor"));
+}
+
+CASO(avisos_fone_nao_empilha_aparelho_e_saida) {
+    NoticeRules r = Regras();
+    r.Output(Saida(L"caixas", L"Alto-falantes"), 0);
+    r.Bluetooth(Ponta(L"c1", false, false, kFone), 500);
+    // A saída troca antes de o aparelho avisar, e depois.
+    for (bool saidaAntes : {true, false}) {
+        ULONGLONG t = saidaAntes ? 10000 : 100000;
+        AudioEnd fone = Saida(L"fone", L"Fone de exemplo", kFone);
+        if (saidaAntes)
+            r.Output(fone, t);
+        r.Bluetooth(Muda(L"c1", false, true), t + 200);
+        if (!saidaAntes)
+            r.Output(fone, t + 400);
+        r.Advance(t + 20000);
+        IGUAL(Saidas(r), Ligado(L"Fone de exemplo"));
+        // E na volta: uma desconexão, sem um aviso de saída junto.
+        r.Bluetooth(Muda(L"c1", false, false), t + 40000);
+        r.Output(Saida(L"caixas", L"Alto-falantes"), t + 40100);
+        r.Advance(t + 40100 + kOutputBt);
+        r.Advance(t + 40000 + kBtHold);
+        IGUAL(Saidas(r), Desligado(L"Fone de exemplo"));
+    }
+    // Sem os avisos de Bluetooth, a troca de saída aparece.
+    r.showBt = false;
+    r.Bluetooth(Muda(L"c1", false, true), 200000);
+    r.Output(Saida(L"fone", L"Fone de exemplo", kFone), 200100);
+    r.Advance(220000);
+    IGUAL(Saidas(r), Som(L"Fone de exemplo"));
+}
+
+CASO(avisos_wifi_sem_piscar) {
+    NoticeRules r;
+    r.Link({false}, 0);
+    r.Link({true, L"Rede de exemplo"}, 10000);
+    r.Advance(10000 + kLinkUp);
+    IGUAL(Saidas(r), Aviso(Tr(L"Wi-Fi conectado", L"Wi-Fi connected"), L"Rede de exemplo", L"Rede de exemplo"));
+    // Troca de ponto de acesso: cai e volta à mesma rede.
+    r.Link({false}, 20000);
+    r.Link({true, L"Rede de exemplo"}, 22000);
+    r.Link({true, L""}, 23000);  // ainda sem nome
+    r.Advance(60000);
+    IGUAL(Saidas(r), L"");
+    r.Link({false}, 70000);
+    r.Advance(70000 + kLinkDown - 1);
+    IGUAL(Saidas(r), L"");
+    r.Advance(70000 + kLinkDown);
+    IGUAL(Saidas(r), Aviso(Tr(L"Wi-Fi desconectado", L"Wi-Fi disconnected"), L"Rede de exemplo", L"Rede de exemplo"));
+}
+
+CASO(avisos_wifi_depois_do_repouso) {
+    NoticeRules r;
+    r.Link({true, L"Rede de exemplo"}, 0);
+    r.Sleep();
+    r.Link({false}, 1000);
+    r.Wake(100000);
+    r.Link({false}, 101000);
+    r.Link({true, L"Rede de exemplo"}, 112000);
+    r.Advance(200000);
+    IGUAL(Saidas(r), L"");
+    // Se não voltar, o estado é adotado sem aviso: a próxima mudança é que conta.
+    r.Sleep();
+    r.Wake(300000);
+    r.Link({false}, 301000);
+    r.Advance(300000 + kWakeLink);
+    CONFERE(r.readLink);
+    r.Link({false}, 300000 + kWakeLink + 10);
+    r.Advance(400000);
+    IGUAL(Saidas(r), L"");
+    r.Link({true, L"Outra rede"}, 500000);
+    r.Advance(500000 + kLinkUp);
+    IGUAL(Saidas(r), Aviso(Tr(L"Wi-Fi conectado", L"Wi-Fi connected"), L"Outra rede", L"Outra rede"));
+}
+
+CASO(avisos_unidades) {
+    NoticeRules r;
+    r.DriveIn(L'E', L"Pendrive de exemplo", 10000);
+    CONFERE(r.out.size() == 1 && r.out[0].act && r.out[0].title == L"Pendrive de exemplo");
+    IGUAL(r.out[0].text, std::wstring(Tr(L"Unidade E: conectada", L"Drive E: connected")));
+    r.out.clear();
+    r.DriveIn(L'E', L"Pendrive de exemplo", 10100);  // o Windows avisa duas vezes
+    CONFERE(r.out.empty());
+    r.retract.clear();
+    r.DriveOut(L'E', 20000);
+    CONFERE(r.retract.size() == 1 && r.retract[0].first == L"usb" && r.retract[0].second == L"E");
+    r.DriveIn(L'F', L"", 30000);
+    CONFERE(r.out.size() == 1 && r.out[0].title == Tr(L"Unidade USB", L"USB drive"));
+}
+
+CASO(avisos_brilho_so_o_que_a_pessoa_muda) {
+    NoticeRules r;
+    r.Power(80, false, 0);
+    CONFERE(!r.Brightness(50, false, 1000));  // o valor de partida
+    CONFERE(!r.Brightness(50, false, 5000));
+    CONFERE(r.Brightness(60, false, 10000));
+    // Ao ligar o carregador, o plano de energia traz outro valor, antes ou depois do aviso da troca.
+    CONFERE(!r.Brightness(90, true, 20000));
+    r.Power(80, true, 20100);
+    CONFERE(!r.Brightness(95, true, 21000));
+    CONFERE(r.Brightness(85, true, 30000));
+    r.retract.clear();
+    r.Power(80, false, 30500);  // trocou logo depois: o aviso era da troca
+    CONFERE(std::any_of(r.retract.begin(), r.retract.end(), [](auto& a) { return a.first == L"brightness"; }));
+    r.Start(40000);
+    CONFERE(!r.Brightness(40, false, 41000));
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Os mesmos avisos na interface, com o sistema falso
+
+// A ilha com as vigias, como no mod, já sem o silêncio da partida.
+struct ComAvisosNaIlha : ComIlha {
+    ComAvisosNaIlha() {
+        g_rules.quietUntil = 0;
+        ambiente::Esperar(30);
+    }
+};
+
+static std::wstring NaIlha() { return I.view == IslandView::Event && g_island.now ? g_island.now->group + L"|" + g_island.now->title : L""; }
+static std::wstring EsperarAviso(const wchar_t* grupo, DWORD limite = 9000) {
+    Aguardar(limite, [grupo] { return I.view == IslandView::Event && g_island.now && g_island.now->group.starts_with(grupo); });
+    return NaIlha();
+}
+static void FecharAviso() {
+    g_island.Dismiss(GetTickCount64());
+    IslandUpdate(false);
+}
+static void Sinal(BtSignal s) {
+    BtFeed(std::move(s));
+    ambiente::Esperar(20);
+}
+static void ListasProntas() {
+    BtFeed({BtSignal::Listed, false});
+    BtFeed({BtSignal::Listed, true});
+}
+
+CASO(ilha_aviso_bluetooth_com_bateria_atrasada) {
+    ambiente::C().semMidia = true;
+    ComAvisosNaIlha ui;
+    Aguardar(1000, [] { return !!ambiente::C().vigiaAparelhos; });
+    IGUAL((int)ambiente::C().vigiaAparelhos, 1);
+    ListasProntas();
+    Sinal(Ponta(L"c1", false, false, kFone));
+    Sinal(Muda(L"c1", false, true));
+    IGUAL(EsperarAviso(L"bt:"), L"bt:" + GuidText(kFone) + L"|Fone de exemplo");
+    IGUAL(g_island.now->level, -1);
+    ambiente::Esperar(1200);  // a carga só chega depois
+    {
+        std::lock_guard l(ambiente::C().trava);
+        ambiente::C().cargas = {{kFone, 70}, {kFone, 65}};
+    }
+    Aguardar(5000, [] { return g_island.now && g_island.now->level >= 0; });
+    CONFERE(g_island.now && g_island.now->level == 65);
+    IGUAL((int)I.view, (int)IslandView::Event);
+    CONFERE(g_island.until >= GetTickCount64() + 1500);  // dá tempo de ler
+    // Um aviso que a pessoa fechou não volta por causa da bateria.
+    Sinal(Muda(L"c1", false, false));
+    Aguardar(6000, [] { return g_island.now && g_island.now->dim; });
+    FecharAviso();
+    {
+        std::lock_guard l(ambiente::C().trava);
+        ambiente::C().cargas.clear();
+    }
+    Sinal(Muda(L"c1", false, true));
+    EsperarAviso(L"bt:");
+    FecharAviso();
+    ambiente::Esperar(200);
+    int antes = ambiente::C().leiturasCarga;
+    {
+        std::lock_guard l(ambiente::C().trava);
+        ambiente::C().cargas = {{kFone, 40}};
+    }
+    ambiente::Esperar(3000);
+    CONFERE(I.view != IslandView::Event);
+    IGUAL((int)ambiente::C().leiturasCarga, antes);  // sem aviso aberto, sem perguntas
+}
+
+CASO(ilha_aviso_partida_e_repouso_em_silencio) {
+    ambiente::C().semMidia = true;
+    ComIlha ui;  // com o silêncio da partida
+    ListasProntas();
+    Sinal(Ponta(L"c1", false, false, kFone));
+    Sinal(Muda(L"c1", false, true));
+    falso::S().naTomada = true;
+    SendMessageW(g_ctl, WM_POWERBROADCAST, PBT_APMPOWERSTATUSCHANGE, 0);
+    ambiente::Esperar(200);
+    CONFERE(I.view != IslandView::Event);
+    // Repouso e retorno: o fone volta, a tomada muda e a rede cai, sem um aviso sequer.
+    g_rules.quietUntil = 0;
+    SendMessageW(g_ctl, WM_POWERBROADCAST, PBT_APMSUSPEND, 0);
+    Sinal(Muda(L"c1", false, false));
+    falso::S().naTomada = false;
+    falso::S().bateria = 60;
+    SendMessageW(g_ctl, WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC, 0);
+    Sinal(Muda(L"c1", false, true));
+    {
+        std::lock_guard l(ambiente::C().trava);
+        ambiente::C().rede = {false, L""};
+    }
+    PostNotice(WM_APP_NET);
+    ambiente::Esperar(2500);
+    CONFERE(I.view != IslandView::Event && g_island.waiting.empty());
+}
+
+CASO(ilha_aviso_energia) {
+    ambiente::C().semMidia = true;
+    ComAvisosNaIlha ui;
+    falso::S().naTomada = true;
+    SendMessageW(g_ctl, WM_POWERBROADCAST, PBT_APMPOWERSTATUSCHANGE, 0);
+    IGUAL(EsperarAviso(L"power"), std::wstring(L"power|") + Tr(L"Carregador conectado", L"Charger connected"));
+    FecharAviso();
+    falso::S().naTomada = false;
+    falso::S().bateria = 18;
+    SendMessageW(g_ctl, WM_POWERBROADCAST, PBT_APMPOWERSTATUSCHANGE, 0);
+    IGUAL(EsperarAviso(L"low"), std::wstring(L"low|") + Tr(L"Bateria fraca", L"Low battery"));
+}
+
+CASO(ilha_aviso_bateria_fraca_espera_a_tela_cheia) {
+    ambiente::C().semMidia = true;
+    ComAvisosNaIlha ui;
+    g_fullscreen = true;
+    NoticeVisibility();
+    IslandUpdate(false);
+    falso::S().bateria = 20;
+    SendMessageW(g_ctl, WM_POWERBROADCAST, PBT_APMPOWERSTATUSCHANGE, 0);
+    ambiente::Esperar(100);
+    CONFERE(I.view == IslandView::Hidden && !IsWindowVisible(I.win));
+    g_fullscreen = false;
+    NoticeVisibility();
+    IslandUpdate(false);
+    IGUAL(EsperarAviso(L"low"), std::wstring(L"low|") + Tr(L"Bateria fraca", L"Low battery"));
+    // Na sessão bloqueada, o que é passageiro se perde.
+    FecharAviso();
+    SendMessageW(g_ctl, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, 0);
+    falso::S().naTomada = true;
+    SendMessageW(g_ctl, WM_POWERBROADCAST, PBT_APMPOWERSTATUSCHANGE, 0);
+    ambiente::Esperar(100);
+    SendMessageW(g_ctl, WM_WTSSESSION_CHANGE, WTS_SESSION_UNLOCK, 0);
+    CONFERE(I.view != IslandView::Event);
+}
+
+// Um ponto do conteúdo da ilha, na janela do mouse: o contrário de IslandPoint.
+static LPARAM PontoNaIlha(float x, float y) {
+    const Rect& r = I.layers[I.front].rect;
+    return MAKELPARAM((int)(x * g_scale + r.left + I.pos.x - I.hit.left), (int)(y * g_scale + r.top + I.pos.y - I.hit.top));
+}
+
+static void Volume(WPARAM evento, wchar_t letra) {
+    DEV_BROADCAST_VOLUME v{sizeof v, DBT_DEVTYP_VOLUME, 0, 1u << (letra - L'A'), 0};
+    SendMessageW(g_ctl, WM_DEVICECHANGE, evento, (LPARAM)&v);
+}
+
+CASO(ilha_aviso_unidade_abre_so_a_pasta) {
+    ambiente::C().semMidia = true;
+    ambiente::C().unidades[L'E'] = L"Pendrive de exemplo";
+    ComAvisosNaIlha ui;
+    Volume(DBT_DEVICEARRIVAL, L'F');  // leitor de cartão vazio
+    ambiente::Esperar(200);
+    CONFERE(I.view != IslandView::Event);
+    Volume(DBT_DEVICEARRIVAL, L'E');
+    IGUAL(EsperarAviso(L"usb"), L"usb|Pendrive de exemplo");
+    CONFERE(I.regs.size() == 1 && I.regs[0].click);
+    size_t antes = falso::S().efeitos.size();
+    if (!I.regs.empty()) {
+        Rect r = I.regs[0].r;
+        LPARAM p = PontoNaIlha((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+        SendMessageW(I.input, WM_LBUTTONDOWN, MK_LBUTTON, p);
+        SendMessageW(I.input, WM_LBUTTONUP, 0, p);
+    }
+    Aguardar(2000, [antes] { return falso::S().efeitos.size() > antes; });
+    CONFERE(falso::S().efeitos.size() == antes + 1);
+    if (falso::S().efeitos.size() > antes) {
+        std::wstring feito = falso::S().efeitos.back();
+        CONFERE(feito.ends_with(L"\\explorer.exe"));
+        IGUAL(falso::S().parametros, L"E:\\");
+    }
+    CONFERE(I.view != IslandView::Event);
+    Volume(DBT_DEVICEREMOVECOMPLETE, L'E');
+    Volume(DBT_DEVICEARRIVAL, L'E');
+    EsperarAviso(L"usb");
+    Volume(DBT_DEVICEREMOVECOMPLETE, L'E');  // retirada: o botão não pode continuar ali
+    CONFERE(I.view != IslandView::Event);
+}
+
+CASO(ilha_aviso_rede_e_saida) {
+    ambiente::C().semMidia = true;
+    ComAvisosNaIlha ui;
+    Aguardar(1000, [] { return g_rules.haveLink && g_rules.haveOutput; });
+    {
+        std::lock_guard l(ambiente::C().trava);
+        ambiente::C().saida = {L"tela", L"Monitor"};
+    }
+    for (auto* s : std::vector(falso::A().saida))
+        s->OnDefaultDeviceChanged(eRender, eMultimedia, L"outra");
+    IGUAL(EsperarAviso(L"output"), std::wstring(L"output|") + Tr(L"Saída de som", L"Sound output"));
+    FecharAviso();
+    {
+        std::lock_guard l(ambiente::C().trava);
+        ambiente::C().rede = {true, L"Outra rede"};
+    }
+    PostNotice(WM_APP_NET);
+    IGUAL(EsperarAviso(L"wifi"), std::wstring(L"wifi|") + Tr(L"Wi-Fi conectado", L"Wi-Fi connected"));
+}
+
+CASO(ilha_aviso_opcoes_e_ilha_desligada) {
+    ambiente::C().semMidia = true;
+    for (PCSTR opcao : {"island", "menuBar", "islandBluetooth"}) {
+        falso::Definir(opcao, "false");
+        LoadSettings();
+        {
+            ComIlha ui;
+            g_rules.quietUntil = 0;
+            ambiente::Esperar(100);
+            IGUAL((int)ambiente::C().vigiaAparelhos, 0);
+            ambiente::C().unidades[L'E'] = L"Pendrive de exemplo";
+            Volume(DBT_DEVICEARRIVAL, L'E');
+            ambiente::Esperar(150);
+            if (strcmp(opcao, "islandBluetooth")) {  // sem ilha, nenhum aviso e nenhuma leitura
+                IGUAL((int)ambiente::C().leiturasUnidade, 0);
+                IGUAL((int)ambiente::C().leiturasRede, 0);
+                IGUAL((int)ambiente::C().leiturasSaida, 0);
+                CONFERE(g_island.waiting.empty() && !g_osd.Open());
+            }
+        }
+        falso::Definir(opcao, "true");
+        LoadSettings();
+    }
+    // Ligar e desligar pelas opções, com a interface no ar.
+    g_island = {};  // o que sobrou das voltas acima
+    ComAvisosNaIlha ui;
+    Aguardar(1000, [] { return !!ambiente::C().vigiaAparelhos; });
+    falso::Definir("islandBluetooth", "false");
+    SendMessageW(g_ctl, WM_APP_REBUILD, 0, 0);
+    Aguardar(1000, [] { return !ambiente::C().vigiaAparelhos; });
+    IGUAL((int)ambiente::C().vigiaAparelhos, 0);
+    falso::Definir("islandPower", "false");
+    SendMessageW(g_ctl, WM_APP_REBUILD, 0, 0);
+    falso::S().naTomada = true;
+    SendMessageW(g_ctl, WM_POWERBROADCAST, PBT_APMPOWERSTATUSCHANGE, 0);
+    ambiente::Esperar(150);
+    CONFERE(I.view != IslandView::Event);
+}
+
+// O aviso do Windows de que o brilho guardado no plano de energia mudou.
+static void Brilho(DWORD valor) {
+    struct {
+        POWERBROADCAST_SETTING s;
+        BYTE resto[sizeof(DWORD)];
+    } m{};
+    m.s.PowerSetting = kBrightness;
+    m.s.DataLength = sizeof valor;
+    memcpy(m.s.Data, &valor, sizeof valor);
+    SendMessageW(g_ctl, WM_POWERBROADCAST, PBT_POWERSETTINGCHANGE, (LPARAM)&m.s);
+}
+
+CASO(ilha_brilho_no_indicador_do_volume) {
+    ambiente::C().semMidia = true;
+    {
+        ComAvisosNaIlha ui;  // como vem: desligado
+        Brilho(50);
+        Brilho(60);
+        CONFERE(I.view != IslandView::Event && !g_osd.Open());
+    }
+    falso::Definir("brightnessIndicator", "true");
+    LoadSettings();
+    {
+        ComAvisosNaIlha ui;
+        Brilho(50);
+        CONFERE(I.view != IslandView::Event);
+        Brilho(60);
+        IGUAL((int)I.view, (int)IslandView::Event);
+        CONFERE(Indicating(L"brightness"));
+        IGUAL(g_brightShown, 60);
+        VolumeKey(1);  // o mesmo indicador: a última tecla vale
+        CONFERE(Indicating(L"volume") && g_island.waiting.empty());
+        Brilho(70);
+        CONFERE(Indicating(L"brightness") && g_island.waiting.empty());
+        FecharAviso();
+        falso::S().naTomada = true;  // trocar de fonte muda o brilho sozinho
+        Brilho(90);
+        CONFERE(I.view != IslandView::Event || !Indicating(L"brightness"));
+    }
+    falso::Definir("island", "false");
+    LoadSettings();
+    {
+        ComAvisosNaIlha ui;
+        Brilho(50);
+        Brilho(40);
+        CONFERE(g_osd.Open() && g_osdBright);
+        CloseOsd();
+        g_flyoutOpen = true;
+        Brilho(30);
+        CONFERE(!g_osd.Open());
+        g_flyoutOpen = false;
+    }
+}
+
+
 // A mola calculada: parte de onde estava, com a velocidade que tinha, e chega ao destino.
 CASO(ilha_mola) {
     Spring s{100, 300, 0, .8f, 1000};
@@ -1242,6 +1905,11 @@ inline int Rodar(const wchar_t* mod) {
         Y = SysState();
         g_scheduleDay = -1;
         g_island = {};
+        g_rules = {};
+        g_heldLow.reset();
+        g_news.clear();
+        g_btWatching = false;
+        g_brightShown = 0;
         g_track = {};
         g_islandAsked = false;
         g_islandRead.reset();

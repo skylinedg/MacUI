@@ -35,6 +35,8 @@
 #include <endpointvolume.h>
 #include <iphlpapi.h>
 #include <mmdeviceapi.h>
+#include <dbt.h>
+#include <netlistmgr.h>
 #include <powrprof.h>
 #include <propsys.h>
 #include <propvarutil.h>
