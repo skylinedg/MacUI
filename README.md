@@ -9,7 +9,7 @@
 <p align="center">
   <img alt="Windows 11 22H2 ou mais recente" src="https://img.shields.io/badge/Windows%2011-22H2%2B-0078D4">
   <img alt="Windhawk 1.7 ou mais recente" src="https://img.shields.io/badge/Windhawk-1.7%2B-5C2D91">
-  <img alt="Versão 2.7" src="https://img.shields.io/badge/vers%C3%A3o-2.7-2ea44f">
+  <img alt="Versão 2.8" src="https://img.shields.io/badge/vers%C3%A3o-2.8-2ea44f">
   <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-lightgrey"></a>
 </p>
 
@@ -54,7 +54,8 @@ um clique, ou o mouse parado sobre ela, abre o cartão com os controles. As tecl
 fazem o aviso descer dela. Ela também avisa, por alguns segundos, quando um aparelho Bluetooth
 conecta (com a bateria dele), quando o carregador é ligado ou a bateria está fraca, quando um
 pendrive é ligado (com um botão para abrir), quando o Wi-Fi conecta ou cai e quando a saída de
-som muda. Sem nada acontecendo, ela some.
+som muda. Se você aceitar, mostra também as [notificações dos apps](#notificações-na-ilha). Sem
+nada acontecendo, ela some.
 
 <img src="docs/ilha.jpg" width="100%" alt="Ilha dinâmica compacta na barra de menus, o aviso de volume e o cartão da música com os controles">
 
@@ -107,7 +108,7 @@ demonstração, sobre o papel de parede do Windows 11. O Explorador é uma captu
 | Parte | Como fica |
 | --- | --- |
 | Barra de menus | App ativo, menus, Wi-Fi, Bluetooth, bateria, volume, busca, central, relógio e notificações |
-| Ilha dinâmica | Música em reprodução, com capa, onda e controles, o volume e os avisos de Bluetooth, carregador, bateria, USB, Wi-Fi e saída de som. Preta nos dois modos, como a da Apple |
+| Ilha dinâmica | Música em reprodução, com capa, onda e controles, o volume, os avisos de Bluetooth, carregador, bateria, USB, Wi-Fi e saída de som e, se você quiser, as notificações dos apps. Preta nos dois modos, como a da Apple |
 | Dock | Oculto até o mouse tocar a borda inferior da tela. Vidro, ampliação, indicadores e menus de contexto. Mostra os apps fixados na sua barra de tarefas e encolhe os ícones quando eles não cabem |
 | Menu Iniciar | Fixados, todos os apps, recentes e busca de apps, ajustes e arquivos. Nos recentes, o botão direito copia, recorta, compartilha, compacta em ZIP e mais |
 | Central de Controle | Wi-Fi, Bluetooth, modo avião, não perturbe, modo escuro, brilho, som e mídia |
@@ -154,7 +155,8 @@ desligada separadamente.
   avisa em 20% e em 10%, uma vez até carregar de novo. O botão **Abrir** de um pendrive só abre a
   pasta no Explorador: nada dele é executado. Em tela cheia ou na tela bloqueada, os avisos não
   aparecem nem ficam guardados, menos o de bateria fraca, que aparece quando você volta. Os
-  avisos são do MacUI, e não do Windows: o *Não Perturbe* não os esconde.
+  avisos são do MacUI, e não do Windows: o *Não Perturbe* não os esconde (as notificações dos
+  apps são diferentes: veja abaixo).
 - **Brilho:** a opção *Indicador de brilho do MacUI* mostra o brilho junto do volume quando você
   o muda. Ela vem desligada porque o Windows também mostra o indicador dele para as teclas de
   brilho, e o MacUI não consegue escondê-lo. Mudanças automáticas (sensor, economia de energia,
@@ -168,6 +170,32 @@ desligada separadamente.
   comando de instalação outra vez.
 - **Busca de arquivos:** usa o índice do Windows e procura pelo nome, na pasta do usuário.
   Aceita filtros, como `ext:pdf`.
+
+## Notificações na ilha
+
+Elas vêm **desligadas**. Alguns segundos depois de ligar o computador, com você diante dele, a
+ilha faz um convite **uma única vez**: **Ativar** ou **Agora não**. Se você recusar ou ignorar,
+ela não pergunta de novo. A qualquer momento, a opção *Ilha: notificações*, nas configurações
+do mod, liga ou desliga; o que estiver escolhido nela vale mais que a resposta ao convite.
+
+Com elas ligadas:
+
+- Cada aviso mostra o ícone e o nome do app, o título e até duas linhas de texto, por alguns
+  segundos. Várias seguidas se juntam num cartão só.
+- **Clicar** abre o app. O **×** dispensa só aquela notificação, também na central do Windows.
+  Se o tempo acabar, nada é dispensado: ela continua na central (Win+N).
+- Em tela cheia, na tela bloqueada e com o **Não Perturbe**, a ilha não mostra nada. O que
+  chega nessa hora fica na central do Windows.
+- *Ilha: esconder o conteúdo das notificações* mostra só de que app é, sem título nem texto.
+- Programas antigos, que o Windows não identifica, aparecem com um sino no lugar do ícone.
+- Os botões e o campo de resposta de uma notificação continuam só no aviso do Windows.
+- O aviso do Windows no canto da tela continua aparecendo. A opção experimental *Ilha: ocultar
+  o aviso do Windows* o esconde enquanto a ilha mostra a mesma notificação. Ela nunca esconde
+  avisos com botões ou campo de resposta, e, se algo der errado, o do Windows aparece
+  normalmente. Ele pode piscar antes de sumir. Ainda não foi testada em muitos computadores.
+
+Se o Windows não permitir a leitura, a ilha explica uma vez e nada muda nos avisos. A permissão
+fica em *Configurações > Privacidade e segurança > Notificações*.
 
 ## Desinstalar
 
@@ -190,6 +218,7 @@ janelas voltam ao que eram. O Windhawk continua instalado; se não quiser mais, 
   tela cheia e na tela bloqueada.
 - A bateria de um aparelho Bluetooth só aparece quando ele a informa ao Windows.
 - O aviso de Wi-Fi e o de saída de som não aparecem com a Central de Controle aberta.
+- A ilha não responde nem aciona os botões de uma notificação, e não mostra as imagens dela.
 - O aviso de volume da ilha aparece com as teclas de volume do teclado. Quando outro app muda
   o volume, só o ícone da barra muda.
 - Com um app de administrador em primeiro plano, a tecla Windows abre o Iniciar original.
@@ -232,6 +261,13 @@ Para a ilha dinâmica, o MacUI lê o título, o artista e a capa do que está to
 avisos, o nome e a bateria dos aparelhos Bluetooth pareados (sem procurar aparelhos novos), o
 nome da rede Wi-Fi, o da saída de som e o rótulo das unidades removíveis. Tudo isso é só
 mostrado na tela: não é guardado, registrado nem enviado.
+
+**Notificações:** só se você aceitar o convite ou ligar a opção, o MacUI lê as notificações que
+o Windows guarda na central: de que app são, o título e o texto. Elas podem trazer mensagens
+pessoais. O MacUI as mostra na ilha e as apaga da própria memória quando o aviso sai; não grava
+nada em arquivos nem em registros e não envia nada para fora do computador. Para não mostrar o
+texto na tela (numa apresentação, por exemplo), use *Ilha: esconder o conteúdo das
+notificações*. Desligada a opção, a leitura para.
 
 Nenhum outro dado sai do computador.
 

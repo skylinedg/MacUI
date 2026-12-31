@@ -3,7 +3,7 @@
 // @name            MacUI
 // @description     Gives Windows 11 a macOS look: menu bar, Dock, Start menu, Control Center, context menus, File Explorer and window buttons, in light and dark modes
 // @description:pt-BR Deixa o Windows 11 no estilo macOS: barra de menus, Dock, menu Iniciar, Central de Controle, menus de contexto, Explorador e botões de janela, nos modos claro e escuro
-// @version         2.7
+// @version         2.8
 // @author          skylinedg
 // @github          https://github.com/skylinedg
 // @license         MIT
@@ -23,7 +23,7 @@ Turns Windows 11 into a macOS-style environment, in light and dark modes.
 * **Dynamic island** in the middle of the menu bar: what is playing, with artwork, a
   wave and playback controls, the volume when you press the volume keys, and short notices:
   Bluetooth devices (with battery), charger and low battery, USB drives, Wi-Fi and sound
-  output.
+  output. App notifications too, if you accept: they are off until then.
 * Glass **Dock** with magnification, indicators and context menus.
 * Its own **Start menu**: pinned apps, all apps, recent files, and search for apps,
   settings and files. Opens with the Windows key, above the Dock.
@@ -59,6 +59,11 @@ when Windows is in Portuguese, and in English for all other languages.
   or right after sleep. In full screen and on the lock screen they are dropped, except low
   battery, which waits. *MacUI brightness indicator* is off by default, because Windows also
   shows its own for the brightness keys.
+* **Notifications in the island:** accept the one-time invitation, or use *Island:
+  notifications*. Click one to open the app; **×** dismisses only that one. Nothing is shown
+  in full screen, on the lock screen or with Do Not Disturb; it stays in the Windows
+  notification center. You can hide their content and, as an experiment, hide the Windows
+  pop-up.
 
 ## Limitations
 
@@ -88,7 +93,10 @@ off. For the dynamic island, the title, artist and artwork of what is playing ar
 only shown on screen. For its notices, the island also reads the names and battery of paired
 Bluetooth devices (without searching for new ones), the Wi-Fi network name, the sound output
 name and the label of removable drives, only to show them: they are not stored, logged or
-sent. No other data leaves the computer.
+sent. Only if you accept the invitation or turn the option on, MacUI reads your Windows
+notifications (app, title and text, which may include personal messages) to show them in the
+island: they are wiped from its memory when the notice leaves, never written to disk or logs,
+and never sent. No other data leaves the computer.
 
 ---
 
@@ -99,7 +107,8 @@ Transforma o Windows 11 em um ambiente no estilo macOS, nos modos claro e escuro
 * **Barra de menus** com o nome do app ativo, menus funcionais e indicadores.
 * **Ilha dinâmica** no meio da barra: a música em reprodução, com capa, onda e controles,
   o volume quando você usa as teclas de volume e avisos curtos: aparelhos Bluetooth (com a
-  bateria), carregador e bateria fraca, unidades USB, Wi-Fi e saída de som.
+  bateria), carregador e bateria fraca, unidades USB, Wi-Fi e saída de som. Também as
+  notificações dos apps, se você aceitar: até lá, ficam desligadas.
 * **Dock** de vidro com ampliação, indicadores e menus de contexto.
 * **Menu Iniciar** próprio: fixados, todos os apps, recentes e busca de apps,
   ajustes e arquivos. Abre com a tecla Windows, acima do Dock.
@@ -139,6 +148,10 @@ está em português e em inglês nos demais.
   depois do repouso. Em tela cheia e na tela bloqueada eles se perdem, menos o de bateria
   fraca, que espera. O *Indicador de brilho do MacUI* vem desligado, porque o Windows também
   mostra o dele para as teclas de brilho.
+* **Notificações na ilha:** aceite o convite, que aparece uma vez, ou use *Ilha:
+  notificações*. Um clique abre o app; o **×** dispensa só aquela. Em tela cheia, na tela
+  bloqueada e com o Não Perturbe nada é mostrado, e tudo fica na central do Windows. Dá para
+  esconder o conteúdo e, de forma experimental, ocultar o aviso do Windows.
 
 ## Limitações
 
@@ -168,7 +181,10 @@ versão nova* desliga isso. Para a ilha dinâmica, o título, o artista e a capa
 tocando são lidos e só mostrados na tela. Para os avisos, a ilha lê também o nome e a
 bateria dos aparelhos Bluetooth pareados (sem procurar aparelhos novos), o nome da rede
 Wi-Fi, o da saída de som e o rótulo das unidades removíveis, só para mostrá-los: nada disso é
-guardado, registrado ou enviado. Nenhum outro dado sai do computador.
+guardado, registrado ou enviado. Só se você aceitar o convite ou ligar a opção, o MacUI lê as
+notificações do Windows (app, título e texto, que podem ter mensagens pessoais) para mostrá-las
+na ilha: elas são apagadas da memória dele quando o aviso sai, nunca vão para arquivos ou
+registros e nunca são enviadas. Nenhum outro dado sai do computador.
 */
 // ==/WindhawkModReadme==
 
@@ -11017,7 +11033,8 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     if (tick % 3 == 1)
                         CheckTrash(false);
                     CheckSchedule();
-                    NoteInvite();
+                    if (tick % 3 == 2)  // enquanto o convite não foi visto, de 15 em 15 segundos
+                        NoteInvite();
                     break;
                 }
                 case TIMER_CLOCK:

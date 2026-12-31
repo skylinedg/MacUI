@@ -20,8 +20,8 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
     $RepoRaw = 'https://raw.githubusercontent.com/skylinedg/MacUI'
     # A versão que este instalador baixa e o SHA-256 do macui.wh.cpp dela. Mudam juntos, no
     # commit que recebe a tag; tests/verificar.ps1 confere os dois.
-    $ModVersion = '2.7'
-    $ModHash = 'ac708b630d735529b38d5f47b9572c3ba699c0a563acd62a9dbc0e33b825cd90'
+    $ModVersion = '2.8'
+    $ModHash = 'f019e9216850c117490f5ba9b20a36b9f9e89179a64d80f3582030ed7e875205'
     $ModId = 'local@macui'
     $OldModIds = 'local@macui-shell', 'local@macui-windows'
     $Portuguese = (Get-UICulture).TwoLetterISOLanguageName -eq 'pt'

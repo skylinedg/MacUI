@@ -67,7 +67,9 @@ desfoque. O Direct3D roda pelo WARP, para o resultado ser igual em qualquer plac
 
 - O que o Windows faz por fora: o desfoque e as sombras de verdade, o ritmo das
   animações e o desenho dos menus e janelas nativos dos outros apps.
-- As partes que só existem injetadas (barra de título dos apps, painéis do ShellHost).
+- As partes que só existem injetadas (barra de título dos apps, painéis do ShellHost). Da
+  ocultação do aviso do Windows, os casos `veu_*` cobrem a decisão, a leitura de uma árvore de
+  mentira e a pergunta à interface; o XAML de verdade só se confere no computador.
 - As vigias de verdade dos avisos: conectar um fone, ligar um pendrive, as teclas de brilho e o
   repouso de verdade só podem ser conferidos no computador.
 - A leitura da central de notificações do Windows, a permissão dela e a janela de aviso de

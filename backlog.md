@@ -8,6 +8,8 @@ Levantado em 24/12/2026 sobre a versão 2.4.3 (commit `ecb05d0`), com leitura do
 
 **Feito na 2.5:** D-3, D-4, F-19 e D-12, reunidos na etapa 3 do plano de ação. Eles saíram do quadrante, e as fichas abaixo contam o que mudou.
 
+**Feito na 2.8:** I-3, a etapa 6 do plano de ação: notificações na ilha, desligadas até a pessoa aceitar, e a ocultação do aviso do Windows como opção experimental, também desligada. Falta o que só o computador prova (veja a ficha).
+
 **Destaque: ilha dinâmica (I-1 a I-4).** É viável: os testes confirmaram que o processo da interface consegue ler notificações, dispositivos Bluetooth e mídia.
 
 ## Como ler
@@ -105,6 +107,21 @@ Medido em 31/12/2026, sem instalar, como na tabela da 2.6, com as vigias novas d
 | Threads | 16 e 18 | 19 e 20 | 17 a 20 | 19 a 21 |
 
 Os avisos não acrescentam temporizador nem consulta periódica (o temporizador deles só existe enquanto algo está para vencer). A memória sobe cerca de 1 MB e há de 2 a 4 threads a mais, do Windows, para a vigia do Bluetooth. O maior valor de CPU, 156 ms em um minuto, é menos de 0,3% de um núcleo e não se repetiu.
+
+### Antes e depois da 2.8
+
+Medido em 31/12/2026, sem instalar, como na tabela da 2.7. A central de notificações é sempre de mentira (nenhuma é lida); os ganchos de janela das notificações são os de verdade, numa área de trabalho isolada. Duas voltas alternadas de 60 segundos, 32 bits, com a onda parada. "Desligadas" é o padrão.
+
+| Por minuto | 2.7, oculta | 2.8 desligadas, oculta | 2.8 ligadas, oculta | 2.7, compacta | 2.8 desligadas, compacta | 2.8 ligadas, compacta |
+| --- | --- | --- | --- | --- | --- | --- |
+| Temporizadores que acordam a interface | 13 | 13 | 13 | 13 | 13 | 13 |
+| Trocas de contexto da thread da interface | 73 e 85 | 89 e 90 | 76 e 77 | 67 e 74 | 84 e 85 | 94 e 76 |
+| CPU do processo | 16 e 16 ms | 47 e 125 ms | 16 e 47 ms | 0 e 47 ms | 47 e 47 ms | 94 e 47 ms |
+| Ciclos do processo | 61 e 132 milhões | 61 e 164 milhões | 59 e 146 milhões | 77 e 178 milhões | 105 e 192 milhões | 164 e 191 milhões |
+| Memória privada | 22,4 e 22,4 MB | 22,3 e 21,2 MB | 21,9 e 21,2 MB | 25,8 e 26,3 MB | 26,6 e 26,8 MB | 26,4 e 27,3 MB |
+| Threads | 19 e 20 | 21 e 19 | 19 e 20 | 20 e 21 | 18 e 18 | 20 e 21 |
+
+As notificações não acrescentam temporizador nem consulta periódica: a releitura de 1 s só existe com a janela de aviso do Windows à vista. Os ciclos variaram mais entre as voltas, na própria 2.7, que entre as versões; o relógio de CPU anda em passos de 16 ms, e o maior valor, 125 ms em um minuto, é cerca de 0,2% de um núcleo e não se repetiu nas outras cinco medições da 2.8 com a ilha do mesmo jeito. As trocas de contexto ficaram na faixa das medidas da 2.6 e 2.7 (70 a 97). O que não foi medido: o custo do gancho das janelas numa área de trabalho em uso, onde há eventos.
 
 ### Teste de viabilidade da ilha
 
@@ -250,20 +267,33 @@ A DLL do mod dentro do `ShellExperienceHost` só é necessária para ocultar o a
 
 **Evitar aviso duplicado.** O Windows continuaria mostrando o dele no canto. O mod já alcança esse elemento (`ToastBackgroundBorder`, em `KindOf`, linha 7355) e poderia ocultá-lo. Só deve fazer isso com a ilha funcionando; senão a pessoa perderia avisos.
 
+**Feito na 2.8 (etapa 6).**
+- **Ligar:** opção `islandNotifications`: *Perguntar uma vez* (padrão: desligadas até aceitar o convite da ilha), *Ligadas* ou *Desligadas*. O convite só aparece com alguém diante do computador, sem Não Perturbe e sem tela cheia, uma única vez; a resposta fica nos valores do mod e a opção manda sobre ela.
+- **Só o que é novo:** o que já existe ao ligar, ao acordar, ao desbloquear ou ao sair da tela cheia só é anotado. Com tela cheia, bloqueada, tela apagada ou Não Perturbe, nada é mostrado.
+- **Cartão:** app, ícone, título e até duas linhas; várias juntas viram linhas (por app, com contagem) e "Mais N na central". Clique abre o app (sem identidade, abre a central); só o **×** chama `RemoveNotification`. Fica de 7 a 30 s conforme a acessibilidade do Windows, no máximo 60 s mesmo com o mouse em cima, e, depois de 20 s de notificações seguidas, dá a vez a um aviso de aparelho. Volume, brilho e bateria fraca continuam passando na frente.
+- **Privacidade:** o conteúdo não vai para arquivo nem registro (nas falhas, só o código), é zerado na memória quando o aviso sai, e a camada desenhada é apagada. *Esconder o conteúdo* nem chega a pedir o texto.
+- **Permissão negada:** a ilha explica uma vez, com um botão para os Ajustes, e os avisos do Windows ficam como estão.
+- **Ocultar o aviso do Windows** (`islandHideWindowsToast`, experimental e desligada): a DLL no `ShellExperienceHost` acha a `FlexibleToastView` a partir do `ToastBackgroundBorder`, junta resumos (FNV-1a) dos textos e só a torna transparente enquanto a interface confirma por `WM_COPYDATA` (resposta em 150 ms, renovada a cada 500 ms) que a ilha mostra aquele aviso agora, ou que a pessoa acabou de agir nele. Nunca com botões com nome, campos ou progresso; itens dentro de uma lista (central) ficam de fora; versão diferente da DLL, interface fechada ou travada, leitura com falha ou painel aberto: o aviso aparece. Depois de reaparecer, não some de novo.
+
+**Conferido no sistema de verdade, só lendo** (31/12/2026): permissão, contagem e tempo da leitura, o Não Perturbe e o gancho das janelas. Nenhum app, título ou texto foi lido. A etapa 2 já tinha mostrado que um processo em AppContainer acha a janela da interface e recebe a resposta, com a mensagem liberada.
+
 **Ainda por verificar:**
+- [ ] A leitura de verdade do app, do título e do texto, instalada pelo Windhawk, e o convite e o cartão na tela.
+- [ ] A ocultação: a árvore de verdade do aviso (`FlexibleToastView` acima do `ToastBackgroundBorder`), se o aviso pisca antes de sumir, os cliques na área dele e os avisos empilhados. Nada foi injetado; a parte XAML só foi compilada.
 - [ ] Com o mod injetado: o `ToastBackgroundBorder` surge a cada aviso, inclusive empilhados, e pode ser ocultado.
 - [ ] Sem o Não Perturbe, com app em tela cheia, com a tela bloqueada e com mais de três avisos seguidos.
 - [ ] Nome e ícone de apps da Store e dos avisos do próprio Windows (a prova só leu avisos de teste).
 - [ ] Balão da área de notificação (programas antigos): não entrou na lista na prova, feita com o Não Perturbe ligado.
 - [ ] Com Não Perturbe, um app registrado só no Registro não exibiu nem o alarme. Causa não isolada.
-- [ ] O que acontece quando a permissão está negada, e como pedi-la.
+- [ ] O que acontece quando a permissão está negada ou ainda não foi decidida (o pedido é feito fora da thread da interface; se o Windows recusar, vale como negada).
+- [ ] Quanto custa o gancho de janelas (`CLOAKED`/`UNCLOAKED`) no uso de verdade: a medição é numa área de trabalho isolada.
 
 **Limites conhecidos:** a interface de leitura não aciona os botões do aviso nem a resposta rápida. Para isso, a pessoa abre a central do Windows.
 
-Pronto quando:
-- [ ] Nenhuma notificação se perde: se a ilha falhar, o aviso do Windows aparece.
-- [ ] Há opção para esconder o conteúdo e mostrar só o app.
-- [ ] A seção de privacidade do README explica que as notificações são lidas e não saem do computador.
+Pronto quando (os dois primeiros passam com uma central de mentira; só se marcam no computador):
+- [ ] Nenhuma notificação se perde: se a ilha falhar, o aviso do Windows aparece. (Casos `notas_*` e `veu_*`; sem a opção experimental, o aviso do Windows nunca é tocado.)
+- [ ] Há opção para esconder o conteúdo e mostrar só o app. (Caso `notas_conteudo_escondido` e as imagens `ilha_*escondid*`.)
+- [x] A seção de privacidade do README explica que as notificações são lidas e não saem do computador.
 
 ### I-4. Atividades extras
 
