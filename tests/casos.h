@@ -2200,6 +2200,23 @@ CASO(notas_tela_cheia_bloqueada_e_nao_perturbe) {
     CONFERE(ambiente::C().dispensados.empty());
 }
 
+CASO(notas_trocar_de_janela_nao_engole_nem_le) {
+    ComNotas n;
+    int antes = ambiente::C().leiturasAvisos;
+    for (int i = 0; i < 5; i++)
+        NoticeVisibility();  // o que cada troca de janela chama
+    ambiente::Esperar(150);
+    IGUAL((int)ambiente::C().leiturasAvisos, antes);
+    {
+        std::lock_guard l(ambiente::C().trava);
+        ambiente::C().avisos.items.push_back(DoCorreio(1));
+    }
+    ToastWindow(n.janela, true);
+    NoticeVisibility();  // a janela trocada antes de a leitura chegar
+    ambiente::Esperar(150);
+    IGUAL(NoCartao(), L"1;");
+}
+
 CASO(notas_repouso_nao_anuncia_o_que_ja_existe) {
     ComNotas n("on", {DoCorreio(1)});
     SendMessageW(g_ctl, WM_POWERBROADCAST, PBT_APMSUSPEND, 0);
@@ -2343,6 +2360,20 @@ CASO(notas_convite_so_com_alguem_olhando) {
     IGUAL(I.regs.size(), (size_t)2);
     CONFERE(I.size.height <= kNoteTall && I.size.height > 100);
     IGUAL((int)ambiente::C().leiturasAvisos, 0);  // nada é lido antes do sim
+}
+
+CASO(notas_convite_coberto_nao_se_perde_nem_repete) {
+    ambiente::C().presente = true;
+    ComNotas n("invite");
+    Convidar();
+    IslandVolume();  // o volume passa na frente
+    InviteShown();
+    CONFERE(g_island.Find(L"invite") && S.invite == INVITE_NONE);
+    Aguardar(9000, [] { return S.invite == INVITE_SEEN; });  // voltou, ficou à vista
+    IGUAL(S.invite, (int)INVITE_SEEN);
+    FecharAviso();
+    Convidar();
+    CONFERE(!g_island.Find(L"invite"));
 }
 
 CASO(notas_convite_aceito_liga) {
@@ -2499,7 +2530,7 @@ inline int Rodar(const wchar_t* mod) {
         g_btWatching = false;
         g_notes = {};
         g_noteWatching = g_noteDue = false;
-        g_noteAsked = false;
+        g_noteAsked = g_noteHidden = false;
         g_toasts.clear();
         g_inviteFrom = 0;
         g_brightShown = 0;

@@ -8528,6 +8528,7 @@ NoteRules g_notes;
 bool g_noteWatching, g_noteDue;
 unsigned g_noteTurn;  // muda ao ligar e desligar: uma leitura antiga não vale
 std::atomic<bool> g_noteAsked;
+bool g_noteHidden;  // a ilha estava escondida (tela cheia ou bloqueada)
 
 static void Launch(const std::wstring& what, PCWSTR verb);
 
@@ -8576,7 +8577,7 @@ static void ToastWindow(HWND h, bool visible) {
 }
 
 static void NoteAgain() {
-    std::erase_if(g_toasts, [](HWND h) { return !IsWindow(h) || IsCloaked(h); });
+    std::erase_if(g_toasts, [](HWND h) { return !IsWindowVisible(h) || IsCloaked(h); });
     if (!g_toasts.empty())
         return NoteRefresh();
     KillTimer(g_ctl, TIMER_NOTE_AGAIN);
@@ -8772,10 +8773,14 @@ static void NoteInvite() {
     SetTimer(g_ctl, TIMER_INVITE, 5000, nullptr);
 }
 
-// Ficou alguns segundos à vista: conta como visto, mesmo sem resposta.
+// Ficou alguns segundos à vista: conta como visto, mesmo sem resposta. Coberto pelo volume
+// ou outro aviso, olha de novo depois.
 static void InviteShown() {
+    const bool shown = I.view == IslandView::Event && g_island.now && g_island.now->group == L"invite";
+    if (!shown && g_island.Find(L"invite"))
+        return;
     KillTimer(g_ctl, TIMER_INVITE);
-    if (S.invite == INVITE_NONE && I.view == IslandView::Event && g_island.now && g_island.now->group == L"invite")
+    if (shown && S.invite == INVITE_NONE)
         InviteSave(INVITE_SEEN);
 }
 
@@ -8795,6 +8800,9 @@ static void NoticeWake() {
 // A tela cheia ou o bloqueio começaram ou acabaram. Antes de IslandUpdate.
 static void NoticeVisibility() {
     ULONGLONG t = GetTickCount64();
+    // Também é chamada a cada troca de janela: o que interessa é a volta da tela cheia ou bloqueada.
+    const bool back = g_noteHidden && !g_fullscreen && !g_locked;
+    g_noteHidden = g_fullscreen || g_locked;
     if (g_fullscreen || g_locked) {
         g_island.Remove([](const IslandEvent& e) {
             if (e.kind == Notice::Alert)
@@ -8807,7 +8815,8 @@ static void NoticeVisibility() {
                 g_island.Publish(std::move(*g_heldLow), t);
             g_heldLow.reset();
         }
-        NotesAbsorb();  // o que chegou na tela cheia ou bloqueada fica só na central
+        if (back)
+            NotesAbsorb();  // o que chegou na tela cheia ou bloqueada fica só na central
     }
 }
 
