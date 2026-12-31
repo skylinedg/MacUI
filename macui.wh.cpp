@@ -4560,7 +4560,9 @@ static DWORD WINAPI FrameThread(void* p) {
     int hurried = 0;
     while (g_frameRun == run) {
         double before = Millis();
-        if ((!clock || clock(0, &none, 100) != 0) && FAILED(DwmFlush()))
+        // Com o relógio falhando, como com a tela apagada, o DwmFlush leva mais de meio segundo:
+        // um intervalo curto faz as animações terminarem no tempo delas.
+        if (clock ? clock(0, &none, 100) != 0 : FAILED(DwmFlush()))
             Sleep(8);
         // Várias esperas seguidas sem esperar nada: não há quadros, e não é para girar à toa.
         hurried = Millis() - before < .5 ? hurried + 1 : 0;
