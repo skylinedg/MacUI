@@ -44,6 +44,7 @@ struct Central {
     std::atomic<int> leiturasAvisos, pedidosAcesso, vigiaAvisos;
     std::atomic<bool> presente;  // há alguém olhando, sem Não Perturbe
     std::vector<TrashBin> lixeiras;  // as pastas vigiadas: nenhuma lixeira de verdade
+    AppSources fontes;  // onde os avisos de instalação são esperados: pastas do teste
     // A lista de apps e os ícones, lidos em outras threads: nada do computador é lido.
     AppDb apps;  // o que a leitura da lista vai devolver
     std::atomic<DWORD> atrasoApps, atrasoIcone;
@@ -100,6 +101,7 @@ inline void SistemaFalso() {
     C().leiturasAvisos = C().pedidosAcesso = C().vigiaAvisos = 0;
     C().presente = false;
     C().lixeiras.clear();
+    C().fontes = {};
     C().apps = AppDb();
     C().atrasoApps = C().atrasoIcone = 0;
     C().leiturasApps = C().leiturasIcone = 0;
@@ -175,6 +177,10 @@ inline void SistemaFalso() {
                []() {
                    std::lock_guard l(C().trava);
                    return C().lixeiras;
+               },
+               []() {
+                   std::lock_guard l(C().trava);
+                   return C().fontes;
                },
                []() {
                    C().leiturasApps++;

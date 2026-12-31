@@ -7021,6 +7021,24 @@ static void WatchToasts(bool on) {
 
 // As chamadas que podem demorar ou que mudam algo fora do mod. Ficam reunidas para os
 // testes trocarem por falsas, inclusive lentas.
+// De onde vêm os apps: onde o Windows registra o que é instalado e removido.
+struct AppSources {
+    std::vector<std::wstring> folders;  // os atalhos do menu Iniciar
+    std::wstring packages;              // a chave dos pacotes do usuário (apps da Store)
+};
+
+static AppSources ReadAppSources() {
+    AppSources out;
+    for (const KNOWNFOLDERID* id : {&FOLDERID_Programs, &FOLDERID_CommonPrograms}) {
+        PWSTR path = nullptr;
+        if (SUCCEEDED(SHGetKnownFolderPath(*id, 0, nullptr, &path)))
+            out.folders.push_back(path);
+        CoTaskMemFree(path);
+    }
+    out.packages = L"Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\Repository\\Packages";
+    return out;
+}
+
 struct SystemCalls {
     void (*read[PART_COUNT])(SysState&);
     void (*setWifi)(bool on);
@@ -7041,6 +7059,7 @@ struct SystemCalls {
     bool (*present)();
     // A lista de apps e os ícones, lidos em outras threads.
     std::vector<TrashBin> (*bins)();
+    AppSources (*sources)();
     AppDb (*apps)();
     std::shared_ptr<IconImage> (*icon)(const App&, int size);
 };
@@ -7052,7 +7071,7 @@ static bool ReadOutput(AudioEnd& o);
 static bool ReadDrive(wchar_t letter, std::wstring& label);
 SystemCalls g_calls = {{ReadWifi, ReadNetworks, ReadBluetoothRadio, ReadDevices, ReadAirplane, ReadQuiet, ReadBright, ReadOutputs, ReadMedia},
                        SetWifi, SetBluetooth, SendMedia, WatchRadio, WatchMedia, WatchDevices, ReadBatteries, ReadLink, ReadOutput, ReadDrive,
-                       ReadNotes, RemoveNote, WatchToasts, PersonPresent, ReadTrashBins, ReadApps, LoadAppIcon};
+                       ReadNotes, RemoveNote, WatchToasts, PersonPresent, ReadTrashBins, ReadAppSources, ReadApps, LoadAppIcon};
 
 // A lixeira: o sistema de arquivos avisa quando algo entra ou sai da unidade do Windows, e o
 // ícone muda na hora. A verificação de tempos em tempos continua como era, para as outras
@@ -11105,12 +11124,72 @@ static void StartKey(UINT m, WPARAM w) {
 }
 
 // Programas instalados ou removidos depois do logon aparecem na próxima vez que o menu abrir.
+// O Windows avisa quando um app é instalado ou removido: atalhos no menu Iniciar (programas) e
+// a lista de pacotes do usuário (apps da Store). Com os avisos ligados, abrir o Iniciar só relê
+// a lista quando algo mudou ou, por garantia, de cinco em cinco minutos.
+struct AppSource {
+    HANDLE handle = nullptr, wait = nullptr;  // o aviso de uma pasta, ou o evento de uma chave
+    HKEY key = nullptr;
+};
+std::vector<AppSource*> g_appSources;
+std::atomic<bool> g_appsChanged;
+
+// Cada vigia avisa uma vez só. A releitura que o aviso provoca as refaz: uma pasta que sumisse
+// ficaria avisando sem parar.
+static void CALLBACK AppSourceChanged(void*, BOOLEAN) {
+    g_appsChanged = true;
+}
+
+static void StopAppWatch() {
+    for (auto* s : g_appSources) {
+        if (s->wait)
+            UnregisterWaitEx(s->wait, INVALID_HANDLE_VALUE);
+        if (s->key)
+            RegCloseKey(s->key), CloseHandle(s->handle);
+        else
+            FindCloseChangeNotification(s->handle);
+        delete s;
+    }
+    g_appSources.clear();
+}
+
+static void WatchApps() {
+    StopAppWatch();
+    auto from = g_calls.sources();
+    auto add = [](AppSource s) {
+        auto* p = new AppSource(s);
+        if (!RegisterWaitForSingleObject(&p->wait, p->handle, AppSourceChanged, nullptr, INFINITE, WT_EXECUTEONLYONCE))
+            p->wait = nullptr;
+        g_appSources.push_back(p);
+    };
+    for (auto& folder : from.folders)
+        if (HANDLE h = FindFirstChangeNotificationW(folder.c_str(), TRUE, FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE);
+            h != INVALID_HANDLE_VALUE)
+            add({h});
+    if (from.packages.empty())
+        return;
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, from.packages.c_str(), 0, KEY_NOTIFY, &key))
+        return;
+    HANDLE event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    if (!event || RegNotifyChangeKeyValue(key, TRUE, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_THREAD_AGNOSTIC, event, TRUE)) {
+        if (event)
+            CloseHandle(event);
+        RegCloseKey(key);
+        return;
+    }
+    add({event, nullptr, key});
+}
+
 static void ReloadApps() {
     static ULONGLONG last = 0;
     ULONGLONG now = GetTickCount64();
-    if (last && now - last < 30000)
+    bool changed = g_appsChanged.exchange(false);
+    if (last && !changed && now - last < (g_appSources.empty() ? 30000u : 300000u))
         return;
     last = now;
+    if (changed)
+        WatchApps();  // antes de ler: o que mudar durante a leitura conta
     std::thread([] {
         ComThread com;
         auto* out = new AppDb(g_calls.apps());
@@ -11905,6 +11984,7 @@ static DWORD WINAPI UiThread(void*) {
     // A lista de apps é lida em outra thread, enquanto a barra aparece. O Dock entra quando
     // ela chegar, e só então a barra de tarefas sai.
     g_appsPending = true;
+    WatchApps();  // antes de ler: o que mudar durante a leitura conta
     ReloadApps();
     SetTimer(g_ctl, TIMER_APPS, 10000, nullptr);  // uma leitura presa não segura o Dock
 
@@ -11941,6 +12021,7 @@ static DWORD WINAPI UiThread(void*) {
     }
 
     StopKeyboardHook();
+    StopAppWatch();
     WatchMoves(nullptr);
     for (auto k : hooks)
         if (k)

@@ -1163,6 +1163,44 @@ CASO(dock_lixeira_avisa) {
     RemoveDirectoryW(pasta.c_str());
 }
 
+CASO(iniciar_rele_os_apps_quando_mudam) {
+    WCHAR temp[MAX_PATH];
+    GetTempPathW(MAX_PATH, temp);
+    std::wstring pasta = std::wstring(temp) + L"macui-teste-programas-" + std::to_wstring(GetCurrentProcessId()), grupo = pasta + L"\\Grupo";
+    CreateDirectoryW(pasta.c_str(), nullptr);
+    CreateDirectoryW(grupo.c_str(), nullptr);
+    ambiente::C().fontes = {{pasta}, L""};
+    ambiente::C().apps = ficticio::Lista();
+    {
+        ComIlha ui;
+        WatchApps();
+        IGUAL(g_appSources.size(), 1u);
+        auto lidas = [](int n) { return Aguardar(2000, [n] { return ambiente::C().leiturasApps >= n; }) < 2000; };
+        g_appsChanged = true;  // o que os casos anteriores leram não conta
+        ToggleStart(false);  // a primeira abertura lê
+        CONFERE(lidas(1));
+        CloseStart();
+        N.closedAt = 0;
+        ambiente::Esperar(100);
+        ToggleStart(false);  // sem nada mudar, não lê de novo
+        ambiente::Esperar(200);
+        IGUAL(ambiente::C().leiturasApps.load(), 1);
+        CloseStart();
+        N.closedAt = 0;
+        HANDLE f = CreateFileW((grupo + L"\\App novo.lnk").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr);
+        CONFERE(f != INVALID_HANDLE_VALUE);
+        CloseHandle(f);
+        CONFERE(Aguardar(2000, [] { return g_appsChanged.load(); }) < 2000);
+        ToggleStart(false);  // um atalho novo: lê de novo
+        CONFERE(lidas(2));
+        CloseStart();
+        StopAppWatch();
+    }
+    DeleteFileW((grupo + L"\\App novo.lnk").c_str());
+    RemoveDirectoryW(grupo.c_str());
+    RemoveDirectoryW(pasta.c_str());
+}
+
 CASO(iniciar_parado_nao_redesenha) {
     ComIlha ui;
     ToggleStart(false);
