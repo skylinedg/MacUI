@@ -1396,6 +1396,10 @@ CASO(avisos_silencio_na_partida_e_depois_do_repouso) {
     // Passado o silêncio, o que é novo aparece: o mouse não estava conectado antes.
     r.Bluetooth(Muda(L"c2", false, true), 3700000);
     IGUAL(Saidas(r), Ligado(L"Mouse de exemplo"));
+    // O limite cruzado durante o repouso não se perde: avisa passado o silêncio.
+    r.Power(19, false, 3700000);
+    CONFERE(!r.out.empty() && r.out.back().warn && r.out.back().level == 19);
+    IGUAL(Saidas(r), Fraca());
 }
 
 CASO(avisos_voltar_do_repouso_muito_depois_e_noticia) {

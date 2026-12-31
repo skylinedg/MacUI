@@ -13,7 +13,7 @@ roda só os casos.
 
 | Parte | O que faz |
 | --- | --- |
-| `casos` | Confere busca, datas, calendário, opções, leituras da Central, avisos do Windows, relógio, aviso de versão nova e a ilha dinâmica (fila, janelas, mídia e barra), chamando as funções do mod, em português e inglês |
+| `casos` | Confere busca, datas, calendário, opções, leituras da Central, avisos do Windows, relógio, aviso de versão nova e a ilha dinâmica (fila, janelas, mídia, barra e as regras dos avisos de Bluetooth, energia, USB, Wi-Fi, som e brilho), chamando as funções do mod, em português e inglês |
 | `imagens` | Desenha as telas em 1366x768 a 100% e 2560x1600 a 150%, claro e escuro, e compara com `referencia/` |
 | `uso` | Roda a interface de verdade em uma área de trabalho que não aparece: tecla Windows, atalhos, volume, ilha dinâmica, painéis, menus, mudança de resolução e de tema, vazamentos e a volta da barra de tarefas |
 
@@ -39,6 +39,13 @@ são toleradas.
 - Dados de exemplo (apps, ícones, arquivos, redes, clima): `apoio/ficticio.h`. O
   repositório é público: nada de nomes, apps, redes ou arquivos de verdade.
 
+## Avisos da ilha sem hardware
+
+As decisões ficam em `NoticeRules`, que recebe a hora em cada chamada: os casos simulam
+conexões, trocas de carregador, repouso e atrasos sem esperar. As fontes (vigia do Bluetooth,
+carga, Wi-Fi, saída de som e unidades) são chamadas por `g_calls` e, nos testes, respondem com o
+que o caso preparar em `ambiente::C()`. Nenhum aparelho, rede ou unidade de verdade é lido.
+
 ## Como funciona
 
 `principal.cpp` inclui o próprio `macui.wh.cpp` depois de `apoio/falso.h`, que troca por
@@ -57,6 +64,8 @@ desfoque. O Direct3D roda pelo WARP, para o resultado ser igual em qualquer plac
 - O que o Windows faz por fora: o desfoque e as sombras de verdade, o ritmo das
   animações e o desenho dos menus e janelas nativos dos outros apps.
 - As partes que só existem injetadas (barra de título dos apps, painéis do ShellHost).
+- As vigias de verdade dos avisos: conectar um fone, ligar um pendrive, as teclas de brilho e o
+  repouso de verdade só podem ser conferidos no computador.
 - O instalador (veja `verificar.ps1`) e a instalação de verdade.
 - As referências dependem das fontes do Windows 11 (Segoe UI Variable e Segoe Fluent
   Icons).

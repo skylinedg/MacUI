@@ -38,7 +38,7 @@ A ilha depende de duas peças que também melhoram o resto do mod: animação fe
 | Etapa | Itens | Por que nesta ordem |
 | --- | --- | --- |
 | 1. Base segura (feita) | Q-1, Q-2, C-1, C-2, C-3, D-11 | Um push no `main` já chega a quem instala. Vale proteger isso antes de mudanças grandes |
-| 2. Ilha, primeira entrega | D-3 (feito na 2.5), I-1 (feito na 2.6), I-2 | Já entrega mídia, volume, Bluetooth, bateria e rede com animação |
+| 2. Ilha, primeira entrega (feita) | D-3 (feito na 2.5), I-1 (feito na 2.6), I-2 (feito na 2.7) | Já entrega mídia, volume, Bluetooth, bateria e rede com animação |
 | 3. Ilha com notificações | I-3 (Q-3 já feito) | Parte com mais risco técnico, isolada das outras |
 | 4. Fluidez | D-1, D-2, D-4 (feito na 2.5), D-5 | Leva a técnica de animação da ilha ao Dock e aos painéis |
 | 5. Uso diário | F-2, F-8, F-9, F-19 (feito na 2.5), F-1 | Ganhos visíveis em telas que já existem |
@@ -90,6 +90,21 @@ Medido em 31/12/2026, sem instalar, no mesmo modo da tabela acima, com duas dife
 A ilha não acrescenta temporizador nem consulta periódica: a mídia chega por avisos do Windows. O contador de CPU anda de 16 em 16 ms, e o maior valor visto, 109 ms por minuto, é menos de 0,2% de um núcleo. Com a ilha à vista, o processo usa cerca de 4 MB a mais.
 
 A onda é animada pelo compositor e não gasta CPU do MacUI, mas faz o Windows montar um quadro a cada atualização da tela enquanto a música toca. Medido no `dwm.exe` (31/12/2026, com o computador em uso, quatro voltas alternadas de 5 segundos): o CPU ficou igual com a onda parada ou em movimento (cerca de 184 ms por segundo nos dois, dominado pelo resto do computador), e a placa de vídeo passou de 0% para 7,7% de um motor. É um teto, porque inclui o trabalho da captura usada na medição. A onda para quando a música pausa, quando a ilha some (tela cheia, tela bloqueada) e com a tela apagada. Em degraus de 30 por segundo o uso seria de 5,8%, ganho pequeno para uma onda menos fluida, e por isso ficou contínua.
+
+### Antes e depois da 2.7
+
+Medido em 31/12/2026, sem instalar, como na tabela da 2.6, com as vigias novas de verdade (Bluetooth, Wi-Fi, rede e saída de som, só lendo). Duas voltas alternadas de 60 segundos, 32 bits. A 2.6 foi medida de novo na mesma rodada: os ciclos saíram bem acima dos da tabela anterior nas duas versões, por causa do computador, e só valem comparados entre si. A onda ficou parada nas duas.
+
+| Por minuto | 2.6, ilha oculta | 2.7, ilha oculta | 2.6, ilha compacta | 2.7, ilha compacta |
+| --- | --- | --- | --- | --- |
+| Temporizadores que acordam a interface | 13 | 13 | 13 | 13 |
+| Trocas de contexto da thread da interface | 72 e 84 | 70 e 86 | 81 a 84 | 78 a 97 |
+| CPU do processo | 47 e 47 ms | 16 e 156 ms | 47 a 109 ms | 47 a 94 ms |
+| Ciclos do processo | 146 e 157 milhões | 112 e 147 milhões | 162 a 171 milhões | 166 a 187 milhões |
+| Memória privada | 19,8 e 21,3 MB | 20,7 e 22,1 MB | 24,2 a 27,4 MB | 26,0 a 27,3 MB |
+| Threads | 16 e 18 | 19 e 20 | 17 a 20 | 19 a 21 |
+
+Os avisos não acrescentam temporizador nem consulta periódica (o temporizador deles só existe enquanto algo está para vencer). A memória sobe cerca de 1 MB e há de 2 a 4 threads a mais, do Windows, para a vigia do Bluetooth. O maior valor de CPU, 156 ms em um minuto, é menos de 0,3% de um núcleo e não se repetiu.
 
 ### Teste de viabilidade da ilha
 
@@ -179,10 +194,28 @@ Pronto quando:
 - **USB:** unidade conectada, com ação para abrir. Ejetar fica para depois.
 - **Rede:** Wi-Fi conectado ou perdido, e troca da saída de som.
 
-Pronto quando:
-- [ ] A bateria aparece mesmo se o dispositivo só a informar segundos depois da conexão.
-- [ ] Acordar do repouso não dispara uma sequência de avisos.
-- [ ] Nada é anunciado na partida do mod: só mudanças.
+**Feito na 2.7.**
+
+- **Onde fica:** as decisões em `NoticeRules` (sem janelas nem relógio); as fontes em `g_calls` (vigia do Bluetooth, carga, Wi-Fi, saída de som, unidade); o desenho em `DrawNotice`.
+- **Bluetooth:** um `DeviceWatcher` por lista, as duas unidas pelo `ContainerId`. A desconexão espera 4 s (reconectar antes disso não avisa nada); com o rádio desligado, nenhum aviso. A carga é perguntada em 0, 0,8, 2,3, 4,8 e 7,3 s, só enquanto o aviso existe.
+- **Energia:** depois de um aviso, 8 s sem outro; se no fim o estado for diferente do anunciado, um só. 20% volta a valer acima de 25% (ou carregando acima de 20%), e 10% acima de 15% (ou carregando acima de 10%). Abaixo do limite já na partida, o ícone da barra basta; um limite cruzado durante o repouso ou com a tela apagada avisa passado o silêncio.
+- **Wi-Fi:** o estado vem de `WlanEnumInterfaces` e o nome, do perfil de rede (`INetworkListManager`), sem pedir localização. Conectar avisa em 2 s; cair, em 6 s.
+- **Saída de som:** espera 1,5 s (3 s quando há um fone no meio). Com o aviso do aparelho, o da saída não aparece.
+- **USB:** removíveis com volume, e discos ligados por USB, SD ou FireWire. **Abrir** chama o `explorer.exe` com a pasta: nada da unidade é executado.
+- **Silêncio:** 5 s na partida, 10 s ao acordar (Wi-Fi 20 s), tela apagada e, por 30 s depois de acordar, o que já estava conectado antes.
+- **Tela cheia e bloqueada:** os avisos passageiros se perdem; o de bateria fraca aparece depois, se ainda fizer sentido. Com a Central aberta, sem avisos de Wi-Fi e de saída.
+- **Sem ilha ou sem barra de menus:** nenhum aviso novo e nenhuma vigia; só o indicador de brilho, no indicador antigo.
+- **Não Perturbe:** não esconde os avisos da ilha, que não são notificações do Windows.
+- **Opções:** `islandBluetooth`, `islandPower` e `islandConnections` (ligadas) e `brightnessIndicator` (desligada).
+
+**Conferido no sistema de verdade, só lendo** (31/12/2026, 32 e 64 bits): as listas da vigia ficam prontas em 140 a 200 ms e a lista inicial não gera avisos; parar a vigia leva de 31 a 47 ms e nenhum recado chega depois; Wi-Fi com nome em 15 ms; saída de som com nome, `ContainerId` e tipo; um leitor de cartão vazio não conta como unidade.
+
+**Não conferido:** conexão e desconexão de um aparelho de verdade, a carga que chega depois, o repouso e o retorno, um pendrive de verdade, o carregador, e a ilha instalada pelo Windhawk.
+
+Pronto quando (os três passam nos testes com fontes simuladas; só se marcam com um fone real):
+- [ ] A bateria aparece mesmo se o dispositivo só a informar segundos depois da conexão. (Caso `ilha_aviso_bluetooth_com_bateria_atrasada`.)
+- [ ] Acordar do repouso não dispara uma sequência de avisos. (Casos `avisos_silencio_na_partida_e_depois_do_repouso`, `avisos_wifi_depois_do_repouso` e `ilha_aviso_partida_e_repouso_em_silencio`.)
+- [ ] Nada é anunciado na partida do mod: só mudanças. (Casos `avisos_bluetooth_lista_inicial_nao_e_conexao` e `ilha_aviso_partida_e_repouso_em_silencio`, e a prova no sistema.)
 
 ### I-3. Notificações
 
@@ -324,7 +357,7 @@ O instalador apagava as versões anteriores e ignorava a falha. Quem as segura �
 | F-9 Clima | 4 | 2 | Fahrenheit conforme a região: hoje é sempre Celsius, mesmo em inglês (linha 3772). E uma previsão de alguns dias ao clicar |
 | F-10 Pôr do sol | 3 | 1 | O modo escuro automático usa 6h e 18h fixos (`DayTime`, linha 1297). Usar o horário real, que o serviço de clima informa |
 | F-11 Primeiro dia da semana | 3 | 1 | O calendário sempre começa no domingo (linhas 2418 e 5296). Seguir a região do Windows |
-| F-12 Indicador de brilho | 3 | 2 | O volume tem indicador próprio e o brilho não. Vai para a ilha quando ela estiver ligada |
+| F-12 Indicador de brilho | 3 | 2 | **Feito na 2.7**, desligado por padrão (`brightnessIndicator`): o Windows mostra o próprio indicador nas teclas de brilho e não há como escondê-lo sem injetar no ShellHost. Usa o mesmo indicador do volume, na ilha ou, sem ela, o antigo. A fonte é o aviso do brilho guardado no plano de energia (`GUID_DEVICE_POWER_POLICY_VIDEO_BRIGHTNESS`), que confere com o valor do WMI; escurecer sozinho não o muda, e a troca de fonte é ignorada por 3 s. Falta conferir com as teclas de verdade |
 | F-13 Volume por app | 3 | 3 | Um controle por app na página de som |
 | F-14 Visualização rápida | 4 | 4 | Espaço sobre um arquivo no Explorador abre uma prévia. Começar por imagem, texto e PDF |
 | F-15 Cantos ativos | 2 | 1 | Ação ao levar o mouse a um canto da tela. Desligado por padrão |

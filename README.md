@@ -9,7 +9,7 @@
 <p align="center">
   <img alt="Windows 11 22H2 ou mais recente" src="https://img.shields.io/badge/Windows%2011-22H2%2B-0078D4">
   <img alt="Windhawk 1.7 ou mais recente" src="https://img.shields.io/badge/Windhawk-1.7%2B-5C2D91">
-  <img alt="Versão 2.6" src="https://img.shields.io/badge/vers%C3%A3o-2.6-2ea44f">
+  <img alt="Versão 2.7" src="https://img.shields.io/badge/vers%C3%A3o-2.7-2ea44f">
   <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-lightgrey"></a>
 </p>
 
@@ -51,7 +51,10 @@ esperado antes de instalar.
 
 Uma cápsula preta no meio da barra de menus. Com música tocando, ela mostra a capa e uma onda;
 um clique, ou o mouse parado sobre ela, abre o cartão com os controles. As teclas de volume
-fazem o aviso descer dela. Sem nada acontecendo, ela some.
+fazem o aviso descer dela. Ela também avisa, por alguns segundos, quando um aparelho Bluetooth
+conecta (com a bateria dele), quando o carregador é ligado ou a bateria está fraca, quando um
+pendrive é ligado (com um botão para abrir), quando o Wi-Fi conecta ou cai e quando a saída de
+som muda. Sem nada acontecendo, ela some.
 
 <img src="docs/ilha.jpg" width="100%" alt="Ilha dinâmica compacta na barra de menus, o aviso de volume e o cartão da música com os controles">
 
@@ -104,7 +107,7 @@ demonstração, sobre o papel de parede do Windows 11. O Explorador é uma captu
 | Parte | Como fica |
 | --- | --- |
 | Barra de menus | App ativo, menus, Wi-Fi, Bluetooth, bateria, volume, busca, central, relógio e notificações |
-| Ilha dinâmica | Música em reprodução, com capa, onda e controles, e o aviso de volume. Preta nos dois modos, como a da Apple |
+| Ilha dinâmica | Música em reprodução, com capa, onda e controles, o volume e os avisos de Bluetooth, carregador, bateria, USB, Wi-Fi e saída de som. Preta nos dois modos, como a da Apple |
 | Dock | Oculto até o mouse tocar a borda inferior da tela. Vidro, ampliação, indicadores e menus de contexto. Mostra os apps fixados na sua barra de tarefas e encolhe os ícones quando eles não cabem |
 | Menu Iniciar | Fixados, todos os apps, recentes e busca de apps, ajustes e arquivos. Nos recentes, o botão direito copia, recorta, compartilha, compacta em ZIP e mais |
 | Central de Controle | Wi-Fi, Bluetooth, modo avião, não perturbe, modo escuro, brilho, som e mídia |
@@ -145,6 +148,17 @@ desligada separadamente.
   indicador de volume volta a ser o de antes) e *Manter a ilha à vista em repouso* a deixa
   sempre na barra. Para abrir espaço no meio, um nome de app comprido é encurtado e, em telas
   estreitas, os últimos menus vão para **»** e o relógio mostra só a hora.
+- **Avisos da ilha:** cada tipo tem sua opção (*Ilha: aparelhos Bluetooth*, *Ilha: carregador e
+  bateria fraca* e *Ilha: unidades USB, Wi-Fi e saída de som*). Ao ligar o computador, ao voltar
+  do repouso e com a tela apagada, o que já estava conectado não é anunciado. A bateria fraca
+  avisa em 20% e em 10%, uma vez até carregar de novo. O botão **Abrir** de um pendrive só abre a
+  pasta no Explorador: nada dele é executado. Em tela cheia ou na tela bloqueada, os avisos não
+  aparecem nem ficam guardados, menos o de bateria fraca, que aparece quando você volta. Os
+  avisos são do MacUI, e não do Windows: o *Não Perturbe* não os esconde.
+- **Brilho:** a opção *Indicador de brilho do MacUI* mostra o brilho junto do volume quando você
+  o muda. Ela vem desligada porque o Windows também mostra o indicador dele para as teclas de
+  brilho, e o MacUI não consegue escondê-lo. Mudanças automáticas (sensor, economia de energia,
+  troca de tomada para bateria) não abrem aviso.
 - **Bandeja do sistema:** logo do Windows > *Mostrar Barra de Tarefas*.
 - **Dock:** leve o mouse até a borda inferior da tela para exibi-lo. Em *Comportamento do
   Dock*, ele pode ficar sempre visível.
@@ -171,8 +185,11 @@ janelas voltam ao que eram. O Windhawk continua instalado; se não quiser mais, 
 - Os menus Arquivo, Editar e Visualizar da barra enviam os atalhos comuns (Ctrl+S, Ctrl+C
   etc.) ao app ativo. Não leem os menus próprios de cada app.
 - A barra de menus, a ilha e o Dock aparecem somente no monitor principal.
-- A ilha faz parte da barra de menus: com a barra desligada nas opções, não há ilha. Ela some
-  quando um app fica em tela cheia e na tela bloqueada.
+- A ilha faz parte da barra de menus: com a barra desligada nas opções, não há ilha, e nenhum
+  dos avisos dela. Sem ilha, só o volume e o brilho têm indicador. Ela some quando um app fica em
+  tela cheia e na tela bloqueada.
+- A bateria de um aparelho Bluetooth só aparece quando ele a informa ao Windows.
+- O aviso de Wi-Fi e o de saída de som não aparecem com a Central de Controle aberta.
 - O aviso de volume da ilha aparece com as teclas de volume do teclado. Quando outro app muda
   o volume, só o ícone da barra muda.
 - Com um app de administrador em primeiro plano, a tecla Windows abre o Iniciar original.
@@ -211,8 +228,10 @@ endereço de internet. Quando há uma versão mais nova, o menu do logo do Windo
 página dela, e nada é baixado nem instalado sozinho. Para não consultar, desligue *Avisar
 quando houver versão nova* nas opções do mod.
 
-Para a ilha dinâmica, o MacUI lê o título, o artista e a capa do que está tocando. Eles são
-só mostrados na tela: não são guardados, registrados nem enviados.
+Para a ilha dinâmica, o MacUI lê o título, o artista e a capa do que está tocando e, para os
+avisos, o nome e a bateria dos aparelhos Bluetooth pareados (sem procurar aparelhos novos), o
+nome da rede Wi-Fi, o da saída de som e o rótulo das unidades removíveis. Tudo isso é só
+mostrado na tela: não é guardado, registrado nem enviado.
 
 Nenhum outro dado sai do computador.
 
