@@ -2444,6 +2444,211 @@ CASO(notas_a_opcao_manda_sobre_o_convite) {
     IGUAL(S.invite, (int)INVITE_NONE);
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// Ocultar o aviso do Windows: só com a ilha confirmando. A árvore do aviso é de mentira.
+
+CASO(veu_resumo_dos_textos) {
+    IGUAL(Veil::Hash(L""), (uint64_t)0);
+    IGUAL(Veil::Hash(L" \r\n\t\x200F "), (uint64_t)0);
+    CONFERE(Veil::Hash(L"Vamos almoçar?") == Veil::Hash(L"\x202BVamos\r\nalmoçar? "));
+    CONFERE(Veil::Hash(L"Vamos almoçar?") != Veil::Hash(L"Vamos almoçar!"));
+}
+
+struct Peca {
+    Veil::Role papel = Veil::Role::Other;
+    std::wstring texto;
+    std::vector<Peca> dentro;
+};
+
+static std::vector<uint64_t> LerPecas(const Peca& p, bool& acoes) {
+    std::vector<uint64_t> textos;
+    acoes = false;
+    Veil::Read(&p, [](const Peca* n) { return Veil::Part{n->papel, n->texto}; },
+               [](const Peca* n) {
+                   std::vector<const Peca*> v;
+                   for (auto& f : n->dentro)
+                       v.push_back(&f);
+                   return v;
+               },
+               textos, acoes);
+    return textos;
+}
+
+CASO(veu_leitura_do_aviso) {
+    using R = Veil::Role;
+    const Peca titulo{R::Text, L"Ana Exemplo"}, corpo{R::Text, L"Texto inventado"};
+    // Os botões de fechar e de opções têm só o desenho: não são ações.
+    Peca aviso{R::Other, L"", {titulo, corpo, {R::Button, L"", {{R::Text, L"\uE711"}}}, {R::Collapsed, L"", {{R::Text, L"escondido"}, {R::Input}}}}};
+    bool acoes;
+    auto textos = LerPecas(aviso, acoes);
+    CONFERE(!acoes);
+    CONFERE((textos == std::vector<uint64_t>{Veil::Hash(L"Ana Exemplo"), Veil::Hash(L"Texto inventado")}));
+    // Botão com nome, escrito dentro dele ou direto, e campos: nunca se esconde.
+    for (Peca extra : {Peca{R::Button, L"", {{R::Other, L"", {{R::Text, L"Responder"}}}}}, Peca{R::Button, L"Adiar"}, Peca{R::Input}}) {
+        Peca com = aviso;
+        com.dentro.push_back(extra);
+        textos = LerPecas(com, acoes);
+        CONFERE(acoes);
+        IGUAL(textos.size(), (size_t)2);  // o nome do botão não conta como texto do aviso
+    }
+    // Fundo demais, ou textos demais: na dúvida, não.
+    Peca funda = titulo;
+    for (int i = 0; i < 80; i++)
+        funda = Peca{R::Other, L"", {funda}};
+    LerPecas(funda, acoes);
+    CONFERE(acoes);
+    Peca larga;
+    larga.dentro.assign(Veil::kMax + 1, titulo);
+    LerPecas(larga, acoes);
+    CONFERE(acoes);
+}
+
+CASO(veu_so_esconde_enquanto_confirmado) {
+    Veil::Lease l;
+    bool sim = false;
+    int perguntas = 0;
+    auto confirma = [&](const std::vector<uint64_t>&) { return perguntas++, sim; };
+    const std::vector<uint64_t> a{1, 2}, b{3};
+    IGUAL((int)l.Step({}, false, 0, confirma), (int)Veil::Lease::Keep);  // ainda vazio
+    IGUAL((int)l.Step(a, false, 100, confirma), (int)Veil::Lease::Keep);
+    sim = true;  // a ilha leu a central
+    IGUAL((int)l.Step(a, false, 200, confirma), (int)Veil::Lease::Hide);
+    int antes = perguntas;
+    IGUAL((int)l.Step(a, false, 300, confirma), (int)Veil::Lease::Keep);
+    IGUAL(perguntas, antes);  // renova de meio em meio segundo
+    IGUAL((int)l.Step(a, false, 700, confirma), (int)Veil::Lease::Keep);
+    IGUAL(perguntas, antes + 1);
+    sim = false;  // a interface fechou, travou, ou a ilha tirou o aviso
+    IGUAL((int)l.Step(a, false, 1200, confirma), (int)Veil::Lease::Show);
+    CONFERE(!l.hidden);
+    sim = true;
+    IGUAL((int)l.Step(a, false, 1300, confirma), (int)Veil::Lease::Keep);  // não some de novo
+    // Outro aviso na mesma caixa começa do zero.
+    IGUAL((int)l.Step(b, false, 1400, confirma), (int)Veil::Lease::Hide);
+    IGUAL((int)l.Step(a, false, 1500, confirma), (int)Veil::Lease::Show);  // o conteúdo mudou: aparece já
+    IGUAL((int)l.Step(a, false, 1600, confirma), (int)Veil::Lease::Hide);
+    // Um botão que só carregou depois devolve o aviso.
+    IGUAL((int)l.Step(a, true, 1700, confirma), (int)Veil::Lease::Show);
+    IGUAL((int)l.Step(a, false, 1800, confirma), (int)Veil::Lease::Keep);
+    // Sem resposta por muito tempo, desiste.
+    sim = false;
+    for (ULONGLONG t = 2000; t <= 2000 + Veil::kTry + 200; t += 100)
+        l.Step(b, false, t, confirma);
+    antes = perguntas;
+    sim = true;
+    IGUAL((int)l.Step(b, false, 5000, confirma), (int)Veil::Lease::Keep);
+    IGUAL(perguntas, antes);
+}
+
+static std::vector<uint64_t> Marcas(std::initializer_list<const wchar_t*> textos) {
+    std::vector<uint64_t> v;
+    for (auto t : textos)
+        v.push_back(Veil::Hash(t));
+    return v;
+}
+
+// A pergunta da DLL, pelo mesmo caminho: WM_COPYDATA até a janela de controle.
+static bool Pergunta(std::initializer_list<const wchar_t*> textos) { return Veil::Confirm(Marcas(textos)); }
+
+CASO(veu_interface_confirma_so_o_que_esta_a_vista) {
+    CONFERE(!Pergunta({L"Ana Exemplo", L"Texto inventado"}));  // sem interface
+    falso::Definir("islandHideWindowsToast", "true");
+    ComNotas n;
+    CONFERE(!Pergunta({L"Ana Exemplo", L"Texto inventado"}));  // nada na ilha
+    n.Chegar(DoCorreio(1));
+    // O aviso do Windows tem mais textos (o nome do app, a hora): basta ter os da notificação.
+    CONFERE(Pergunta({L"Correio de exemplo", L"Ana Exemplo", L"Texto inventado"}));
+    CONFERE(!Pergunta({L"Ana Exemplo"}));  // falta o corpo
+    CONFERE(!Pergunta({L"Ana Exemplo", L"Outro texto"}));
+    CONFERE(!Veil::Confirm({}));
+    // Outra versão do mod na DLL: não.
+    Veil::Ask a{Veil::kMagic, Veil::kProtocol, 2, 0, Veil::Build() + 1, {Veil::Hash(L"Ana Exemplo"), Veil::Hash(L"Texto inventado")}};
+    ULONGLONG t = GetTickCount64();
+    CONFERE(!VeilConfirm(a, t));
+    a.build = Veil::Build();
+    CONFERE(VeilConfirm(a, t));
+    // Qualquer dúvida: não.
+    for (bool* b : {&g_fullscreen, &g_locked, &g_screenOff, &g_noteQuiet}) {
+        *b = true;
+        CONFERE(!VeilConfirm(a, t));
+        *b = false;
+    }
+    g_noteOk = false;
+    CONFERE(!VeilConfirm(a, t));
+    g_noteOk = true;
+    ToggleControl(PAGE_MAIN, B_CONTROL);  // um painel por cima
+    CONFERE(!VeilConfirm(a, t));
+    CloseControl();
+    ambiente::Esperar(100);
+    g_island.Publish(Aviso(Notice::Alert, L"low", 3000), GetTickCount64());  // outro aviso tomou a frente
+    IslandUpdate(true);
+    CONFERE(!VeilConfirm(a, t));
+    FecharAviso();
+    ambiente::Esperar(100);
+    // Leitura que falhou ou permissão tirada.
+    ambiente::C().avisos.access = NoteList::Failed;
+    ToastWindow(n.janela, true);
+    ambiente::Esperar(150);
+    CONFERE(!Pergunta({L"Ana Exemplo", L"Texto inventado"}));
+}
+
+CASO(veu_depois_do_clique_e_com_varias) {
+    falso::Definir("islandHideWindowsToast", "true");
+    ComNotas n;
+    for (uint32_t i = 1; i <= 5; i++) {
+        std::wstring titulo = L"Título " + std::to_wstring(i);
+        n.Chegar(DoCorreio(i, titulo.c_str()));
+    }
+    CONFERE(Pergunta({L"Título 5", L"Texto inventado"}));
+    CONFERE(Pergunta({L"Título 3", L"Texto inventado"}));
+    CONFERE(!Pergunta({L"Título 1", L"Texto inventado"}));  // ficou no "Mais N": o do Windows aparece
+    Clicar(1);                                              // abre o app pela primeira linha
+    CONFERE(Pergunta({L"Título 5", L"Texto inventado"}));   // já visto: não volta
+    FecharAviso();
+    CONFERE(Pergunta({L"Título 5", L"Texto inventado"}));
+    CONFERE(!Pergunta({L"Título 4", L"Texto inventado"}));  // o tempo acabou sem ação
+}
+
+CASO(veu_opcao_desligada_ou_conteudo_escondido) {
+    {
+        ComNotas n;
+        n.Chegar(DoCorreio(1));
+        CONFERE(!Pergunta({L"Ana Exemplo", L"Texto inventado"}));  // a opção é desligada por padrão
+        CONFERE(g_island.now && g_island.now->cards[0]->marks.empty());
+    }
+    falso::Definir("islandHideWindowsToast", "true");
+    falso::Definir("islandHideContent", "true");
+    ComNotas n;
+    n.Chegar(DoCorreio(2));
+    CONFERE(g_island.now && NoteBare(*g_island.now->cards[0]));
+    CONFERE(Pergunta({L"Ana Exemplo", L"Texto inventado"}));  // sem guardar o texto, dá para reconhecê-lo
+}
+
+CASO(veu_interface_travada_nao_prende_a_dll) {
+    HANDLE pronta = CreateEventW(nullptr, TRUE, FALSE, nullptr), solta = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    std::thread travada([&] {
+        WNDCLASSW c{};
+        c.lpfnWndProc = DefWindowProcW;
+        c.lpszClassName = L"MacUI.Control";
+        c.hInstance = GetModuleHandleW(nullptr);
+        bool minha = RegisterClassW(&c);
+        HWND h = CreateWindowExW(0, L"MacUI.Control", L"", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, c.hInstance, nullptr);
+        SetEvent(pronta);
+        WaitForSingleObject(solta, 5000);  // sem atender mensagens
+        DestroyWindow(h);
+        if (minha)
+            UnregisterClassW(L"MacUI.Control", c.hInstance);
+    });
+    WaitForSingleObject(pronta, 5000);
+    ULONGLONG t = GetTickCount64();
+    CONFERE(!Pergunta({L"Ana Exemplo"}));
+    CONFERE(GetTickCount64() - t < 1000);
+    SetEvent(solta);
+    travada.join();
+    CloseHandle(pronta);
+    CloseHandle(solta);
+}
+
 CASO(ilha_mola) {
     Spring s{100, 300, 0, .8f, 1000};
     float x, v;
@@ -2530,7 +2735,8 @@ inline int Rodar(const wchar_t* mod) {
         g_btWatching = false;
         g_notes = {};
         g_noteWatching = g_noteDue = false;
-        g_noteAsked = g_noteHidden = false;
+        g_noteAsked = g_noteOk = g_noteQuiet = g_noteHidden = false;
+        g_handled.clear();
         g_toasts.clear();
         g_inviteFrom = 0;
         g_brightShown = 0;

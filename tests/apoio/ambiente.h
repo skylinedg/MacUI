@@ -126,7 +126,7 @@ inline void SistemaFalso() {
                    nome = i->second;
                    return true;
                },
-               [](const std::set<uint32_t>& conhecidas, bool pedir, bool conteudo) {
+               [](const std::set<uint32_t>& conhecidas, bool pedir, bool conteudo, bool marcas) {
                    std::lock_guard l(C().trava);
                    C().leiturasAvisos++;
                    C().pedidosAcesso += pedir;
@@ -141,6 +141,10 @@ inline void SistemaFalso() {
                        if (conhecidas.contains(a.id))
                            continue;  // como a de verdade: das conhecidas, só o número
                        n = a;
+                       if (marcas)  // como a de verdade: o resumo de cada texto, mesmo sem o conteúdo
+                           for (auto* t : {&a.title, &a.text})
+                               if (uint64_t h = Veil::Hash(*t))
+                                   n.marks.push_back(h);
                        if (!conteudo)
                            n.title.clear(), n.text.clear();
                    }

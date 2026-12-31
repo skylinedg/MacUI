@@ -289,6 +289,17 @@ guardado, registrado ou enviado. Nenhum outro dado sai do computador.
   $name:pt-BR: "Ilha: esconder o conteúdo das notificações"
   $description: The notice shows only which app it is from, without title or text
   $description:pt-BR: O aviso mostra só de que app é, sem título nem texto
+- islandHideWindowsToast: false
+  $name: "Island: hide the Windows pop-up (experimental)"
+  $name:pt-BR: "Ilha: ocultar o aviso do Windows (experimental)"
+  $description: >-
+    Hides the corner pop-up while the island is showing the same notification. Pop-ups with
+    buttons or reply fields are never hidden. It may flash before hiding, and if anything goes
+    wrong the Windows pop-up simply shows up
+  $description:pt-BR: >-
+    Esconde o aviso do canto da tela enquanto a ilha mostra a mesma notificação. Avisos com
+    botões ou campo de resposta nunca são escondidos. Ele pode piscar antes de sumir e, se algo
+    der errado, o aviso do Windows aparece normalmente
 - brightnessIndicator: false
   $name: MacUI brightness indicator
   $name:pt-BR: Indicador de brilho do MacUI
@@ -622,6 +633,138 @@ static std::wstring StrSetting(PCWSTR name) {
     Wh_FreeStringSetting(p);
     return s;
 }
+
+////////////////////////////////////////////////////////////////////////////////
+// Ocultar o aviso do Windows (experimental, desligado por padrão)
+//
+// A DLL dentro do ShellExperienceHost só esconde um aviso enquanto a interface confirma, a
+// cada meio segundo, que a ilha o está mostrando. Atravessam só resumos dos textos. Em
+// qualquer dúvida (interface fechada ou travada, outra versão, sem permissão, tela cheia,
+// aviso com botões ou campos) o aviso do Windows aparece como sempre.
+
+namespace Veil {
+
+constexpr DWORD kMagic = 0x4D55564C, kYes = 0x4D555953, kProtocol = 1;
+constexpr DWORD kMax = 24;
+constexpr ULONGLONG kTry = 2000, kRenew = 500;  // quanto insiste, e de quanto em quanto renova
+constexpr UINT kAnswerMs = 150;                 // interface que não responde nisso está travada
+
+struct Ask {
+    DWORD magic, protocol, count, reserved;
+    uint64_t build, hash[kMax];
+};
+static_assert(sizeof(Ask) == 24 + kMax * 8);  // igual em 32 e 64 bits
+
+// Resumo de um texto, sem contar espaços nem marcas de direção. 0: não há texto.
+static uint64_t Hash(std::wstring_view s) {
+    uint64_t h = 14695981039346656037ull;
+    bool any = false;
+    for (wchar_t c : s) {
+        if (iswspace(c) || c < 32 || (c >= 0x200B && c <= 0x200F) || (c >= 0x202A && c <= 0x202E) || (c >= 0x2066 && c <= 0x2069))
+            continue;
+        h = (h ^ (uint16_t)c) * 1099511628211ull;
+        any = true;
+    }
+    return any ? h : 0;
+}
+
+// Um botão com letras é uma ação; os de fechar e de opções têm só o desenho (área privada).
+static bool Named(std::wstring_view s) {
+    return std::any_of(s.begin(), s.end(), [](wchar_t c) { return !iswspace(c) && (c < 0xE000 || c > 0xF8FF); });
+}
+
+enum class Role { Other, Text, Button, Input, Collapsed };
+struct Part {
+    Role role = Role::Other;
+    std::wstring text;
+};
+
+// Percorre a árvore de um aviso e junta os resumos dos textos. `actions`: há botões com
+// nome, campos ou progresso, que só o aviso do Windows atende (ou a árvore é grande demais
+// para se ter certeza).
+template <class Node, class Look, class Kids>
+static void Read(const Node& n, const Look& look, const Kids& kids, std::vector<uint64_t>& out, bool& actions, bool button = false, int depth = 0) {
+    if (depth > 64 || out.size() >= kMax) {
+        actions = true;
+        return;
+    }
+    Part p = look(n);
+    if (p.role == Role::Collapsed)
+        return;
+    button |= p.role == Role::Button;
+    actions |= p.role == Role::Input || (button && Named(p.text));
+    if (p.role == Role::Text && !button)
+        if (uint64_t h = Hash(p.text))
+            out.push_back(h);
+    for (auto& k : kids(n))
+        Read(k, look, kids, out, actions, button, depth + 1);
+}
+
+// O que a DLL faz com um aviso a cada volta do relógio dela.
+struct Lease {
+    enum Act { Keep, Hide, Show };
+    std::vector<uint64_t> texts;
+    bool hidden = false, done = false;  // `done`: deste conteúdo não se esconde mais
+    ULONGLONG since = 0, asked = 0;
+
+    template <class Confirm>
+    Act Step(const std::vector<uint64_t>& now, bool actions, ULONGLONG t, const Confirm& confirm) {
+        if (now != texts) {  // o Windows reaproveita a mesma caixa para o aviso seguinte
+            texts = now;
+            since = t;
+            done = false;
+            if (hidden) {
+                hidden = false;
+                return Show;
+            }
+        }
+        if (actions || texts.empty()) {
+            done |= actions;
+            if (hidden) {
+                hidden = false;
+                return Show;
+            }
+            return Keep;
+        }
+        if (hidden) {
+            if (t - asked < kRenew)
+                return Keep;
+            asked = t;
+            if (confirm(texts))
+                return Keep;
+            hidden = false;  // voltou a aparecer: não some de novo
+            done = true;
+            return Show;
+        }
+        if (done || t - since > kTry) {
+            done = true;
+            return Keep;
+        }
+        if (!confirm(texts))
+            return Keep;
+        hidden = true;
+        asked = t;
+        return Hide;
+    }
+};
+
+static uint64_t Build() {
+    return Hash(WH_MOD_VERSION);
+}
+
+// Pergunta à interface se a ilha está mostrando um aviso com estes textos.
+static bool Confirm(const std::vector<uint64_t>& texts) {
+    HWND w = FindWindowW(L"MacUI.Control", nullptr);
+    if (!w || texts.empty() || texts.size() > kMax)
+        return false;
+    Ask a{kMagic, kProtocol, (DWORD)texts.size(), 0, Build(), {}};
+    std::copy(texts.begin(), texts.end(), a.hash);
+    COPYDATASTRUCT cd{kMagic, sizeof a, &a};
+    DWORD_PTR answer = 0;
+    return SendMessageTimeoutW(w, WM_COPYDATA, 0, (LPARAM)&cd, SMTO_ABORTIFHUNG | SMTO_BLOCK, kAnswerMs, &answer) && answer == kYes;
+}
+
+}  // namespace Veil
 
 static DWORD RegDword(PCWSTR key, PCWSTR name, DWORD def) {
     DWORD v = def, cb = sizeof v;
@@ -1031,7 +1174,7 @@ struct Settings {
     std::wstring appearance, wallpaper, font, dockMode, city;
     std::wstring aboutModel, aboutVersion, aboutTagline;
     bool hideTaskbar, menuBar, batteryPct, updateCheck, dock, indicators, startMenu, osd, island, islandAlways;
-    bool islandBluetooth, islandPower, islandConnections, brightnessIndicator, hideContent;
+    bool islandBluetooth, islandPower, islandConnections, brightnessIndicator, hideContent, hideToast;
     std::wstring notes;  // "invite", "on" ou "off"
     int invite;          // o que a pessoa fez com o convite (não é uma opção)
     bool runningApps, taskbarPins, weather, calendar;
@@ -1103,6 +1246,7 @@ static void LoadSettings() {
         S.notes = L"invite";
     S.invite = Wh_GetIntValue(L"noteInvite", 0);
     S.hideContent = Wh_GetIntSetting(L"islandHideContent");
+    S.hideToast = Wh_GetIntSetting(L"islandHideWindowsToast");
     S.brightnessIndicator = Wh_GetIntSetting(L"brightnessIndicator");
     S.hideTaskbar = Wh_GetIntSetting(L"hideTaskbar");
     S.menuBar = Wh_GetIntSetting(L"menuBar");
@@ -2552,6 +2696,7 @@ struct NoteItem {
     ULONGLONG age = 0;  // há quantos ms chegou
     std::wstring aumid, app, title, text;
     bool banner = true;  // a pessoa deixa este app mostrar aviso na tela
+    std::vector<uint64_t> marks;  // resumos dos textos, o do título primeiro
     ~NoteItem() {
         Wipe(title);
         Wipe(text);
@@ -2568,6 +2713,7 @@ struct NoteList {
 struct NoteCard {
     uint32_t id = 0;
     std::wstring aumid, app, title, text;
+    std::vector<uint64_t> marks;
     AppPtr entry;  // o app instalado, pelo ícone e para abrir
     ~NoteCard() {
         Wipe(title);
@@ -6289,8 +6435,9 @@ static bool DoNotDisturb() {
 static std::wstring SingleLine(std::wstring s);
 
 // `known`: as já tratadas, das quais só o número interessa. `ask`: pedir a permissão, se o
-// Windows ainda não respondeu. `content`: trazer o título e o texto.
-static NoteList ReadNotes(const std::set<uint32_t>& known, bool ask, bool content) {
+// Windows ainda não respondeu. `content`: trazer o título e o texto. `marks`: os resumos
+// deles, para reconhecer o mesmo aviso do Windows.
+static NoteList ReadNotes(const std::set<uint32_t>& known, bool ask, bool content, bool marks) {
     namespace mgmt = notif::Management;
     NoteList list;
     try {
@@ -6327,7 +6474,7 @@ static NoteList ReadNotes(const std::set<uint32_t>& known, bool ask, bool conten
                 } catch (const winrt::hresult_error&) {  // programa sem identidade (80004001)
                 }
                 i.banner = i.aumid.empty() || AppBanner(i.aumid);
-                if (!content)
+                if (!content && !marks)
                     continue;
                 auto visual = n.Notification().Visual();
                 auto binding = visual.GetBinding(notif::KnownNotificationBindings::ToastGeneric());
@@ -6336,11 +6483,15 @@ static NoteList ReadNotes(const std::set<uint32_t>& known, bool ask, bool conten
                 if (!binding)
                     continue;
                 for (auto const& element : binding.GetTextElements()) {
-                    std::wstring text = SingleLine(std::wstring(element.Text()));
+                    std::wstring raw(element.Text()), text = content ? SingleLine(raw) : std::wstring();
+                    if (marks)
+                        if (uint64_t h = Veil::Hash(raw))
+                            i.marks.push_back(h);
                     if (i.title.empty())
                         i.title = std::move(text);
                     else if (!text.empty())
                         i.text += (i.text.empty() ? L"" : L" ") + text;
+                    Wipe(raw);
                     Wipe(text);
                 }
             } catch (const winrt::hresult_error& e) {  // uma que não se deixa ler não esconde as outras
@@ -6431,7 +6582,7 @@ struct SystemCalls {
     bool (*output)(AudioEnd&);
     bool (*drive)(wchar_t letter, std::wstring& label);
     // Notificações.
-    NoteList (*notes)(const std::set<uint32_t>& known, bool ask, bool content);
+    NoteList (*notes)(const std::set<uint32_t>& known, bool ask, bool content, bool marks);
     bool (*removeNote)(uint32_t id);
     void (*watchToasts)(bool on);
     bool (*present)();
@@ -8529,6 +8680,12 @@ bool g_noteWatching, g_noteDue;
 unsigned g_noteTurn;  // muda ao ligar e desligar: uma leitura antiga não vale
 std::atomic<bool> g_noteAsked;
 bool g_noteHidden;  // a ilha estava escondida (tela cheia ou bloqueada)
+bool g_noteOk, g_noteQuiet;  // o que a última leitura disse
+struct Handled {             // avisos em que a pessoa já agiu pela ilha
+    std::vector<uint64_t> marks;
+    ULONGLONG until;
+};
+std::vector<Handled> g_handled;
 
 static void Launch(const std::wstring& what, PCWSTR verb);
 
@@ -8548,9 +8705,9 @@ static void NoteRefresh() {
     if (!NotesOn() || g_noteAsked.exchange(true))
         return;
     // A permissão só é pedida na primeira leitura depois de ligar.
-    Job(LANE_NOTE, [known = g_notes.seen, ask = g_notes.baseline, content = !S.hideContent, turn = g_noteTurn] {
+    Job(LANE_NOTE, [known = g_notes.seen, ask = g_notes.baseline, content = !S.hideContent, marks = S.hideToast, turn = g_noteTurn] {
         g_noteAsked = false;
-        auto list = std::make_shared<NoteList>(g_calls.notes(known, ask, content));
+        auto list = std::make_shared<NoteList>(g_calls.notes(known, ask, content, marks));
         NewsLater([list, turn] { NotesArrived(*list, turn); });
     });
 }
@@ -8589,7 +8746,42 @@ static void NoteRemove(PCWSTR group) {
         IslandUpdate(true);
 }
 
+// A pessoa agiu neste aviso: o do Windows, se estiver escondido, não precisa voltar.
+static void NoteHandled(uint32_t id) {
+    ULONGLONG t = GetTickCount64();
+    std::erase_if(g_handled, [t](const Handled& h) { return t >= h.until; });
+    if (g_island.now)
+        for (auto& n : g_island.now->cards)
+            if (n->id == id && !n->marks.empty())
+                g_handled.push_back({n->marks, t + 60000});
+}
+
+// A ilha está mostrando agora o aviso com estes textos? É o que a DLL pergunta antes de
+// esconder o do Windows, e de novo enquanto o mantém escondido.
+static bool VeilConfirm(const Veil::Ask& a, ULONGLONG t) {
+    if (a.magic != Veil::kMagic || a.protocol != Veil::kProtocol || a.build != Veil::Build() || a.count > Veil::kMax)
+        return false;
+    if (!S.hideToast || !g_noteWatching || !g_noteOk || g_noteQuiet || g_fullscreen || g_locked || g_screenOff)
+        return false;
+    auto same = [&](const std::vector<uint64_t>& marks) {
+        return !marks.empty() && std::all_of(marks.begin(), marks.end(), [&](uint64_t m) { return std::find(a.hash, a.hash + a.count, m) != a.hash + a.count; });
+    };
+    if (std::any_of(g_handled.begin(), g_handled.end(), [&](const Handled& h) { return t < h.until && same(h.marks); }))
+        return true;
+    // Só o que está à vista: a ilha na tela, sem painel aberto por cima dela.
+    if (I.view != IslandView::Event || !g_island.now || !IsWindowVisible(I.win) || StartOpen() || Q.p.Open() || g_alert.Open())
+        return false;
+    const NoteCards& cards = g_island.now->cards;
+    if (cards.empty())
+        return false;
+    if (NoteAlone(cards))
+        return std::any_of(cards.begin(), cards.end(), [&](auto& c) { return same(c->marks); });
+    auto rows = NoteRows(cards);
+    return std::any_of(rows.begin(), rows.end(), [&](auto& r) { return same(r.card->marks); });
+}
+
 static void NoteDismiss(uint32_t id) {
+    NoteHandled(id);
     Job(LANE_NOTE, [id] { g_calls.removeNote(id); });
     g_island.DropCards([id](const NoteCard& c) { return c.id == id; }, GetTickCount64());
     IslandUpdate(true);
@@ -8601,6 +8793,7 @@ static void NoteOpen(uint32_t id) {
         return;
     for (auto& n : g_island.now->cards)
         if (n->id == id) {
+            NoteHandled(id);
             if (n->entry)
                 Launch(n->entry->parse, nullptr);
             else  // sem identidade, não há o que abrir: a central mostra o aviso
@@ -8660,6 +8853,8 @@ static void NotesArrived(const NoteList& list, unsigned turn) {
         Wh_SetIntValue(L"noteDeniedTold", 0);  // permitido: se um dia for negado, explica de novo
         NoteRemove(L"denied");
     }
+    g_noteOk = list.access == NoteList::Allowed;
+    g_noteQuiet = list.quiet;
     ULONGLONG t = GetTickCount64();
     std::vector<uint32_t> gone;
     auto fresh = g_notes.Take(list, g_fullscreen || g_locked || g_screenOff, t, gone);
@@ -8674,6 +8869,7 @@ static void NotesArrived(const NoteList& list, unsigned turn) {
             auto n = std::make_shared<NoteCard>();
             n->id = i->id;
             n->aumid = i->aumid;
+            n->marks = i->marks;
             n->entry = i->aumid.empty() ? nullptr : FindAumid(i->aumid);
             n->app = !i->app.empty() ? i->app : n->entry ? n->entry->name : std::wstring();
             if (!S.hideContent) {
@@ -8695,6 +8891,9 @@ static void NotesArrived(const NoteList& list, unsigned turn) {
 // Liga ou desliga conforme a opção e o convite, e desfaz o que não vale mais.
 static void NotesApply() {
     const bool on = NotesOn();
+    // A DLL, dentro do ShellExperienceHost, só consegue perguntar com a opção ligada.
+    if (g_ctl)
+        ChangeWindowMessageFilterEx(g_ctl, WM_COPYDATA, on && S.hideToast ? MSGFLT_ALLOW : MSGFLT_RESET, nullptr);
     if (S.notes != L"invite" || !IslandOn())
         NoteRemove(L"invite");
     if (S.hideContent && g_island.DropCards([](const NoteCard& c) { return !NoteBare(c); }, GetTickCount64()))
@@ -8703,7 +8902,8 @@ static void NotesApply() {
         return;
     g_noteWatching = on;
     g_noteTurn++;
-    g_noteAsked = g_noteDue = false;
+    g_noteAsked = g_noteDue = g_noteOk = false;
+    g_handled.clear();
     g_notes = {};  // o que já existe ao ligar não é notícia
     g_toasts.clear();
     KillTimer(g_ctl, TIMER_NOTE);
@@ -8720,7 +8920,8 @@ static void NotesApply() {
 static void NotesStop() {
     if (g_noteWatching)
         g_calls.watchToasts(false);
-    g_noteWatching = g_noteDue = false;
+    g_noteWatching = g_noteDue = g_noteOk = false;
+    g_handled.clear();
     g_noteAsked = false;
     g_noteTurn++;
     g_notes = {};
@@ -10940,6 +11141,13 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 IslandUpdate(false);
             }
             return 0;
+        case WM_COPYDATA:  // a DLL pergunta se a ilha está mostrando um aviso do Windows
+            if (auto cd = (const COPYDATASTRUCT*)l; cd && cd->dwData == Veil::kMagic && cd->cbData == sizeof(Veil::Ask)) {
+                Veil::Ask a;
+                memcpy(&a, cd->lpData, sizeof a);
+                return VeilConfirm(a, GetTickCount64()) ? Veil::kYes : 0;
+            }
+            break;
         case WM_APP_SOUND:
             NoticeTaken(m);
             UpdateStatus(NEWS_VOLUME);
@@ -11184,7 +11392,7 @@ using winrt::Windows::UI::Core::CoreDispatcher;
 
 static const CLSID kTapId = {0x3d6f2c8a, 0x51b4, 0x4f0e, {0x8b, 0x27, 0x6a, 0x90, 0x1c, 0xe4, 0x7d, 0x35}};
 
-enum class Kind { None, Card, ControlCard, Toast, Calendar, ListItem, Link, LinkText, Toggle, Progress, Text };
+enum class Kind { None, Card, ControlCard, Toast, ToastOther, Calendar, ListItem, Link, LinkText, Toggle, Progress, Text };
 
 struct Target {
     winrt::weak_ref<wux::FrameworkElement> element;
@@ -11326,6 +11534,8 @@ static Kind KindOf(std::wstring_view type, std::wstring_view name) {
         return Kind::ControlCard;
     if (name == L"ToastBackgroundBorder")
         return Kind::Toast;
+    if (name == L"ToastBackgroundBorder2")  // só para reconhecer o aviso flutuante
+        return Kind::ToastOther;
     if (name == L"NotificationSettingsButtonText")
         return Kind::LinkText;
     if (name == L"DoNotDisturbButton")
@@ -11341,6 +11551,187 @@ static Kind KindOf(std::wstring_view type, std::wstring_view name) {
     if (type == L"Windows.UI.Xaml.Controls.TextBlock")
         return Kind::Text;
     return Kind::None;
+}
+
+// Ocultar o aviso flutuante que a ilha já está mostrando (opção experimental; só no
+// ShellExperienceHost). O fundo do aviso flutuante é o que o distingue: dele se sobe até o
+// aviso inteiro. Um relógio curto, na thread do próprio aviso, faz a pergunta à interface.
+
+struct Veiled {
+    winrt::weak_ref<wux::FrameworkElement> anchor;
+    winrt::weak_ref<wux::FrameworkElement> view;
+    CoreDispatcher dispatcher{nullptr};
+    Veil::Lease lease;
+    wf::IInspectable opacity{nullptr}, hit{nullptr};  // o que havia antes de esconder
+};
+
+std::vector<std::shared_ptr<Veiled>> g_veils;
+std::atomic<bool> g_veilOn;
+bool g_shellExperience;
+struct VeilClock {
+    wux::DispatcherTimer timer;
+};
+thread_local VeilClock* t_clock;  // fica até o fim do processo
+
+static void Unveil(Veiled& v) {
+    auto view = v.view.get();
+    if (!view || !v.opacity)
+        return;
+    auto put = [&](wux::DependencyProperty const& p, wf::IInspectable const& old) {
+        if (old == wux::DependencyProperty::UnsetValue())
+            view.ClearValue(p);
+        else
+            view.SetValue(p, old);
+    };
+    put(wux::UIElement::OpacityProperty(), v.opacity);
+    put(wux::UIElement::IsHitTestVisibleProperty(), v.hit);
+    v.opacity = v.hit = nullptr;
+}
+
+static void Cover(Veiled& v, wux::FrameworkElement const& view) {
+    auto opacity = view.ReadLocalValue(wux::UIElement::OpacityProperty());
+    // Já zerada por aqui: guardar de novo trocaria o valor original pelo escondido.
+    if (auto d = opacity.try_as<wf::IReference<double>>(); v.opacity || (d && d.Value() == 0))
+        return;
+    v.view = winrt::make_weak(view);
+    v.opacity = opacity;
+    v.hit = view.ReadLocalValue(wux::UIElement::IsHitTestVisibleProperty());
+    view.Opacity(0);
+    view.IsHitTestVisible(false);
+}
+
+// Sobe do fundo até o aviso. Um item da central de notificações (numa lista) fica de fora.
+static wux::FrameworkElement ToastViewOf(wux::FrameworkElement const& anchor) {
+    wux::FrameworkElement found{nullptr};
+    wux::DependencyObject o = anchor;
+    for (int i = 0; o && i < 64; i++, o = wuxm::VisualTreeHelper::GetParent(o)) {
+        std::wstring type(winrt::get_class_name(o));
+        if (type.ends_with(L"ListViewItem"))
+            return nullptr;
+        if (!found && type.ends_with(L"FlexibleToastView"))
+            found = o.try_as<wux::FrameworkElement>();
+    }
+    return found;
+}
+
+static Veil::Part Look(wux::DependencyObject const& o) {
+    Veil::Part p;
+    if (auto e = o.try_as<wux::UIElement>(); e && e.Visibility() == wux::Visibility::Collapsed)
+        p.role = Veil::Role::Collapsed;
+    else if (auto t = o.try_as<wuxc::TextBlock>())
+        p = {Veil::Role::Text, std::wstring(t.Text())};
+    else if (auto b = o.try_as<wuxc::Primitives::ButtonBase>()) {
+        p.role = Veil::Role::Button;
+        if (auto s = b.Content().try_as<wf::IPropertyValue>(); s && s.Type() == wf::PropertyType::String)
+            p.text = s.GetString();
+    } else if (o.try_as<wuxc::TextBox>() || o.try_as<wuxc::ComboBox>() || o.try_as<wuxc::PasswordBox>() || o.try_as<wuxc::RichEditBox>() ||
+               o.try_as<wuxc::ProgressBar>())
+        p.role = Veil::Role::Input;
+    return p;
+}
+
+// Um texto dentro de um botão conta como o nome dele.
+static std::vector<wux::DependencyObject> Kids(wux::DependencyObject const& o) {
+    std::vector<wux::DependencyObject> v;
+    for (int i = 0, n = wuxm::VisualTreeHelper::GetChildrenCount(o); i < n; i++)
+        v.push_back(wuxm::VisualTreeHelper::GetChild(o, i));
+    return v;
+}
+
+// Uma volta do relógio desta thread.
+static void VeilTick() {
+    std::vector<std::shared_ptr<Veiled>> mine;
+    {
+        std::lock_guard l(g_mutex);
+        for (auto& v : g_veils)
+            if (v->dispatcher.HasThreadAccess())
+                mine.push_back(v);
+    }
+    bool busy = false;
+    ULONGLONG t = GetTickCount64();
+    std::vector<wux::FrameworkElement> seen;
+    for (auto& v : mine) {
+        auto anchor = v->anchor.get();
+        bool gone = !anchor;
+        try {
+            // Um aviso com dois fundos é cuidado uma vez só: o segundo guardaria o valor já
+            // escondido como original, e o aviso não voltaria.
+            auto view = anchor ? ToastViewOf(anchor) : wux::FrameworkElement{nullptr};
+            if (view && std::find(seen.begin(), seen.end(), view) != seen.end()) {
+                gone = true;
+            } else if (anchor) {
+                if (view)
+                    seen.push_back(view);
+                std::vector<uint64_t> texts;
+                bool actions = false;
+                if (view && g_veilOn && !g_quit)
+                    Veil::Read(wux::DependencyObject(view), Look, Kids, texts, actions);
+                auto act = v->lease.Step(texts, actions, t, Veil::Confirm);
+                if (act == Veil::Lease::Hide)
+                    Cover(*v, view);
+                else if (act == Veil::Lease::Show || (!view && v->opacity))
+                    Unveil(*v);
+                busy |= v->lease.hidden || (!texts.empty() && !v->lease.done);
+                gone = !wuxm::VisualTreeHelper::GetParent(anchor);
+            }
+        } catch (...) {
+            gone = true;
+        }
+        if (gone) {
+            try {
+                Unveil(*v);
+            } catch (...) {
+            }
+            std::lock_guard l(g_mutex);
+            std::erase(g_veils, v);
+        }
+    }
+    bool none;
+    {
+        std::lock_guard l(g_mutex);
+        none = std::none_of(g_veils.begin(), g_veils.end(), [](auto& v) { return v->dispatcher.HasThreadAccess(); });
+    }
+    if (t_clock) {
+        if (none)
+            t_clock->timer.Stop();
+        else  // rápido só enquanto há o que decidir ou manter escondido
+            t_clock->timer.Interval(std::chrono::milliseconds(busy ? 100 : 400));
+    }
+}
+
+static void Watch(wux::FrameworkElement const& anchor) {
+    {
+        std::lock_guard l(g_mutex);
+        auto v = std::make_shared<Veiled>();
+        v->anchor = winrt::make_weak(anchor);
+        v->dispatcher = anchor.Dispatcher();
+        g_veils.push_back(std::move(v));
+    }
+    if (!t_clock) {
+        t_clock = new VeilClock;
+        t_clock->timer.Tick([](auto&&, auto&&) { VeilTick(); });
+    }
+    t_clock->timer.Interval(std::chrono::milliseconds(100));
+    t_clock->timer.Start();
+}
+
+// Devolve os avisos desta thread ao que eram e para o relógio dela.
+static void UnveilAll(CoreDispatcher const& d) {
+    std::vector<std::shared_ptr<Veiled>> mine;
+    {
+        std::lock_guard l(g_mutex);
+        for (auto& v : g_veils)
+            if (v->dispatcher == d)
+                mine.push_back(v);
+        std::erase_if(g_veils, [&](auto& v) { return v->dispatcher == d; });
+    }
+    for (auto& v : mine)
+        try {
+            Unveil(*v);
+        } catch (...) {
+        }
+    if (t_clock)
+        t_clock->timer.Stop();
 }
 
 struct Tap : winrt::implements<Tap, IObjectWithSite, IVisualTreeServiceCallback2, winrt::non_agile> {
@@ -11399,6 +11790,8 @@ struct Tap : winrt::implements<Tap, IObjectWithSite, IVisualTreeServiceCallback2
                 });
             if (g_enabled)
                 Apply(e, kind);
+            if (g_veilOn && (kind == Kind::Toast || kind == Kind::ToastOther))
+                Watch(e);
         } catch (...) {
         }
         return S_OK;
@@ -11456,6 +11849,7 @@ static void OnPanelThreads(std::function<void(CoreDispatcher const&)> work) {
 }
 
 static void Restore(CoreDispatcher const& d) {
+    UnveilAll(d);
     std::vector<Saved> mine;
     {
         std::lock_guard l(g_mutex);
@@ -11481,8 +11875,6 @@ static void Restore(CoreDispatcher const& d) {
 static void Refresh() {
     OnPanelThreads([](CoreDispatcher const& d) {
         Restore(d);
-        if (!g_enabled)
-            return;
         std::vector<Target> mine;
         {
             std::lock_guard l(g_mutex);
@@ -11493,7 +11885,10 @@ static void Refresh() {
         for (auto& t : mine)
             if (auto e = t.element.get())
                 try {
-                    Apply(e, t.kind);
+                    if (g_enabled)
+                        Apply(e, t.kind);
+                    if (g_veilOn && (t.kind == Kind::Toast || t.kind == Kind::ToastOther))
+                        Watch(e);
                 } catch (...) {
                 }
     });
@@ -11501,6 +11896,7 @@ static void Refresh() {
 
 static void LoadSettings() {
     g_enabled = Wh_GetIntSetting(L"windowsPanels");
+    g_veilOn = g_shellExperience && Wh_GetIntSetting(L"island") && Wh_GetIntSetting(L"islandHideWindowsToast");
     std::wstring found;
     com_ptr<IDWriteFactory> dw;
     com_ptr<IDWriteFontCollection> fonts;
@@ -11550,7 +11946,8 @@ static void Start() {
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     PCWSTR name = wcsrchr(exe, L'\\');
     name = name ? name + 1 : exe;
-    if (_wcsicmp(name, L"ShellHost.exe") && _wcsicmp(name, L"ShellExperienceHost.exe"))
+    g_shellExperience = !_wcsicmp(name, L"ShellExperienceHost.exe");
+    if (_wcsicmp(name, L"ShellHost.exe") && !g_shellExperience)
         return;
     LoadSettings();
     // O diagnóstico de XAML guarda ponteiros para este código: ele não pode ser
@@ -11571,7 +11968,7 @@ static void Stop() {
     if (!g_module)
         return;
     g_quit = true;
-    g_enabled = false;
+    g_enabled = g_veilOn = false;
     if (g_service && g_callback)
         g_service->UnadviseVisualTreeChange(g_callback.get());
     OnPanelThreads(Restore);
