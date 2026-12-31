@@ -1829,6 +1829,590 @@ CASO(ilha_brilho_no_indicador_do_volume) {
 
 
 // A mola calculada: parte de onde estava, com a velocidade que tinha, e chega ao destino.
+////////////////////////////////////////////////////////////////////////////////
+// Ilha dinâmica: notificações. A central do Windows é de mentira, e os textos, inventados.
+
+static NoteItem Nota(uint32_t id, const wchar_t* app, const wchar_t* titulo, const wchar_t* texto, const wchar_t* aumid = L"") {
+    NoteItem n;
+    n.id = id;
+    n.aumid = aumid;
+    n.app = app;
+    n.title = titulo;
+    n.text = texto;
+    return n;
+}
+static NoteItem DoCorreio(uint32_t id, const wchar_t* titulo = L"Ana Exemplo", const wchar_t* texto = L"Texto inventado") {
+    return Nota(id, L"Correio de exemplo", titulo, texto, L"Exemplo.Correio");
+}
+
+static NoteList Lista(std::initializer_list<NoteItem> itens, NoteList::Access acesso = NoteList::Allowed) {
+    NoteList l;
+    l.access = acesso;
+    l.items = itens;
+    return l;
+}
+
+static std::wstring Numeros(const std::vector<NoteItem>& v) {
+    std::wstring s;
+    for (auto& i : v)
+        s += std::to_wstring(i.id) + L";";
+    return s;
+}
+static std::wstring Numeros(const NoteCards& v) {
+    std::wstring s;
+    for (auto& i : v)
+        s += std::to_wstring(i->id) + L";";
+    return s;
+}
+
+CASO(notas_so_o_que_e_novo) {
+    NoteRules r;
+    std::vector<uint32_t> saiu;
+    // O que já existe ao ligar não é anunciado.
+    IGUAL(Numeros(r.Take(Lista({DoCorreio(1), DoCorreio(2)}), false, 0, saiu)), L"");
+    IGUAL(Numeros(r.Take(Lista({DoCorreio(1), DoCorreio(2), DoCorreio(4), DoCorreio(3)}), false, 1000, saiu)), L"3;4;");
+    IGUAL(Numeros(r.Take(Lista({DoCorreio(1), DoCorreio(2), DoCorreio(3), DoCorreio(4)}), false, 2000, saiu)), L"");
+    CONFERE(saiu.empty());
+    // O que saiu da central do Windows sai daqui.
+    r.Take(Lista({DoCorreio(2)}), false, 3000, saiu);
+    IGUAL(saiu.size(), (size_t)3);
+    // Tela cheia ou bloqueada, Não Perturbe e logo depois de acordar: fica só na central,
+    // e não volta a ser novidade depois.
+    IGUAL(Numeros(r.Take(Lista({DoCorreio(2), DoCorreio(5)}), true, 4000, saiu)), L"");
+    NoteList quieto = Lista({DoCorreio(2), DoCorreio(5), DoCorreio(6)});
+    quieto.quiet = true;
+    IGUAL(Numeros(r.Take(quieto, false, 5000, saiu)), L"");
+    r.quietUntil = 20000;
+    IGUAL(Numeros(r.Take(Lista({DoCorreio(2), DoCorreio(5), DoCorreio(6), DoCorreio(7)}), false, 6000, saiu)), L"");
+    IGUAL(Numeros(r.Take(Lista({DoCorreio(2), DoCorreio(5), DoCorreio(6), DoCorreio(7)}), false, 30000, saiu)), L"");
+    // Antigas demais, e as de um app cujo aviso a pessoa desligou.
+    NoteItem velha = DoCorreio(8), muda = DoCorreio(9);
+    velha.age = kNoteFresh + 1;
+    muda.banner = false;
+    IGUAL(Numeros(r.Take(Lista({velha, muda, DoCorreio(10)}), false, 31000, saiu)), L"10;");
+}
+
+CASO(notas_leitura_que_falha_ou_sem_permissao) {
+    NoteRules r;
+    std::vector<uint32_t> saiu;
+    r.Take(Lista({DoCorreio(1)}), false, 0, saiu);
+    // Uma falha não apaga o que se sabia: nada é repetido nem dado como removido.
+    r.Take(Lista({}, NoteList::Failed), false, 1000, saiu);
+    CONFERE(saiu.empty());
+    IGUAL(Numeros(r.Take(Lista({DoCorreio(1), DoCorreio(2)}), false, 2000, saiu)), L"2;");
+    // Permissão tirada e devolvida: o que juntou no meio não é notícia.
+    r.Take(Lista({}, NoteList::Denied), false, 3000, saiu);
+    IGUAL(Numeros(r.Take(Lista({DoCorreio(1), DoCorreio(2), DoCorreio(3)}), false, 4000, saiu)), L"");
+}
+
+static IslandEvent Cartao(std::initializer_list<uint32_t> ids, const wchar_t* aumid = L"a") {
+    IslandEvent e;
+    e.kind = Notice::Notification;
+    e.group = L"note";
+    e.ms = 7000;
+    for (uint32_t id : ids) {
+        auto n = std::make_shared<NoteCard>();
+        n->id = id;
+        n->aumid = aumid;
+        n->app = aumid;
+        n->title = L"t";
+        e.cards.push_back(n);
+    }
+    return e;
+}
+
+CASO(notas_fila_juntam_sem_perder_e_cedem_aos_urgentes) {
+    IslandQueue q;
+    q.Publish(Aviso(Notice::Device, L"usb"), 0);
+    q.Publish(Cartao({1}), 1000);  // a notificação passa à frente do aparelho
+    IGUAL(q.now->group, L"note");
+    q.Publish(Cartao({2}, L"b"), 2000);
+    q.Publish(Cartao({4, 3}), 2500);
+    IGUAL(Numeros(q.now->cards), L"4;3;2;1;");
+    IGUAL(q.until, (ULONGLONG)9500);  // cada novidade renova o tempo
+    // Volume e bateria fraca passam por cima; o cartão volta inteiro.
+    q.Publish(Aviso(Notice::User, L"volume", 1600), 3000);
+    q.Publish(Cartao({5}), 3100);
+    q.Publish(Aviso(Notice::Alert, L"low", 8000), 3200);  // o volume é uma ação: passa na frente
+    IGUAL(q.now->group, L"volume");
+    q.Advance(4600);
+    IGUAL(q.now->group, L"low");
+    q.Advance(12600);
+    IGUAL(q.now->group, L"note");
+    IGUAL(Numeros(q.now->cards), L"5;4;3;2;1;");
+    // O tempo acabar tira o cartão da tela e nada mais; depois, o aparelho.
+    q.Advance(30000);
+    IGUAL(q.now->group, L"usb");
+    q.Advance(60000);
+    CONFERE(!q.now && q.waiting.empty());
+}
+
+CASO(notas_nao_ficam_presas_com_o_mouse_em_cima) {
+    IslandQueue q;
+    q.Publish(Cartao({1}), 1000);
+    q.Hover(true, 1500);
+    q.Advance(1000 + 7000);
+    CONFERE(q.now);  // o mouse segura
+    IGUAL(q.Due(8000), (ULONGLONG)(1000 + kNoteMax));
+    q.Advance(1000 + kNoteMax);
+    CONFERE(!q.now);
+}
+
+CASO(notas_em_sequencia_dao_a_vez_ao_aparelho) {
+    IslandQueue q;
+    q.Publish(Cartao({1}), 0);
+    q.Publish(Aviso(Notice::Device, L"power"), 500);
+    ULONGLONG t = 0;
+    uint32_t id = 2;
+    for (; t < kNoteTurn - 5000; t += 5000)
+        q.Publish(Cartao({id++}), t + 1000);
+    IGUAL(q.now->group, L"note");
+    q.Publish(Cartao({id++}), kNoteTurn + 100);
+    IGUAL(q.now->group, L"power");  // chegou a vez dele
+    q.Publish(Cartao({id++}), kNoteTurn + 500);
+    IGUAL(q.now->group, L"power");  // e ninguém passa à frente
+    q.Advance(kNoteTurn + 100 + 4000);
+    IGUAL(q.now->group, L"note");
+    IGUAL(q.now->cards.size(), (size_t)(id - 1));  // todas continuam lá
+}
+
+CASO(notas_linhas_do_cartao) {
+    auto cartas = Cartao({5, 4, 3, 2, 1}).cards;
+    auto linhas = NoteRows(cartas);  // um app só: as três mais novas
+    IGUAL(linhas.size(), (size_t)3);
+    IGUAL(linhas[0].card->id, 5u);
+    IGUAL(linhas[2].card->id, 3u);
+    IGUAL(NoteMore(cartas, linhas), 2);
+    cartas[1]->aumid = L"b";
+    cartas[3]->aumid = L"c";
+    cartas[4]->aumid = L"d";
+    linhas = NoteRows(cartas);  // vários: a mais nova de cada um, com a conta dele
+    IGUAL(linhas.size(), (size_t)3);
+    IGUAL(linhas[0].card->id, 5u);
+    IGUAL(linhas[0].same, 2);
+    IGUAL(linhas[1].card->id, 4u);
+    IGUAL(linhas[2].card->id, 2u);
+    IGUAL(NoteMore(cartas, linhas), 1);
+    // Tirar uma não mexe nas outras.
+    IslandQueue q;
+    q.Publish(Cartao({3, 2, 1}), 0);
+    q.DropCards([](const NoteCard& c) { return c.id == 2; }, 10);
+    IGUAL(Numeros(q.now->cards), L"3;1;");
+    q.DropCards([](const NoteCard&) { return true; }, 20);
+    CONFERE(!q.now);
+}
+
+// A interface com as notificações: `opcao` como nas opções do mod.
+struct ComNotas {
+    std::unique_ptr<ComIlha> ui;
+    HWND janela;  // faz o papel da janela de aviso do Windows
+    ComNotas(const char* opcao = "on", std::initializer_list<NoteItem> antes = {}) {
+        ambiente::C().semMidia = true;
+        falso::Definir("islandNotifications", opcao);
+        LoadSettings();
+        ambiente::C().avisos.items = antes;
+        ui = std::make_unique<ComIlha>();
+        janela = ambiente::JanelaDeExemplo(L"Aviso de mentira");
+        ambiente::Esperar(100);
+    }
+    ~ComNotas() {
+        ui.reset();
+        DestroyWindow(janela);
+    }
+    void Chegar(NoteItem n) {
+        {
+            std::lock_guard l(ambiente::C().trava);
+            ambiente::C().avisos.items.push_back(n);
+        }
+        ToastWindow(janela, true);
+        ambiente::Esperar(150);
+    }
+};
+
+static std::wstring NoCartao() { return I.view == IslandView::Event && g_island.now ? Numeros(g_island.now->cards) : L""; }
+
+// Clica no meio da área `i` do que a ilha mostra.
+static void Clicar(size_t i) {
+    CONFERE(i < I.regs.size());
+    if (i >= I.regs.size())
+        return;
+    Rect r = I.regs[i].r;
+    // O corpo do cartão também cobre o botão: clica longe dele.
+    LPARAM p = PontoNaIlha(r.right - r.left > 100 ? r.left + 100 : (r.left + r.right) / 2, (r.top + r.bottom) / 2);
+    SendMessageW(I.input, WM_LBUTTONDOWN, MK_LBUTTON, p);
+    SendMessageW(I.input, WM_LBUTTONUP, 0, p);
+    ambiente::Esperar(150);
+}
+
+static int Aberturas(const wchar_t* o) {
+    return (int)std::count_if(falso::S().efeitos.begin(), falso::S().efeitos.end(), [o](auto& e) { return e.find(o) != e.npos; });
+}
+
+CASO(notas_desligadas_nao_leem_nada) {
+    for (const char* opcao : {"invite", "off"}) {
+        ComNotas n(opcao);
+        n.Chegar(DoCorreio(1));
+        IGUAL((int)ambiente::C().leiturasAvisos, 0);
+        IGUAL((int)ambiente::C().vigiaAvisos, 0);
+        CONFERE(I.view != IslandView::Event);
+    }
+}
+
+CASO(notas_chegada_com_app_e_sem_identidade) {
+    ComNotas n("on", {DoCorreio(1)});
+    IGUAL((int)ambiente::C().vigiaAvisos, 1);
+    IGUAL((int)ambiente::C().pedidosAcesso, 1);  // só na primeira leitura
+    CONFERE(I.view != IslandView::Event);        // o que já existia não é anunciado
+    n.Chegar(DoCorreio(2, L"Bia Exemplo", L"Vamos almoçar?"));
+    IGUAL(NoCartao(), L"2;");
+    CONFERE(g_island.now && g_island.now->cards[0]->entry && g_island.now->cards[0]->title == L"Bia Exemplo");
+    IGUAL(I.regs.size(), (size_t)2);
+    IGUAL(I.size.width, kIslandCard);
+    n.Chegar(Nota(3, L"", L"Sem identidade", L"Um programa sem atalho"));
+    IGUAL(NoCartao(), L"3;2;");
+    CONFERE(g_island.now && !g_island.now->cards[0]->entry && g_island.now->cards[0]->app.empty());
+    CONFERE(g_island.now && NoteName(*g_island.now->cards[0]) == Tr(L"Notificação", L"Notification"));
+    IGUAL((int)ambiente::C().pedidosAcesso, 1);
+    CONFERE(ambiente::C().dispensados.empty());
+}
+
+CASO(notas_releitura_so_com_a_janela_a_vista) {
+    ComNotas n;
+    int antes = ambiente::C().leiturasAvisos;
+    ambiente::Esperar(1300);
+    IGUAL((int)ambiente::C().leiturasAvisos, antes);  // nada acorda sozinho
+    ToastWindow(n.janela, true);
+    Aguardar(3000, [antes] { return ambiente::C().leiturasAvisos >= antes + 3; });  // já e a cada segundo
+    CONFERE(ambiente::C().leiturasAvisos >= antes + 3);
+    // Uma segunda, com a primeira na tela, só muda a altura da janela.
+    {
+        std::lock_guard l(ambiente::C().trava);
+        ambiente::C().avisos.items.push_back(DoCorreio(7));
+    }
+    Aguardar(2000, [] { return NoCartao() == L"7;"; });
+    IGUAL(NoCartao(), L"7;");
+    ToastWindow(n.janela, false);
+    ambiente::Esperar(100);
+    antes = ambiente::C().leiturasAvisos;
+    ambiente::Esperar(1500);
+    IGUAL((int)ambiente::C().leiturasAvisos, antes);
+    // Uma janela que some sem avisar (o processo caiu) também para a releitura.
+    ToastWindow(n.janela, true);
+    ShowWindow(n.janela, SW_HIDE);
+    DestroyWindow(n.janela);
+    ambiente::Esperar(1500);
+    antes = ambiente::C().leiturasAvisos;
+    ambiente::Esperar(1500);
+    IGUAL((int)ambiente::C().leiturasAvisos, antes);
+    n.janela = ambiente::JanelaDeExemplo(L"Aviso de mentira");
+}
+
+CASO(notas_dispensar_so_por_acao_da_pessoa) {
+    ComNotas n;
+    n.Chegar(DoCorreio(1));
+    // O tempo acabar não dispensa nada.
+    Aguardar(9000, [] { return I.view != IslandView::Event; });
+    CONFERE(I.view != IslandView::Event && ambiente::C().dispensados.empty());
+    n.Chegar(DoCorreio(2, L"Segunda"));
+    n.Chegar(DoCorreio(3, L"Terceira"));
+    IGUAL(NoCartao(), L"3;2;");
+    IGUAL(I.regs.size(), (size_t)4);  // botão e linha, duas vezes
+    Clicar(0);                         // o botão da primeira linha
+    Aguardar(1000, [] { return !ambiente::C().dispensados.empty(); });
+    CONFERE(ambiente::C().dispensados == std::vector<uint32_t>{3});  // só aquela
+    IGUAL(NoCartao(), L"2;");
+    IGUAL(Aberturas(L"abrir "), 0);
+    // Dispensada na central do Windows: sai da ilha sem dispensar mais nada.
+    {
+        std::lock_guard l(ambiente::C().trava);
+        ambiente::C().avisos.items.clear();
+    }
+    ToastWindow(n.janela, true);
+    ambiente::Esperar(200);
+    CONFERE(I.view != IslandView::Event);
+    IGUAL(ambiente::C().dispensados.size(), (size_t)1);
+}
+
+CASO(notas_clique_abre_o_app) {
+    ComNotas n;
+    n.Chegar(DoCorreio(1));
+    Clicar(1);  // o cartão, fora do botão
+    Aguardar(1000, [] { return Aberturas(L"abrir exemplo:exemplo.correio") > 0; });
+    IGUAL(Aberturas(L"abrir exemplo:exemplo.correio"), 1);
+    CONFERE(I.view != IslandView::Event && ambiente::C().dispensados.empty());
+    // Sem identidade, não há o que abrir: vai para a central de notificações.
+    int teclas = falso::S().entradas;
+    n.Chegar(Nota(2, L"", L"Sem identidade", L""));
+    Clicar(1);
+    CONFERE(falso::S().entradas > teclas);
+    IGUAL(Aberturas(L"abrir "), 1);
+}
+
+CASO(notas_varias_seguidas_sem_perder_nenhuma) {
+    ComNotas n;
+    for (uint32_t i = 1; i <= 6; i++)
+        n.Chegar(DoCorreio(i));
+    IGUAL(NoCartao(), L"6;5;4;3;2;1;");
+    IGUAL(I.regs.size(), (size_t)7);  // três linhas com botão, e o resto na central
+    CONFERE(I.size.height <= kNoteTall);
+    RECT r;
+    Aguardar(1000, [] {
+        RECT h;
+        GetWindowRect(I.input, &h);
+        return h.bottom - h.top == (int)(I.size.height * g_scale + .5f);
+    });
+    GetWindowRect(I.input, &r);
+    IGUAL(r.bottom - r.top, (LONG)(I.size.height * g_scale + .5f));  // o mouse alcança o cartão inteiro
+    CONFERE(ambiente::C().dispensados.empty());
+    int teclas = falso::S().entradas;
+    Clicar(6);
+    CONFERE(falso::S().entradas > teclas);  // abre a central do Windows
+    CONFERE(ambiente::C().dispensados.empty());
+}
+
+CASO(notas_tela_cheia_bloqueada_e_nao_perturbe) {
+    ComNotas n;
+    uint32_t id = 1;
+    for (int modo = 0; modo < 4; modo++) {
+        if (modo == 0)
+            g_fullscreen = true;
+        else if (modo == 1)
+            SendMessageW(g_ctl, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, 0);
+        else if (modo == 2)
+            ambiente::C().avisos.quiet = true;
+        else
+            g_screenOff = true;
+        NoticeVisibility();
+        IslandUpdate(false);
+        n.Chegar(DoCorreio(id++));
+        CONFERE(I.view != IslandView::Event);
+        g_fullscreen = g_screenOff = false;
+        ambiente::C().avisos.quiet = false;
+        SendMessageW(g_ctl, WM_WTSSESSION_CHANGE, WTS_SESSION_UNLOCK, 0);
+        ambiente::Esperar(150);
+        CONFERE(I.view != IslandView::Event);  // não volta depois
+    }
+    n.Chegar(DoCorreio(id));
+    IGUAL(NoCartao(), std::to_wstring(id) + L";");
+    // Um cartão à mostra sai quando a tela cheia começa ou a sessão bloqueia.
+    SendMessageW(g_ctl, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, 0);
+    CONFERE(!g_island.Find(L"note") && I.view == IslandView::Hidden);
+    CONFERE(ambiente::C().dispensados.empty());
+}
+
+CASO(notas_repouso_nao_anuncia_o_que_ja_existe) {
+    ComNotas n("on", {DoCorreio(1)});
+    SendMessageW(g_ctl, WM_POWERBROADCAST, PBT_APMSUSPEND, 0);
+    {
+        std::lock_guard l(ambiente::C().trava);
+        ambiente::C().avisos.items.push_back(DoCorreio(2));
+    }
+    SendMessageW(g_ctl, WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC, 0);
+    ambiente::Esperar(150);
+    n.Chegar(DoCorreio(3));  // logo ao acordar, ainda no silêncio
+    CONFERE(I.view != IslandView::Event);
+    g_notes.quietUntil = 0;
+    ToastWindow(n.janela, true);
+    ambiente::Esperar(150);
+    CONFERE(I.view != IslandView::Event);
+    n.Chegar(DoCorreio(4));
+    IGUAL(NoCartao(), L"4;");
+}
+
+CASO(notas_conteudo_escondido) {
+    falso::Definir("islandHideContent", "true");
+    ComNotas n;
+    n.Chegar(DoCorreio(1, L"Segredo", L"Texto que não pode aparecer"));
+    IGUAL(NoCartao(), L"1;");
+    CONFERE(g_island.now && NoteBare(*g_island.now->cards[0]));  // nem chega a ficar na memória
+    NoteText w = NoteWords(*g_island.now->cards[0], 1);
+    IGUAL(w.title, L"Correio de exemplo");
+    IGUAL(w.text, Tr(L"Nova notificação", L"New notification"));
+    n.Chegar(DoCorreio(2));
+    IGUAL(I.regs.size(), (size_t)2);  // um app só: um cartão, com a conta
+    // Ligar a opção apaga o conteúdo que estiver à mostra.
+    falso::Definir("islandHideContent", "false");
+    SendMessageW(g_ctl, WM_APP_REBUILD, 0, 0);
+    ambiente::Esperar(150);
+    n.Chegar(DoCorreio(3));
+    CONFERE(g_island.now && !NoteBare(*g_island.now->cards[0]));
+    falso::Definir("islandHideContent", "true");
+    SendMessageW(g_ctl, WM_APP_REBUILD, 0, 0);
+    CONFERE(!g_island.now || std::all_of(g_island.now->cards.begin(), g_island.now->cards.end(), [](auto& c) { return NoteBare(*c); }));
+}
+
+CASO(notas_opcao_desligada_para_de_vigiar) {
+    ComNotas n;
+    n.Chegar(DoCorreio(1));
+    for (const char* opcao : {"off", "on"}) {
+        falso::Definir("islandNotifications", opcao);
+        SendMessageW(g_ctl, WM_APP_REBUILD, 0, 0);
+        ambiente::Esperar(150);
+        IGUAL((int)ambiente::C().vigiaAvisos, strcmp(opcao, "on") ? 0 : 1);
+        CONFERE(!g_island.Find(L"note"));
+    }
+    // Ao religar, o que já existe não é notícia; e desligar a ilha também para tudo.
+    CONFERE(I.view != IslandView::Event);
+    n.Chegar(DoCorreio(2));
+    IGUAL(NoCartao(), L"2;");
+    falso::Definir("island", "false");
+    SendMessageW(g_ctl, WM_APP_REBUILD, 0, 0);
+    ambiente::Esperar(100);
+    IGUAL((int)ambiente::C().vigiaAvisos, 0);
+    int antes = ambiente::C().leiturasAvisos;
+    ToastWindow(n.janela, true);
+    ambiente::Esperar(150);
+    IGUAL((int)ambiente::C().leiturasAvisos, antes);
+}
+
+CASO(notas_saida_do_mod_desfaz_tudo) {
+    {
+        ComNotas n;
+        n.Chegar(DoCorreio(1));
+    }
+    IGUAL((int)ambiente::C().vigiaAvisos, 0);
+    CONFERE(g_toasts.empty() && !g_island.Find(L"note") && g_notes.seen.empty());
+}
+
+CASO(notas_ganchos_de_verdade) {
+    WatchToasts(true);
+    CONFERE(g_toastHook && !g_toastMove);  // o de movimento, só com o aviso à vista
+    HWND h = ambiente::JanelaDeExemplo(L"Outra janela");
+    ToastEvent(nullptr, EVENT_OBJECT_UNCLOAKED, h, OBJID_WINDOW, CHILDID_SELF, 0, 0);
+    CONFERE(g_toasts.empty() && !g_toastMove);  // não é a janela de aviso do Windows
+    WatchToasts(false);
+    CONFERE(!g_toastHook && !g_toastMove);
+    DestroyWindow(h);
+}
+
+CASO(notas_sem_permissao_explica_uma_vez) {
+    ambiente::C().avisos.access = NoteList::Denied;
+    {
+        ComNotas n;
+        CONFERE(g_island.Find(L"denied") && I.view == IslandView::Event);
+        IGUAL(I.regs.size(), (size_t)2);
+        Clicar(0);  // Abrir Ajustes
+        Aguardar(1000, [] { return Aberturas(L"abrir ms-settings:privacy-notifications") > 0; });
+        IGUAL(Aberturas(L"abrir ms-settings:privacy-notifications"), 1);
+        CONFERE(!g_island.Find(L"denied"));
+        n.Chegar(DoCorreio(1));
+        CONFERE(I.view != IslandView::Event);  // não insiste, e não mostra nada
+    }
+    {
+        ComNotas n;  // outra partida: já explicou
+        CONFERE(!g_island.Find(L"denied"));
+        // A permissão chega depois: começa a funcionar, sem anunciar o que já havia.
+        ambiente::C().avisos.access = NoteList::Allowed;
+        n.Chegar(DoCorreio(2));
+        CONFERE(I.view != IslandView::Event);
+        n.Chegar(DoCorreio(3));
+        IGUAL(NoCartao(), L"3;");
+    }
+}
+
+CASO(notas_leitura_com_erro_nao_derruba) {
+    ComNotas n;
+    ambiente::C().avisos.access = NoteList::Failed;
+    n.Chegar(DoCorreio(1));
+    CONFERE(I.view != IslandView::Event && !g_island.Find(L"denied"));
+    ambiente::C().avisos.access = NoteList::Allowed;
+    n.Chegar(DoCorreio(2));
+    IGUAL(NoCartao(), L"2;1;");
+}
+
+// O convite: só com alguém olhando, e uma única vez.
+static void Convidar() {
+    g_inviteFrom = 0;
+    NoteInvite();
+    ambiente::Esperar(100);
+}
+
+CASO(notas_convite_so_com_alguem_olhando) {
+    ComNotas n("invite");
+    Convidar();
+    CONFERE(!g_island.Find(L"invite"));  // ninguém, ou Não Perturbe
+    ambiente::C().presente = true;
+    g_inviteFrom = GetTickCount64() + 10000;  // logo na partida, ainda não
+    NoteInvite();
+    g_fullscreen = true;
+    Convidar();
+    g_fullscreen = false;
+    CONFERE(!g_island.Find(L"invite"));
+    Convidar();
+    CONFERE(g_island.Find(L"invite") && I.view == IslandView::Event);
+    IGUAL(I.regs.size(), (size_t)2);
+    CONFERE(I.size.height <= kNoteTall && I.size.height > 100);
+    IGUAL((int)ambiente::C().leiturasAvisos, 0);  // nada é lido antes do sim
+}
+
+CASO(notas_convite_aceito_liga) {
+    ambiente::C().presente = true;
+    {
+        ComNotas n("invite", {DoCorreio(1)});
+        Convidar();
+        Clicar(0);  // Ativar
+        CONFERE(!g_island.Find(L"invite"));
+        IGUAL(S.invite, (int)INVITE_YES);
+        IGUAL((int)ambiente::C().vigiaAvisos, 1);
+        CONFERE(I.view != IslandView::Event);
+        n.Chegar(DoCorreio(2));
+        IGUAL(NoCartao(), L"2;");
+    }
+    ComNotas n("invite");  // a resposta continua valendo
+    IGUAL((int)ambiente::C().vigiaAvisos, 1);
+    Convidar();
+    CONFERE(!g_island.Find(L"invite"));
+}
+
+CASO(notas_convite_recusado_ou_ignorado_nao_volta) {
+    ambiente::C().presente = true;
+    for (bool recusa : {true, false}) {
+        falso::Guardados().erase(L"noteInvite");
+        {
+            ComNotas n("invite");
+            Convidar();
+            if (recusa) {
+                Clicar(1);  // Agora não
+            } else {
+                Aguardar(8000, [] { return S.invite == INVITE_SEEN; });  // ficou à vista, sem resposta
+                FecharAviso();
+            }
+            CONFERE(!g_island.Find(L"invite"));
+            IGUAL(S.invite, recusa ? (int)INVITE_NO : (int)INVITE_SEEN);
+        }
+        ComNotas n("invite");
+        Convidar();
+        CONFERE(!g_island.Find(L"invite"));
+        IGUAL((int)ambiente::C().vigiaAvisos, 0);
+    }
+}
+
+CASO(notas_a_opcao_manda_sobre_o_convite) {
+    ambiente::C().presente = true;
+    falso::Guardados()[L"noteInvite"] = std::to_wstring((int)INVITE_NO);
+    {
+        ComNotas n("on");  // recusou o convite, mas ligou nas opções
+        IGUAL((int)ambiente::C().vigiaAvisos, 1);
+    }
+    falso::Guardados()[L"noteInvite"] = std::to_wstring((int)INVITE_YES);
+    {
+        ComNotas n("off");  // aceitou o convite, mas desligou nas opções
+        IGUAL((int)ambiente::C().vigiaAvisos, 0);
+        Convidar();
+        CONFERE(!g_island.Find(L"invite"));
+    }
+    IGUAL(falso::Guardados()[L"noteInvite"], std::to_wstring((int)INVITE_YES));  // nada apaga a escolha
+    // Um convite à mostra sai quando a pessoa decide pelas opções.
+    falso::Guardados().erase(L"noteInvite");
+    ComNotas n("invite");
+    Convidar();
+    CONFERE(g_island.Find(L"invite"));
+    falso::Definir("islandNotifications", "off");
+    SendMessageW(g_ctl, WM_APP_REBUILD, 0, 0);
+    CONFERE(!g_island.Find(L"invite"));
+    IGUAL(S.invite, (int)INVITE_NONE);
+}
+
 CASO(ilha_mola) {
     Spring s{100, 300, 0, .8f, 1000};
     float x, v;
@@ -1913,6 +2497,11 @@ inline int Rodar(const wchar_t* mod) {
         g_heldLow.reset();
         g_news.clear();
         g_btWatching = false;
+        g_notes = {};
+        g_noteWatching = g_noteDue = false;
+        g_noteAsked = false;
+        g_toasts.clear();
+        g_inviteFrom = 0;
         g_brightShown = 0;
         g_track = {};
         g_islandAsked = false;

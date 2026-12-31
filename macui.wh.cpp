@@ -265,6 +265,30 @@ guardado, registrado ou enviado. Nenhum outro dado sai do computador.
   $name:pt-BR: "Ilha: unidades USB, Wi-Fi e saída de som"
   $description: A short notice when a USB drive is plugged in, Wi-Fi connects or drops, or the sound output changes
   $description:pt-BR: Um aviso curto quando uma unidade USB é ligada, o Wi-Fi conecta ou cai, ou a saída de som muda
+- islandNotifications: invite
+  $name: "Island: notifications"
+  $name:pt-BR: "Ilha: notificações"
+  $description: >-
+    Shows app notifications in the island. To do that, MacUI reads the app, title and text of
+    your Windows notifications; they are only shown on screen, never stored or sent. With
+    "Ask once", they stay off until you accept the invitation the island shows one time
+  $description:pt-BR: >-
+    Mostra as notificações dos apps na ilha. Para isso, o MacUI lê o app, o título e o texto
+    das notificações do Windows; eles só aparecem na tela, sem serem guardados nem enviados.
+    Em "Perguntar uma vez", ficam desligadas até você aceitar o convite que a ilha mostra
+  $options:
+  - invite: Ask once (off until you accept)
+  - "on": "On"
+  - "off": "Off"
+  $options:pt-BR:
+  - invite: Perguntar uma vez (desligadas até você aceitar)
+  - "on": Ligadas
+  - "off": Desligadas
+- islandHideContent: false
+  $name: "Island: hide the content of notifications"
+  $name:pt-BR: "Ilha: esconder o conteúdo das notificações"
+  $description: The notice shows only which app it is from, without title or text
+  $description:pt-BR: O aviso mostra só de que app é, sem título nem texto
 - brightnessIndicator: false
   $name: MacUI brightness indicator
   $name:pt-BR: Indicador de brilho do MacUI
@@ -442,6 +466,7 @@ guardado, registrado ou enviado. Nenhum outro dado sai do computador.
 #endif
 #undef GetCurrentTime  // colide com um método dos cabeçalhos do XAML
 
+#include <winrt/Windows.ApplicationModel.h>
 #include <winrt/Windows.ApplicationModel.DataTransfer.h>
 #include <winrt/Windows.Data.Json.h>
 #include <winrt/Windows.Devices.Enumeration.h>
@@ -452,6 +477,8 @@ guardado, registrado ou enviado. Nenhum outro dado sai do computador.
 #include <winrt/Windows.Foundation.Numerics.h>
 #include <winrt/Windows.Graphics.DirectX.h>
 #include <winrt/Windows.Media.Control.h>
+#include <winrt/Windows.UI.Notifications.h>
+#include <winrt/Windows.UI.Notifications.Management.h>
 #include <winrt/Windows.Storage.h>
 #include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Windows.UI.Composition.Desktop.h>
@@ -1004,7 +1031,9 @@ struct Settings {
     std::wstring appearance, wallpaper, font, dockMode, city;
     std::wstring aboutModel, aboutVersion, aboutTagline;
     bool hideTaskbar, menuBar, batteryPct, updateCheck, dock, indicators, startMenu, osd, island, islandAlways;
-    bool islandBluetooth, islandPower, islandConnections, brightnessIndicator;
+    bool islandBluetooth, islandPower, islandConnections, brightnessIndicator, hideContent;
+    std::wstring notes;  // "invite", "on" ou "off"
+    int invite;          // o que a pessoa fez com o convite (não é uma opção)
     bool runningApps, taskbarPins, weather, calendar;
     int barHeight, iconSize, magnification;
     std::vector<std::wstring> dockApps;
@@ -1021,7 +1050,8 @@ enum { WM_APP_STOP = WM_APP + 1, WM_APP_REBUILD, WM_APP_APPBAR, WM_APP_RUN, WM_A
        WM_APP_ISLAND, WM_APP_SOUND, WM_APP_NET, WM_APP_BLUETOOTH, WM_APP_RADIO, WM_APP_MEDIA,  // os cinco últimos: avisos do Windows
        WM_APP_NEWS };  // o que outra thread descobriu para a ilha
 enum { TIMER_STATUS = 1, TIMER_WINDOWS, TIMER_ANIM, TIMER_GUARD, TIMER_REBUILD, TIMER_OSD, TIMER_SYS, TIMER_CLOCK, TIMER_NET, TIMER_RECHECK,
-       TIMER_ISLAND, TIMER_ISLAND_HOVER, TIMER_ISLAND_SHAPE, TIMER_NOTICE };
+       TIMER_ISLAND, TIMER_ISLAND_HOVER, TIMER_ISLAND_SHAPE, TIMER_NOTICE,
+       TIMER_NOTE, TIMER_NOTE_AGAIN, TIMER_NOTE_WIPE, TIMER_INVITE };
 
 // O temporizador lento só garante o que os avisos e os ganchos não cobrem: um aviso
 // perdido, a barra de tarefas que volta sem avisar, a Lixeira e o modo por horário. A 5 s,
@@ -1068,6 +1098,11 @@ static void LoadSettings() {
     S.islandBluetooth = Wh_GetIntSetting(L"islandBluetooth");
     S.islandPower = Wh_GetIntSetting(L"islandPower");
     S.islandConnections = Wh_GetIntSetting(L"islandConnections");
+    S.notes = StrSetting(L"islandNotifications");
+    if (S.notes != L"on" && S.notes != L"off")
+        S.notes = L"invite";
+    S.invite = Wh_GetIntValue(L"noteInvite", 0);
+    S.hideContent = Wh_GetIntSetting(L"islandHideContent");
     S.brightnessIndicator = Wh_GetIntSetting(L"brightnessIndicator");
     S.hideTaskbar = Wh_GetIntSetting(L"hideTaskbar");
     S.menuBar = Wh_GetIntSetting(L"menuBar");
@@ -2498,6 +2533,120 @@ static void OpenAbout() {
 // Do menos para o mais importante: o mais importante passa à frente do que está à mostra.
 enum class Notice { Device, Notification, Alert, User };
 
+////////////////////////////////////////////////////////////////////////////////
+// Notificações: o que vem do Windows e o que é novidade
+//
+// O texto das notificações é da pessoa. Ele só existe na memória, enquanto o aviso dura:
+// nada aqui vai para disco nem para o registro do mod, e a memória é apagada ao soltar.
+
+static void Wipe(std::wstring& s) {
+    if (!s.empty())
+        SecureZeroMemory(s.data(), s.size() * sizeof(wchar_t));
+    s.clear();
+}
+
+// Uma notificação como a leitura a entrega. O conteúdo só vem para as que ainda não eram
+// conhecidas, e nunca com a opção de escondê-lo ligada.
+struct NoteItem {
+    uint32_t id = 0;
+    ULONGLONG age = 0;  // há quantos ms chegou
+    std::wstring aumid, app, title, text;
+    bool banner = true;  // a pessoa deixa este app mostrar aviso na tela
+    ~NoteItem() {
+        Wipe(title);
+        Wipe(text);
+    }
+};
+
+struct NoteList {
+    enum Access { Allowed, Denied, Failed } access = Failed;
+    bool quiet = false;  // Não Perturbe, apresentação ou jogo: o Windows não mostraria o aviso
+    std::vector<NoteItem> items;
+};
+
+// Uma notificação na ilha.
+struct NoteCard {
+    uint32_t id = 0;
+    std::wstring aumid, app, title, text;
+    AppPtr entry;  // o app instalado, pelo ícone e para abrir
+    ~NoteCard() {
+        Wipe(title);
+        Wipe(text);
+    }
+};
+using NoteCards = std::vector<std::shared_ptr<NoteCard>>;  // a mais nova primeiro
+
+constexpr DWORD kNoteFresh = 30000;  // o que é mais antigo que isto já não é novidade
+constexpr DWORD kNoteMax = 60000;    // sem nada novo, o aviso sai mesmo com o mouse em cima
+constexpr DWORD kNoteTurn = 20000;   // depois disto, um aparelho à espera tem a vez
+constexpr size_t kNoteRows = 3;
+
+// Decide o que é novidade. Não lê o relógio nem o sistema: recebe tudo.
+struct NoteRules {
+    std::set<uint32_t> seen;  // as que já foram tratadas (só os números)
+    bool baseline = true;     // a próxima leitura só anota o que já existe
+    ULONGLONG quietUntil = 0;
+
+    // Devolve as que vale a pena mostrar, da mais antiga à mais nova, e em `gone` as que
+    // saíram da central do Windows.
+    std::vector<NoteItem> Take(const NoteList& list, bool hidden, ULONGLONG t, std::vector<uint32_t>& gone) {
+        std::vector<NoteItem> fresh;
+        if (list.access != NoteList::Allowed) {
+            if (list.access == NoteList::Denied)
+                baseline = true;  // ao ser permitido, o que já existir não é notícia
+            return fresh;
+        }
+        std::set<uint32_t> now;
+        for (auto& i : list.items)
+            now.insert(i.id);
+        for (uint32_t id : seen)
+            if (!now.contains(id))
+                gone.push_back(id);
+        const bool silent = baseline || hidden || list.quiet || t < quietUntil;
+        for (auto& i : list.items)
+            if (!silent && !seen.contains(i.id) && i.banner && i.age <= kNoteFresh)
+                fresh.push_back(i);
+        std::sort(fresh.begin(), fresh.end(), [](const NoteItem& a, const NoteItem& b) { return a.id < b.id; });
+        seen = std::move(now);
+        baseline = false;
+        return fresh;
+    }
+};
+
+// Uma linha do cartão com várias notificações. Com um app só, são as mais novas; com
+// vários, a mais nova de cada um, e `same` diz quantas ele tem.
+struct NoteRow {
+    std::shared_ptr<NoteCard> card;
+    int same = 1;
+};
+
+static std::wstring NoteApp(const NoteCard& c) { return c.aumid.empty() ? c.app : c.aumid; }
+
+static bool OneApp(const NoteCards& cards) {
+    return std::all_of(cards.begin(), cards.end(), [&](auto& c) { return NoteApp(*c) == NoteApp(*cards.front()); });
+}
+
+static std::vector<NoteRow> NoteRows(const NoteCards& cards) {
+    std::vector<NoteRow> rows;
+    const bool one = !cards.empty() && OneApp(cards);
+    for (auto& c : cards) {
+        auto i = std::find_if(rows.begin(), rows.end(), [&](const NoteRow& r) { return NoteApp(*r.card) == NoteApp(*c); });
+        if (!one && i != rows.end())
+            i->same++;
+        else if (rows.size() < kNoteRows)
+            rows.push_back({c, 1});
+    }
+    return rows;
+}
+
+// Quantas não têm linha nem contam em uma.
+static int NoteMore(const NoteCards& cards, const std::vector<NoteRow>& rows) {
+    int n = (int)cards.size();
+    for (auto& r : rows)
+        n -= r.same;
+    return n;
+}
+
 struct IslandEvent {
     Notice kind = Notice::User;
     std::wstring group;  // os do mesmo grupo (um app, o controle de volume) viram um só
@@ -2512,6 +2661,14 @@ struct IslandEvent {
     bool warn = false;          // bateria fraca
     std::wstring about;         // de que aparelho ou unidade fala
     std::function<void()> act;  // o que o botão do aviso faz
+    // Notificações: vários avisos viram um cartão só, e nenhum se perde no caminho.
+    NoteCards cards;
+    // Uma pergunta, com dois botões: o que o aviso faz e o que a recusa faz.
+    PCWSTR ok = nullptr, no = nullptr;
+    std::function<void()> refuse;
+    ULONGLONG shownAt = 0;  // quando ganhou a última novidade à mostra
+    ULONGLONG since = 0;    // desde quando está à mostra sem parar
+    bool turn = false;      // um aparelho que já esperou: a notificação não passa à frente
 };
 
 enum class IslandView { Hidden, Idle, Compact, Event, Card };
@@ -2537,13 +2694,27 @@ struct IslandQueue {
         e.at = t;
         auto same = [&](const IslandEvent& o) { return !e.group.empty() && o.kind == e.kind && o.group == e.group; };
         if (now && same(*now)) {
-            e.count += now->count;
+            Join(e, *now);
+            e.since = now->since;
+            // Notificações uma atrás da outra não podem segurar para sempre um aparelho.
+            if (e.kind == Notice::Notification && t >= e.since + kNoteTurn) {
+                auto d = std::find_if(waiting.begin(), waiting.end(), [](const IslandEvent& o) { return o.kind == Notice::Device; });
+                if (d != waiting.end()) {
+                    IslandEvent device = std::move(*d);
+                    waiting.erase(d);
+                    device.turn = true;
+                    now.reset();
+                    e.since = 0;
+                    Wait(std::move(e), true);
+                    return Show(std::move(device), t);
+                }
+            }
             Show(std::move(e), t);
             return;
         }
         for (auto& w : waiting)
             if (same(w)) {
-                e.count += w.count;
+                Join(e, w);
                 w = std::move(e);
                 return;
             }
@@ -2555,7 +2726,7 @@ struct IslandQueue {
         // Volume e brilho são um indicador só: a última ação da pessoa é a que vale.
         if (e.kind == Notice::User && now->kind == Notice::User)
             return Show(std::move(e), t);
-        if (e.kind <= now->kind)
+        if (e.kind <= now->kind || (e.kind == Notice::Notification && now->turn))
             return Wait(std::move(e), false);
         // O interrompido volta depois, pelo tempo que faltava. Uma ação da pessoa já passou.
         if (now->kind != Notice::User && until >= t + 500) {
@@ -2569,13 +2740,15 @@ struct IslandQueue {
 
     // Tira o que venceu e traz o próximo.
     void Advance(ULONGLONG t) {
-        if (now && !hover && t >= until)
+        if (now && ((!hover && t >= until) || (now->kind == Notice::Notification && t >= now->shownAt + kNoteMax)))
             now.reset();
         while (!now && !waiting.empty() && !(expanded && waiting.front().kind < Notice::Alert)) {
             IslandEvent e = std::move(waiting.front());
             waiting.pop_front();
-            if (e.kind == Notice::Alert || t - e.at <= kStaleNotice)
+            if (e.kind == Notice::Alert || t - e.at <= kStaleNotice) {
+                e.since = 0;
                 Show(std::move(e), t);
+            }
         }
         if (goneAt && t - goneAt >= kGoneLinger) {
             goneAt = 0;
@@ -2647,6 +2820,25 @@ struct IslandQueue {
         return removed;
     }
 
+    // Tira do cartão as notificações que saíram (dispensadas aqui ou na central do Windows).
+    bool DropCards(const std::function<bool(const NoteCard&)>& which, ULONGLONG t) {
+        bool dropped = false;
+        auto clean = [&](IslandEvent& e) {
+            dropped |= std::erase_if(e.cards, [&](auto& c) { return which(*c); }) > 0;
+        };
+        if (now && !now->cards.empty()) {
+            clean(*now);
+            if (now->cards.empty())
+                now.reset(), hover = false;
+        }
+        for (auto& w : waiting)
+            clean(w);
+        std::erase_if(waiting, [](const IslandEvent& e) { return e.group == L"note" && e.cards.empty(); });
+        if (dropped)
+            Advance(t);
+        return dropped;
+    }
+
     // O aviso à mostra ganhou algo para ler: fica pelo menos até `t`.
     void Keep(const IslandEvent* e, ULONGLONG t) {
         if (now && e == &*now)
@@ -2679,6 +2871,8 @@ struct IslandQueue {
         };
         if (now && !hover)
             at(std::max(until, t + 1));
+        if (now && now->kind == Notice::Notification)
+            at(std::max(now->shownAt + kNoteMax, t + 1));
         if (media && !playing && played)
             at(pausedAt + kPausedLinger);
         if (goneAt)
@@ -2687,8 +2881,16 @@ struct IslandQueue {
     }
 
 private:
+    // As notificações que chegam se somam às que já estavam, na frente delas.
+    static void Join(IslandEvent& fresh, const IslandEvent& old) {
+        fresh.count += old.count;
+        fresh.cards.insert(fresh.cards.end(), old.cards.begin(), old.cards.end());
+    }
     void Show(IslandEvent e, ULONGLONG t) {
         until = t + e.ms;
+        e.shownAt = t;
+        if (!e.since)
+            e.since = t ? t : 1;
         now = std::move(e);
     }
     // Por importância e, entre os iguais, na ordem de chegada. `first`: à frente dos iguais.
@@ -5422,7 +5624,7 @@ enum { PART_WIFI, PART_NETWORKS, PART_BT, PART_DEVICES, PART_AIR, PART_QUIET, PA
 // Filas, cada uma com a própria thread, para um assunto lento não atrasar os outros. As
 // mudanças de um assunto ficam na fila da leitura dele, na ordem em que foram pedidas; os
 // comandos de mídia têm a sua, para a música obedecer mesmo com uma leitura presa.
-enum { LANE_WIFI, LANE_BT, LANE_DEVICES, LANE_RADIO, LANE_BRIGHT, LANE_SOUND, LANE_MEDIA, LANE_COMMAND, LANE_UPDATE, LANE_DRIVE, LANE_COUNT };
+enum { LANE_WIFI, LANE_BT, LANE_DEVICES, LANE_RADIO, LANE_BRIGHT, LANE_SOUND, LANE_MEDIA, LANE_COMMAND, LANE_UPDATE, LANE_DRIVE, LANE_NOTE, LANE_COUNT };
 static const int kLaneOf[PART_COUNT] = {LANE_WIFI, LANE_WIFI, LANE_BT, LANE_DEVICES, LANE_RADIO, LANE_RADIO, LANE_BRIGHT, LANE_SOUND, LANE_MEDIA};
 
 struct Lane {
@@ -6057,6 +6259,162 @@ static void SetQuiet(bool on) {
         q->put_UserSelectedProfile(on ? L"Microsoft.QuietHoursProfile.PriorityOnly" : L"Microsoft.QuietHoursProfile.Unrestricted");
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// Notificações: a leitura da central do Windows
+//
+// Do conteúdo, nada é registrado: nas falhas, só o código do erro.
+
+namespace notif = winrt::Windows::UI::Notifications;
+
+// O Windows guarda, por app, se o aviso dele aparece na tela. Só é lido.
+static bool AppBanner(const std::wstring& aumid) {
+    std::wstring key = L"Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings\\" + aumid;
+    for (PCWSTR name : {L"ShowBanner", L"Enabled"}) {
+        DWORD v = 1, cb = sizeof v;
+        if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), name, RRF_RT_REG_DWORD, nullptr, &v, &cb) == ERROR_SUCCESS && !v)
+            return false;
+    }
+    return true;
+}
+
+// Não Perturbe, apresentação ou jogo em tela cheia: o Windows não mostraria o aviso.
+static bool DoNotDisturb() {
+    SysState s;
+    ReadQuiet(s);
+    QUERY_USER_NOTIFICATION_STATE q;
+    bool busy = SUCCEEDED(SHQueryUserNotificationState(&q)) && q != QUNS_ACCEPTS_NOTIFICATIONS && q != QUNS_APP;
+    return (s.quietOk && s.quiet) || busy;
+}
+
+static std::wstring SingleLine(std::wstring s);
+
+// `known`: as já tratadas, das quais só o número interessa. `ask`: pedir a permissão, se o
+// Windows ainda não respondeu. `content`: trazer o título e o texto.
+static NoteList ReadNotes(const std::set<uint32_t>& known, bool ask, bool content) {
+    namespace mgmt = notif::Management;
+    NoteList list;
+    try {
+        auto listener = mgmt::UserNotificationListener::Current();
+        auto access = listener.GetAccessStatus();
+        if (access == mgmt::UserNotificationListenerAccessStatus::Unspecified && ask) {
+            try {  // se o pedido não puder ser feito daqui, vale como sem permissão
+                access = Await(listener.RequestAccessAsync());
+            } catch (const winrt::hresult_error& e) {
+                Wh_Log(L"Pedido de acesso: %08X", (int)e.code());
+            }
+        }
+        if (access != mgmt::UserNotificationListenerAccessStatus::Allowed) {
+            list.access = NoteList::Denied;
+            return list;
+        }
+        auto all = Await(listener.GetNotificationsAsync(notif::NotificationKinds::Toast), 5000);
+        list.quiet = DoNotDisturb();
+        const auto now = winrt::clock::now();
+        list.items.reserve(all.Size());
+        for (auto const& n : all) {
+            NoteItem& i = list.items.emplace_back();
+            try {
+                i.id = n.Id();
+                if (known.contains(i.id))
+                    continue;
+                i.age = (ULONGLONG)std::max<long long>(0, std::chrono::duration_cast<std::chrono::milliseconds>(now - n.CreationTime()).count());
+                try {
+                    if (auto app = n.AppInfo()) {
+                        i.aumid = app.AppUserModelId();
+                        if (auto d = app.DisplayInfo())
+                            i.app = SingleLine(std::wstring(d.DisplayName()));
+                    }
+                } catch (const winrt::hresult_error&) {  // programa sem identidade (80004001)
+                }
+                i.banner = i.aumid.empty() || AppBanner(i.aumid);
+                if (!content)
+                    continue;
+                auto visual = n.Notification().Visual();
+                auto binding = visual.GetBinding(notif::KnownNotificationBindings::ToastGeneric());
+                if (!binding && visual.Bindings().Size())
+                    binding = visual.Bindings().GetAt(0);
+                if (!binding)
+                    continue;
+                for (auto const& element : binding.GetTextElements()) {
+                    std::wstring text = SingleLine(std::wstring(element.Text()));
+                    if (i.title.empty())
+                        i.title = std::move(text);
+                    else if (!text.empty())
+                        i.text += (i.text.empty() ? L"" : L" ") + text;
+                    Wipe(text);
+                }
+            } catch (const winrt::hresult_error& e) {  // uma que não se deixa ler não esconde as outras
+                Wh_Log(L"Notificação: %08X", (int)e.code());
+            }
+        }
+        list.access = NoteList::Allowed;
+    } catch (const winrt::hresult_canceled&) {
+        list.items.clear();
+    } catch (const winrt::hresult_error& e) {
+        Wh_Log(L"Notificações: %08X", (int)e.code());
+        list.items.clear();
+    }
+    return list;
+}
+
+// Só a pedido da pessoa.
+static bool RemoveNote(uint32_t id) {
+    try {
+        notif::Management::UserNotificationListener::Current().RemoveNotification(id);
+        return true;
+    } catch (const winrt::hresult_error& e) {
+        Wh_Log(L"Dispensar: %08X", (int)e.code());
+        return false;
+    }
+}
+
+// Há alguém diante do computador, sem pedir para não ser interrompido.
+static bool PersonPresent() {
+    LASTINPUTINFO last{sizeof last};
+    return GetLastInputInfo(&last) && GetTickCount() - last.dwTime < 60000 && !DoNotDisturb();
+}
+
+// A janela de aviso do Windows aparecendo é o sinal de que há o que ler. Os ganchos só
+// existem com as notificações ligadas, e o de movimento, só com o aviso à vista.
+static void ToastWindow(HWND h, bool visible);
+static void NoteSignal();
+HWINEVENTHOOK g_toastHook, g_toastMove;
+std::set<HWND> g_toasts;  // as janelas de aviso à vista
+
+static void ToastMoveOff() {
+    if (g_toastMove)
+        UnhookWinEvent(g_toastMove);
+    g_toastMove = nullptr;
+}
+
+static void CALLBACK ToastEvent(HWINEVENTHOOK, DWORD ev, HWND h, LONG obj, LONG child, DWORD, DWORD) {
+    if (obj != OBJID_WINDOW || child != CHILDID_SELF || !h)
+        return;
+    if (ev == EVENT_OBJECT_LOCATIONCHANGE) {  // com um aviso na tela, o seguinte só muda a altura
+        if (g_toasts.contains(h))
+            NoteSignal();
+    } else if (ev == EVENT_OBJECT_CLOAKED) {
+        ToastWindow(h, false);
+    } else if (ev == EVENT_OBJECT_UNCLOAKED && ClassOf(h) == L"Windows.UI.Core.CoreWindow") {
+        // Pelo processo e pela classe: o título muda com o idioma.
+        DWORD pid = 0;
+        GetWindowThreadProcessId(h, &pid);
+        if (Lower(PathFindFileNameW(ProcessPath(pid).c_str())) != L"shellexperiencehost.exe")
+            return;
+        ToastMoveOff();
+        g_toastMove = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, nullptr, ToastEvent, pid, 0, WINEVENT_OUTOFCONTEXT);
+        ToastWindow(h, true);
+    }
+}
+
+static void WatchToasts(bool on) {
+    ToastMoveOff();
+    if (g_toastHook)
+        UnhookWinEvent(g_toastHook);
+    g_toastHook = on ? SetWinEventHook(EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED, nullptr, ToastEvent, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS)
+                     : nullptr;
+}
+
 // As chamadas que podem demorar ou que mudam algo fora do mod. Ficam reunidas para os
 // testes trocarem por falsas, inclusive lentas.
 struct SystemCalls {
@@ -6072,6 +6430,11 @@ struct SystemCalls {
     bool (*link)(WifiLink&);
     bool (*output)(AudioEnd&);
     bool (*drive)(wchar_t letter, std::wstring& label);
+    // Notificações.
+    NoteList (*notes)(const std::set<uint32_t>& known, bool ask, bool content);
+    bool (*removeNote)(uint32_t id);
+    void (*watchToasts)(bool on);
+    bool (*present)();
 };
 static void WatchRadio(bool on);
 static void WatchMedia(bool on);
@@ -6080,7 +6443,8 @@ static bool ReadLink(WifiLink& l);
 static bool ReadOutput(AudioEnd& o);
 static bool ReadDrive(wchar_t letter, std::wstring& label);
 SystemCalls g_calls = {{ReadWifi, ReadNetworks, ReadBluetoothRadio, ReadDevices, ReadAirplane, ReadQuiet, ReadBright, ReadOutputs, ReadMedia},
-                       SetWifi, SetBluetooth, SendMedia, WatchRadio, WatchMedia, WatchDevices, ReadBatteries, ReadLink, ReadOutput, ReadDrive};
+                       SetWifi, SetBluetooth, SendMedia, WatchRadio, WatchMedia, WatchDevices, ReadBatteries, ReadLink, ReadOutput, ReadDrive,
+                       ReadNotes, RemoveNote, WatchToasts, PersonPresent};
 
 // O que as outras threads descobriram, à espera da thread da interface.
 std::mutex g_newsLock;
@@ -6435,6 +6799,9 @@ struct Notices {
 static void SensesApply();
 static void SensesStop();
 
+constexpr DWORD kInviteAfter = 20000;  // o convite das notificações não disputa com a partida
+ULONGLONG g_inviteFrom;
+
 // Pede ao Windows para avisar as mudanças, em vez de perguntar a toda hora. O volume e a
 // saída de som são pedidos em Endpoint.
 static void StartNotices() {
@@ -6455,6 +6822,7 @@ static void StartNotices() {
     g_notices.session = WTSRegisterSessionNotification(g_ctl, NOTIFY_FOR_THIS_SESSION);
     IslandMediaRefresh();
     g_rules.Start(GetTickCount64());  // o que já está ligado não é notícia
+    g_inviteFrom = GetTickCount64() + kInviteAfter;
     SensesApply();
 }
 
@@ -7275,6 +7643,7 @@ static void ToggleControl(int page, int from) {
 // transparência: o texto nunca é esticado.
 
 constexpr float kIslandIdle = 96, kIslandEvent = 292, kIslandCard = 348, kIslandCardH = 136;
+constexpr float kNoteTall = 200;  // o maior cartão de notificações, em DIP
 constexpr float kIslandTop = 3;  // o mesmo respiro dos itens da barra
 constexpr int kBars = 5;         // barras da onda
 
@@ -7317,6 +7686,7 @@ struct IslandLayer {
     Surface surf;
     wuc::SpriteVisual bars[kBars]{nullptr, nullptr, nullptr, nullptr, nullptr};
     bool hasBars = false;
+    bool secret = false;  // desenhou o conteúdo de uma notificação
     Rect rect{};  // onde está, em pixels da janela
 };
 
@@ -7332,6 +7702,7 @@ struct Isle {
     int front = 0, waving = -1;
     std::wstring key;  // o que está na camada da frente
     IslandView view = IslandView::Hidden;
+    D2D1_SIZE_F size{};  // o tamanho pedido à mola
     Spring w, h;
     int W = 0, H = 0, top = 0;  // janela e topo da cápsula, em pixels
     POINT pos{};                // canto da janela na tela
@@ -7425,7 +7796,7 @@ static void IslandMedia(SysState& s) {
 
 // Texto na direção dele: um título em árabe ou hebraico começa pela direita, mas continua
 // alinhado à esquerda como o resto.
-static void IslandText(Canvas& c, const std::wstring& s, Rect r, float size, D2D1_COLOR_F col, int weight) {
+static void IslandText(Canvas& c, const std::wstring& s, Rect r, float size, D2D1_COLOR_F col, int weight, bool wrap = false) {
     bool rtl = false;
     for (WCHAR ch : s) {
         WORD type = 0;
@@ -7436,11 +7807,14 @@ static void IslandText(Canvas& c, const std::wstring& s, Rect r, float size, D2D
         }
     }
     com_ptr<IDWriteTextLayout> l;
-    if (!rtl || FAILED(G->dw->CreateTextLayout(s.c_str(), (UINT32)s.size(), G->Format(size, weight, false), r.right - r.left, r.bottom - r.top, l.put())))
+    if ((!rtl && !wrap) || FAILED(G->dw->CreateTextLayout(s.c_str(), (UINT32)s.size(), G->Format(size, weight, false), r.right - r.left, r.bottom - r.top, l.put())))
         return c.Text(s, r, size, col, weight);
-    l->SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT);
-    l->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);  // à esquerda, neste sentido
-    l->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    if (rtl)
+        l->SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT);
+    l->SetTextAlignment(rtl ? DWRITE_TEXT_ALIGNMENT_TRAILING : DWRITE_TEXT_ALIGNMENT_LEADING);  // à esquerda nos dois sentidos
+    l->SetParagraphAlignment(wrap ? DWRITE_PARAGRAPH_ALIGNMENT_NEAR : DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    if (wrap)  // o que não couber na última linha termina em reticências
+        l->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
     c.dc->DrawTextLayout({r.left, r.top}, l.get(), c.Brush(col).get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
 }
 
@@ -7462,6 +7836,155 @@ static Rect IslandWaveArea(IslandView v, D2D1_SIZE_F size) {
     return {size.width - 11 - w, (size.height - h) / 2, size.width - 11, (size.height + h) / 2};
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// Ilha dinâmica: o cartão das notificações e as perguntas
+
+struct NoteText {
+    std::wstring head, title, text;
+    ~NoteText() {
+        Wipe(title);
+        Wipe(text);
+    }
+};
+
+static std::wstring NoteCount(int n) { return std::to_wstring(n) + Tr(L" notificações", L" notifications"); }
+
+static bool NoteBare(const NoteCard& c) { return c.title.empty() && c.text.empty(); }
+
+// O que o cartão escreve. Sem o conteúdo (escondido pela opção), sobra o app.
+static std::wstring NoteName(const NoteCard& c) { return c.app.empty() ? std::wstring(Tr(L"Notificação", L"Notification")) : c.app; }
+
+static NoteText NoteWords(const NoteCard& c, int same) {
+    if (NoteBare(c))
+        return {L"", NoteName(c), same > 1 ? NoteCount(same) : std::wstring(Tr(L"Nova notificação", L"New notification"))};
+    return {NoteName(c), c.title.empty() ? c.text : c.title, c.title.empty() ? L"" : c.text};
+}
+
+// Uma notificação só, ou várias de um app com o conteúdo escondido: linhas iguais não dizem nada.
+static bool NoteAlone(const NoteCards& cards) {
+    return cards.size() == 1 || (OneApp(cards) && std::all_of(cards.begin(), cards.end(), [](auto& c) { return NoteBare(*c); }));
+}
+
+static D2D1_SIZE_F NoteSize(const IslandEvent& e) {
+    if (NoteAlone(e.cards)) {
+        NoteText w = NoteWords(*e.cards.front(), (int)e.cards.size());
+        if (w.head.empty())
+            return {kIslandCard, 64};
+        int lines = w.text.empty() ? 0 : TextWidth(w.text, 12.5f) > kIslandCard - 76 ? 2 : 1;
+        return {kIslandCard, lines ? 56.f + lines * 17 : 64};
+    }
+    auto rows = NoteRows(e.cards);
+    return {kIslandCard, 34.f + rows.size() * 42 + (NoteMore(e.cards, rows) ? 28 : 8)};
+}
+
+static float PromptTextHeight(const std::wstring& s) {
+    return Canvas{nullptr}.Wrap(s, {0, 0, kIslandCard - 36, 100}, 12.5f, {}, 400, false);
+}
+
+static D2D1_SIZE_F PromptSize(const IslandEvent& e) { return {kIslandCard, std::min(kNoteTall, ceilf(PromptTextHeight(e.text)) + 98)}; }
+
+static void NoteOpen(uint32_t id);
+static void NoteDismiss(uint32_t id);
+static void NoteCenter();
+
+static void NoteIcon(Canvas& c, const NoteCard& n, Rect r) {
+    if (n.entry)
+        if (auto& icon = n.entry->small ? n.entry->small : n.entry->icon) {
+            DrawBitmap(c, *icon, r);
+            return;
+        }
+    float x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2, radius = (r.right - r.left) / 2;
+    c.Dot(x, y, radius, C(0xFFFFFF, .14f));
+    c.Icon(L"\uEA8F", r, radius, C(0xFFFFFF, .92f));
+}
+
+// O botão de dispensar. Vem antes da área que abre o app, para vencer no clique.
+static void NoteClose(Canvas& c, float x, float y, uint32_t id) {
+    bool hot = I.hot == (int)I.regs.size();
+    c.Dot(x, y, 10, C(0xFFFFFF, hot ? .30f : .12f));
+    c.Icon(L"\uE711", {x - 10, y - 10, x + 10, y + 10}, 9, C(0xFFFFFF, hot ? .96f : .70f));
+    I.regs.push_back({{x - 12, y - 12, x + 12, y + 12}, [id] { NoteDismiss(id); }, {}, {}});
+}
+
+static void DrawNotes(Canvas& c, const IslandEvent& e, D2D1_SIZE_F size) {
+    const float W = size.width, H = size.height;
+    const D2D1_COLOR_F white = C(0xFFFFFF, .96f), soft = C(0xFFFFFF, .62f);
+    if (NoteAlone(e.cards)) {
+        const NoteCard& n = *e.cards.front();
+        NoteText w = NoteWords(n, (int)e.cards.size());
+        NoteIcon(c, n, {14, 14, 50, 50});
+        if (w.head.empty()) {
+            IslandText(c, w.title, {62, 12, W - 40, 33}, 13.5f, white, 600);
+            IslandText(c, w.text, {62, 33, W - 16, 52}, 12.5f, soft, 400);
+        } else if (w.text.empty()) {
+            IslandText(c, w.head, {62, 11, W - 40, 29}, 11.5f, soft, 600);
+            IslandText(c, w.title, {62, 31, W - 16, 52}, 13.5f, white, 600);
+        } else {
+            IslandText(c, w.head, {62, 8, W - 40, 26}, 11.5f, soft, 600);
+            IslandText(c, w.title, {62, 26, W - 16, 46}, 13.5f, white, 600);
+            IslandText(c, w.text, {62, 47, W - 14, H - 6}, 12.5f, C(0xFFFFFF, .74f), 400, true);
+        }
+        NoteClose(c, W - 22, 20, n.id);
+        I.regs.push_back({{0, 0, W, H}, [id = n.id] { NoteOpen(id); }, {}, {}});
+        return;
+    }
+    const bool one = OneApp(e.cards);
+    auto rows = NoteRows(e.cards);
+    const std::wstring& app = e.cards.front()->app;
+    IslandText(c, (one && !app.empty() ? app + L"  ·  " : std::wstring()) + NoteCount((int)e.cards.size()), {17, 9, W - 16, 29}, 12, soft, 600);
+    float y = 34;
+    for (auto& r : rows) {
+        NoteText w = NoteWords(*r.card, r.same);
+        // O botão de dispensar e a linha, nesta ordem.
+        if (I.hot == (int)I.regs.size() || I.hot == (int)I.regs.size() + 1)
+            c.Fill({8, y, W - 8, y + 40}, 12, C(0xFFFFFF, .10f));
+        NoteClose(c, W - 24, y + 20, r.card->id);
+        I.regs.push_back({{8, y, W - 8, y + 40}, [id = r.card->id] { NoteOpen(id); }, {}, {}});
+        NoteIcon(c, *r.card, {16, y + 8, 40, y + 32});
+        float right = W - 42;
+        if (r.same > 1 && !NoteBare(*r.card)) {
+            Rect pill{right - 24, y + 4, right - 2, y + 20};
+            c.Fill(pill, 8, C(0xFFFFFF, .18f));
+            c.Center(std::to_wstring(r.same), {pill.left, pill.top - 1, pill.right, pill.bottom}, 11, white, 600);
+            right = pill.left - 4;
+        }
+        std::wstring title = !one && !w.head.empty() && !r.card->app.empty() ? w.head + L"  ·  " + w.title : w.title;
+        float top = w.text.empty() ? y + 10 : y + 2;  // sem texto, o título fica no meio da linha
+        IslandText(c, title, {49, top, right, top + 19}, 13, white, 600);
+        IslandText(c, w.text, {49, y + 20, W - 42, y + 38}, 12, soft, 400);
+        Wipe(title);
+        y += 42;
+    }
+    if (int more = NoteMore(e.cards, rows)) {
+        Rect r{16, y, W - 16, y + 22};
+        std::wstring s = std::wstring(Tr(L"Mais ", L"")) + std::to_wstring(more) + Tr(L" na central de notificações", L" more in the notification center");
+        c.Center(s, r, 12, C(0x4A9EFF, I.hot == (int)I.regs.size() ? 1.f : .85f), 600);
+        I.regs.push_back({r, [] { NoteCenter(); }, {}, {}});
+    }
+}
+
+// Uma pergunta: o que vai acontecer, escrito por inteiro, e dois botões.
+static void DrawPrompt(Canvas& c, const IslandEvent& e, D2D1_SIZE_F size) {
+    const float W = size.width, H = size.height;
+    const D2D1_COLOR_F white = C(0xFFFFFF, .96f);
+    c.Dot(31, 27, 15, C(0xFFFFFF, .14f));
+    c.Icon(e.glyph, {16, 12, 46, 42}, 15, white);
+    IslandText(c, e.title, {56, 15, W - 16, 40}, 14, white, 600);
+    // 18,2 e não 18: assim nenhuma letra cai no meio de um pixel a 150%, onde o arredondamento varia.
+    IslandText(c, e.text, {18.2f, 48, W - 17.8f, H - 46}, 12.5f, C(0xFFFFFF, .74f), 400, true);
+    auto button = [&](float right, PCWSTR label, D2D1_COLOR_F fill, const std::function<void()>& click) {
+        Rect r{right - TextWidth(label, 12.5f, 600) - 30, H - 42, right, H - 14};
+        c.Fill(r, 14, fill);
+        if (I.hot == (int)I.regs.size())
+            c.Fill(r, 14, C(0xFFFFFF, .14f));
+        c.Center(label, {r.left, r.top - 1, r.right, r.bottom}, 12.5f, white, 600);
+        I.regs.push_back({r, click, {}, {}});
+        return r.left - 8;
+    };
+    float left = button(W - 14, e.ok, C(kAccent), e.act);
+    button(left, e.no, C(0xFFFFFF, .17f), e.refuse);
+}
+
 static D2D1_SIZE_F IslandSize(IslandView v) {
     float h = std::max(18.f, S.barHeight - 6.f);
     switch (v) {
@@ -7470,6 +7993,10 @@ static D2D1_SIZE_F IslandSize(IslandView v) {
         case IslandView::Compact:
             return {kIslandCompact, h};
         case IslandView::Event:
+            if (g_island.now && !g_island.now->cards.empty())
+                return NoteSize(*g_island.now);
+            if (g_island.now && g_island.now->ok)
+                return PromptSize(*g_island.now);
             return {kIslandEvent, std::max(56.f, h + 30)};
         case IslandView::Card:
             return {kIslandCard, kIslandCardH};
@@ -7516,6 +8043,10 @@ static void DrawIsland(Canvas& c, IslandView v, D2D1_SIZE_F size) {
     if (v == IslandView::Compact) {
         float a = H - 8;
         IslandArt(c, {6, 4, 6 + a, 4 + a}, a * .28f);
+    } else if (v == IslandView::Event && g_island.now && !g_island.now->cards.empty()) {
+        DrawNotes(c, *g_island.now, size);
+    } else if (v == IslandView::Event && g_island.now && g_island.now->ok) {
+        DrawPrompt(c, *g_island.now, size);
     } else if (v == IslandView::Event && g_island.now && g_island.now->glyph) {
         DrawNotice(c, *g_island.now, size);
     } else if (v == IslandView::Event) {  // o indicador de volume ou de brilho
@@ -7611,6 +8142,7 @@ static void IslandPaint(IslandView v) {
     int x = (I.W - pw) / 2, y = I.top;
     I.regs.clear();
     l.surf.Draw(pw, ph, g_scale, [&](Canvas& c) { DrawIsland(c, v, dip); });
+    l.secret = v == IslandView::Event && g_island.now && !g_island.now->cards.empty();
     l.vis.Offset({(float)x, (float)y, 0});
     l.vis.Size({(float)pw, (float)ph});
     l.rect = {(float)x, (float)y, (float)(x + pw), (float)(y + ph)};
@@ -7640,8 +8172,13 @@ static std::wstring IslandKey(IslandView v) {
             return L"idle";
         case IslandView::Compact:
             return L"compact\n" + g_track.title + L"\n" + g_track.artist;
-        case IslandView::Event:
-            return L"event\n" + (g_island.now ? g_island.now->group + L"\n" + g_island.now->title + L"\n" + g_island.now->text : L"");
+        case IslandView::Event: {
+            std::wstring key = L"event\n" + (g_island.now ? g_island.now->group + L"\n" + g_island.now->title + L"\n" + g_island.now->text : L"");
+            if (g_island.now)
+                for (auto& n : g_island.now->cards)  // pelos números: o texto não fica guardado aqui
+                    key += L" " + std::to_wstring(n->id);
+            return key;
+        }
         case IslandView::Card:
             return L"card\n" + g_track.title + L"\n" + g_track.artist;
         default:
@@ -7678,6 +8215,7 @@ static bool IslandHitArea() {
 // compositor só o recebe quando a thread volta ao laço de mensagens.
 static void IslandShape(D2D1_SIZE_F size, bool animate) {
     float tw = floorf(size.width * g_scale + .5f), th = floorf(size.height * g_scale + .5f);
+    I.size = size;
     float radius = 26 * g_scale;
     double now = Millis();
     float w, vw, h, vh;
@@ -7727,6 +8265,18 @@ static void IslandTimer() {
         KillTimer(g_ctl, TIMER_ISLAND);
 }
 
+// O desenho de uma notificação que saiu da tela é apagado, para não ficar na memória.
+static void IslandWipe() {
+    KillTimer(g_ctl, TIMER_NOTE_WIPE);
+    for (auto& l : I.layers)
+        if (l.secret && (I.view == IslandView::Hidden || &l != &I.layers[I.front])) {
+            l.surf.Draw(1, 1, 1, [](Canvas&) {});
+            l.secret = false;
+        }
+}
+
+static HWND StartWindow();
+
 // Leva a ilha ao estado que a fila pede agora. `repaint`: o conteúdo do estado mudou.
 static void IslandUpdate(bool repaint) {
     ULONGLONG t = GetTickCount64();
@@ -7737,6 +8287,8 @@ static void IslandUpdate(bool repaint) {
     IslandView v = g_fullscreen || g_locked ? IslandView::Hidden : g_island.View(t, S.islandAlways);
     std::wstring key = IslandKey(v);
     bool moved = v != I.view, swapped = key != I.key;
+    D2D1_SIZE_F size = IslandSize(v);  // um aviso pode ser maior que o outro
+    bool resized = v != IslandView::Hidden && (size.width != I.size.width || size.height != I.size.height);
     if (!moved && (v == IslandView::Hidden || (!swapped && !repaint))) {
         IslandWave();
         return;
@@ -7758,8 +8310,10 @@ static void IslandUpdate(bool repaint) {
             IslandShape(IslandSize(v), false);
             ShowWindow(I.win, SW_HIDE);
             IslandHitArea();
+            IslandWipe();
             return;
         }
+        SetTimer(g_ctl, TIMER_NOTE_WIPE, 500, nullptr);
         IslandFade(I.root, 0, 160, 40);
         IslandShape(IslandSize(v), true);
         IslandHitArea();
@@ -7806,16 +8360,19 @@ static void IslandUpdate(bool repaint) {
         ShowWindow(I.win, SW_SHOWNOACTIVATE);
         SetWindowPos(I.win, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         SetWindowPos(I.input, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        if (P.win.hwnd)
-            SetWindowPos(P.win.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        for (HWND above : {StartWindow(), Q.p.win.hwnd, g_alert.win.hwnd, P.win.hwnd})  // o cartão alto não os cobre
+            if (above)
+                SetWindowPos(above, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
+    if (std::any_of(std::begin(I.layers), std::end(I.layers), [](auto& l) { return l.secret; }))
+        SetTimer(g_ctl, TIMER_NOTE_WIPE, 500, nullptr);  // depois que o antigo sumir
     if (animate)
         IslandFade(I.root, 1, 120);
     else {
         I.root.StopAnimation(L"Opacity");
         I.root.Opacity(1);
     }
-    if (moved) {
+    if (moved || resized) {
         IslandShape(IslandSize(v), animate);
         if (!IslandHitArea())
             SetTimer(g_ctl, TIMER_ISLAND_SHAPE, USER_TIMER_MINIMUM, nullptr);
@@ -7957,13 +8514,281 @@ static void RunNews() {
     NoticeFlush();
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// Ilha dinâmica: notificações
+//
+// `NotificationChanged` não funciona sem pacote. O sinal é a janela de aviso do Windows
+// aparecendo (ou mudando de altura, com outra já na tela): só então a lista é lida, e de
+// novo a cada segundo enquanto ela estiver à vista. Com a janela escondida, nada acorda.
+// Com o Não Perturbe o Windows não a mostra, e a ilha também não.
+
+enum { INVITE_NONE, INVITE_SEEN, INVITE_YES, INVITE_NO };
+
+NoteRules g_notes;
+bool g_noteWatching, g_noteDue;
+unsigned g_noteTurn;  // muda ao ligar e desligar: uma leitura antiga não vale
+std::atomic<bool> g_noteAsked;
+
+static void Launch(const std::wstring& what, PCWSTR verb);
+
+// A opção manda; em "perguntar uma vez", vale a resposta dada no convite. Assim o convite
+// nunca apaga o que foi escolhido nas opções.
+static bool NotesOn() { return IslandOn() && (S.notes == L"on" || (S.notes == L"invite" && S.invite == INVITE_YES)); }
+
+static DWORD NoteMs() {
+    ULONG seconds = 5;  // a acessibilidade do Windows deixa a pessoa pedir mais tempo
+    SystemParametersInfoW(SPI_GETMESSAGEDURATION, 0, &seconds, 0);
+    return (DWORD)std::clamp<ULONGLONG>(seconds * 1000ull + 2000, 7000, 30000);
+}
+
+static void NotesArrived(const NoteList& list, unsigned turn);
+
+static void NoteRefresh() {
+    if (!NotesOn() || g_noteAsked.exchange(true))
+        return;
+    // A permissão só é pedida na primeira leitura depois de ligar.
+    Job(LANE_NOTE, [known = g_notes.seen, ask = g_notes.baseline, content = !S.hideContent, turn = g_noteTurn] {
+        g_noteAsked = false;
+        auto list = std::make_shared<NoteList>(g_calls.notes(known, ask, content));
+        NewsLater([list, turn] { NotesArrived(*list, turn); });
+    });
+}
+
+// Várias mensagens seguidas do sistema viram uma leitura só.
+static void NoteSignal() {
+    if (g_noteWatching && !g_noteDue) {
+        g_noteDue = true;
+        SetTimer(g_ctl, TIMER_NOTE, 40, nullptr);
+    }
+}
+
+static void ToastWindow(HWND h, bool visible) {
+    if (!g_noteWatching)
+        return;
+    if (visible) {
+        g_toasts.insert(h);
+        SetTimer(g_ctl, TIMER_NOTE_AGAIN, 1000, nullptr);
+        NoteSignal();
+    } else if (g_toasts.erase(h) && g_toasts.empty()) {
+        KillTimer(g_ctl, TIMER_NOTE_AGAIN);
+        ToastMoveOff();
+    }
+}
+
+static void NoteAgain() {
+    std::erase_if(g_toasts, [](HWND h) { return !IsWindow(h) || IsCloaked(h); });
+    if (!g_toasts.empty())
+        return NoteRefresh();
+    KillTimer(g_ctl, TIMER_NOTE_AGAIN);
+    ToastMoveOff();
+}
+
+static void NoteRemove(PCWSTR group) {
+    if (g_island.Remove([group](const IslandEvent& e) { return e.group == group; }, GetTickCount64()))
+        IslandUpdate(true);
+}
+
+static void NoteDismiss(uint32_t id) {
+    Job(LANE_NOTE, [id] { g_calls.removeNote(id); });
+    g_island.DropCards([id](const NoteCard& c) { return c.id == id; }, GetTickCount64());
+    IslandUpdate(true);
+}
+
+// Abre o app. A notificação sai da ilha, mas continua na central do Windows.
+static void NoteOpen(uint32_t id) {
+    if (!g_island.now)
+        return;
+    for (auto& n : g_island.now->cards)
+        if (n->id == id) {
+            if (n->entry)
+                Launch(n->entry->parse, nullptr);
+            else  // sem identidade, não há o que abrir: a central mostra o aviso
+                SendChord({VK_LWIN, 'N'});
+            g_island.DropCards([id](const NoteCard& c) { return c.id == id; }, GetTickCount64());
+            IslandUpdate(true);
+            return;
+        }
+}
+
+static void NoteCenter() {
+    SendChord({VK_LWIN, 'N'});
+    NoteRemove(L"note");
+}
+
+// Sem permissão: explica uma vez e deixa os avisos do Windows como estão.
+static void NoteDenied() {
+    if (Wh_GetIntValue(L"noteDeniedTold", 0) || g_fullscreen || g_locked || g_screenOff || !I.win)
+        return;
+    IslandEvent e;
+    e.kind = Notice::Notification;
+    e.group = L"denied";
+    e.glyph = L"\uEA8F";
+    e.title = Tr(L"Sem acesso às notificações", L"No access to notifications");
+    e.text = Tr(L"O Windows não deixa o MacUI lê-las. Os avisos do Windows continuam como antes. A permissão fica em Configurações > Privacidade e segurança > Notificações.",
+                L"Windows does not let MacUI read them. Windows notifications work as before. The permission is in Settings > Privacy & security > Notifications.");
+    e.ok = Tr(L"Abrir Ajustes", L"Open Settings");
+    e.no = Tr(L"Fechar", L"Close");
+    e.act = [] {
+        Launch(L"ms-settings:privacy-notifications", nullptr);
+        NoteRemove(L"denied");
+    };
+    e.refuse = [] { NoteRemove(L"denied"); };
+    e.ms = 30000;
+    g_island.Publish(std::move(e), GetTickCount64());
+    Wh_SetIntValue(L"noteDeniedTold", 1);
+    IslandUpdate(true);
+}
+
+// Os ícones que ainda não foram carregados chegam depois do texto.
+static void NoteIcons(const NoteCards& cards) {
+    for (auto& n : cards)
+        if (n->entry && !n->entry->icon && !n->entry->small)
+            Job(LANE_NOTE, [app = n->entry, copy = *n->entry] {
+                auto icon = LoadAppIcon(copy, 128);
+                NewsLater([app, icon] {
+                    app->small = icon;
+                    IslandUpdate(true);
+                });
+            });
+}
+
+static void NotesArrived(const NoteList& list, unsigned turn) {
+    if (turn != g_noteTurn || !NotesOn())
+        return;
+    if (list.access == NoteList::Allowed && Wh_GetIntValue(L"noteDeniedTold", 0)) {
+        Wh_SetIntValue(L"noteDeniedTold", 0);  // permitido: se um dia for negado, explica de novo
+        NoteRemove(L"denied");
+    }
+    ULONGLONG t = GetTickCount64();
+    std::vector<uint32_t> gone;
+    auto fresh = g_notes.Take(list, g_fullscreen || g_locked || g_screenOff, t, gone);
+    if (list.access == NoteList::Denied)
+        return NoteDenied();
+    bool changed = !gone.empty() && g_island.DropCards([&](const NoteCard& c) { return std::find(gone.begin(), gone.end(), c.id) != gone.end(); }, t);
+    if (!fresh.empty()) {
+        IslandEvent e;
+        e.kind = Notice::Notification;
+        e.group = L"note";
+        for (auto i = fresh.rbegin(); i != fresh.rend(); ++i) {
+            auto n = std::make_shared<NoteCard>();
+            n->id = i->id;
+            n->aumid = i->aumid;
+            n->entry = i->aumid.empty() ? nullptr : FindAumid(i->aumid);
+            n->app = !i->app.empty() ? i->app : n->entry ? n->entry->name : std::wstring();
+            if (!S.hideContent) {
+                n->title = i->title;
+                n->text = i->text;
+            }
+            e.cards.push_back(std::move(n));
+        }
+        NoteCards added = e.cards;
+        e.ms = NoteMs() + (added.size() > 1 || g_island.Find(L"note") ? 2000 : 0);
+        g_island.Publish(std::move(e), t);
+        NoteIcons(added);
+        changed = true;
+    }
+    if (changed)
+        IslandUpdate(true);
+}
+
+// Liga ou desliga conforme a opção e o convite, e desfaz o que não vale mais.
+static void NotesApply() {
+    const bool on = NotesOn();
+    if (S.notes != L"invite" || !IslandOn())
+        NoteRemove(L"invite");
+    if (S.hideContent && g_island.DropCards([](const NoteCard& c) { return !NoteBare(c); }, GetTickCount64()))
+        IslandUpdate(true);
+    if (on == g_noteWatching)
+        return;
+    g_noteWatching = on;
+    g_noteTurn++;
+    g_noteAsked = g_noteDue = false;
+    g_notes = {};  // o que já existe ao ligar não é notícia
+    g_toasts.clear();
+    KillTimer(g_ctl, TIMER_NOTE);
+    KillTimer(g_ctl, TIMER_NOTE_AGAIN);
+    g_calls.watchToasts(on);
+    if (on) {
+        NoteRefresh();
+    } else {
+        NoteRemove(L"note");
+        NoteRemove(L"denied");
+    }
+}
+
+static void NotesStop() {
+    if (g_noteWatching)
+        g_calls.watchToasts(false);
+    g_noteWatching = g_noteDue = false;
+    g_noteAsked = false;
+    g_noteTurn++;
+    g_notes = {};
+    g_toasts.clear();
+    if (g_ctl)
+        for (UINT id : {TIMER_NOTE, TIMER_NOTE_AGAIN, TIMER_INVITE})
+            KillTimer(g_ctl, id);
+    g_island.Remove([](const IslandEvent& e) { return e.kind == Notice::Notification; }, GetTickCount64());
+}
+
+// Algo pode ter chegado sem ser visto: a próxima leitura só anota.
+static void NotesAbsorb() {
+    if (!g_noteWatching)
+        return;
+    g_notes.baseline = true;
+    g_noteAsked = false;
+    NoteRefresh();
+}
+
+static void InviteSave(int answer) {
+    S.invite = answer;
+    Wh_SetIntValue(L"noteInvite", answer);
+}
+
+static void InviteAnswer(int answer) {
+    InviteSave(answer);
+    NoteRemove(L"invite");
+    NotesApply();
+}
+
+// O convite, uma única vez: só quando há alguém olhando.
+static void NoteInvite() {
+    if (S.notes != L"invite" || S.invite != INVITE_NONE || !IslandOn() || !I.win || g_fullscreen || g_locked || g_screenOff || GetTickCount64() < g_inviteFrom ||
+        StartOpen() || Q.p.Open() || g_alert.Open() || g_island.now || g_island.expanded || !g_calls.present())
+        return;
+    IslandEvent e;
+    e.kind = Notice::Notification;
+    e.group = L"invite";
+    e.glyph = L"\uEA8F";
+    e.title = Tr(L"Notificações na ilha", L"Notifications in the island");
+    e.text = Tr(L"Para mostrá-las aqui, o MacUI passa a ler o app, o título e o texto das notificações do Windows. Nada é guardado nem sai do computador. Dá para mudar nas opções do mod.",
+                L"To show them here, MacUI will read the app, title and text of your Windows notifications. Nothing is stored or leaves the computer. You can change this in the mod settings.");
+    e.ok = Tr(L"Ativar", L"Turn On");
+    e.no = Tr(L"Agora não", L"Not Now");
+    e.act = [] { InviteAnswer(INVITE_YES); };
+    e.refuse = [] { InviteAnswer(INVITE_NO); };
+    e.ms = 30000;
+    g_island.Publish(std::move(e), GetTickCount64());
+    IslandUpdate(true);
+    SetTimer(g_ctl, TIMER_INVITE, 5000, nullptr);
+}
+
+// Ficou alguns segundos à vista: conta como visto, mesmo sem resposta.
+static void InviteShown() {
+    KillTimer(g_ctl, TIMER_INVITE);
+    if (S.invite == INVITE_NONE && I.view == IslandView::Event && g_island.now && g_island.now->group == L"invite")
+        InviteSave(INVITE_SEEN);
+}
+
 static void NoticeSleep() {
     g_rules.Sleep();
     NoticeFlush();
 }
 
 static void NoticeWake() {
-    g_rules.Wake(GetTickCount64());
+    ULONGLONG t = GetTickCount64();
+    g_rules.Wake(t);
+    g_notes.quietUntil = t + kWakeQuiet;
+    NotesAbsorb();
     NoticeFlush();
 }
 
@@ -7976,10 +8801,13 @@ static void NoticeVisibility() {
                 g_heldLow = e;
             return e.kind != Notice::User;
         }, t);
-    } else if (g_heldLow) {
-        if (IslandOn() && !g_rules.plugged)
-            g_island.Publish(std::move(*g_heldLow), t);
-        g_heldLow.reset();
+    } else {
+        if (g_heldLow) {
+            if (IslandOn() && !g_rules.plugged)
+                g_island.Publish(std::move(*g_heldLow), t);
+            g_heldLow.reset();
+        }
+        NotesAbsorb();  // o que chegou na tela cheia ou bloqueada fica só na central
     }
 }
 
@@ -8008,6 +8836,7 @@ static void SensesApply() {
         g_rules.haveOutput = g_rules.haveLink = false;
         g_rules.drives.clear();
     }
+    NotesApply();
     NoticeFlush();
 }
 
@@ -8015,6 +8844,7 @@ static void SensesApply() {
 static void SensesStop() {
     if (g_ctl)
         KillTimer(g_ctl, TIMER_NOTICE);
+    NotesStop();
     g_btWatching = false;
     try {
         g_calls.watchDevices(false);
@@ -8174,6 +9004,9 @@ static LRESULT IslandProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 KillTimer(g_ctl, TIMER_ISLAND_HOVER);
                 g_island.Expand(true, t);
                 IslandUpdate(false);
+            } else if (I.view == IslandView::Event && g_island.now && (!g_island.now->cards.empty() || g_island.now->ok)) {
+                if (int i = IslandHit(IslandPoint(l)); i >= 0 && I.regs[i].click)
+                    RunLater(I.regs[i].click);
             } else if (I.view == IslandView::Event) {
                 if (int i = IslandHit(IslandPoint(l)); i >= 0 && I.regs[i].click)
                     RunLater(I.regs[i].click);  // o botão do aviso
@@ -8210,7 +9043,7 @@ static void CreateIsland() {
     I.top = (int)(kIslandTop * g_scale + .5f);
     I.W = (int)((kIslandCard + 40) * g_scale);
     I.W += (monW - I.W) & 1;
-    I.H = I.top + (int)((kIslandCardH + 16) * g_scale);
+    I.H = I.top + (int)((std::max(kIslandCardH, kNoteTall) + 16) * g_scale);
     I.pos = {g_mon.left + (monW - I.W) / 2, g_mon.top};
     RECT r{I.pos.x, I.pos.y, I.pos.x + I.W, I.pos.y + I.H};
     I.win = MakeWindow(L"MacUI.Island", SafeProc<PlainProc>, kOverlayEx | WS_EX_LAYERED | WS_EX_TRANSPARENT, WS_POPUP, r);
@@ -8271,7 +9104,7 @@ static void CreateIsland() {
 
 static void DestroyIsland() {
     if (g_ctl)
-        for (UINT id : {TIMER_ISLAND, TIMER_ISLAND_HOVER, TIMER_ISLAND_SHAPE})
+        for (UINT id : {TIMER_ISLAND, TIMER_ISLAND_HOVER, TIMER_ISLAND_SHAPE, TIMER_NOTE_WIPE})
             KillTimer(g_ctl, id);
     HWND win = I.win, input = I.input;
     if (I.target)
@@ -8496,6 +9329,7 @@ std::deque<AppPtr> g_iconQueue;
 constexpr float kStartW = 668, kStartMin = 560, kStartMax = 860, kCell = 104, kCellH = 97, kSpotW = 620;
 
 static bool StartOpen() { return N.p.Open(); }
+static HWND StartWindow() { return N.p.win.hwnd; }
 
 // Os widgets saem de cena enquanto um painel ocupa o lugar deles.
 static void UpdateWidgetVisibility() {
@@ -9973,6 +10807,7 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     if (tick % 3 == 1)
                         CheckTrash(false);
                     CheckSchedule();
+                    NoteInvite();
                     break;
                 }
                 case TIMER_CLOCK:
@@ -10027,6 +10862,20 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 case TIMER_NOTICE:
                     KillTimer(h, TIMER_NOTICE);
                     NoticeFlush();
+                    break;
+                case TIMER_NOTE:
+                    KillTimer(h, TIMER_NOTE);
+                    g_noteDue = false;
+                    NoteRefresh();
+                    break;
+                case TIMER_NOTE_AGAIN:
+                    NoteAgain();
+                    break;
+                case TIMER_NOTE_WIPE:
+                    IslandWipe();
+                    break;
+                case TIMER_INVITE:
+                    InviteShown();
                     break;
                 case TIMER_SYS:
                     if (Q.page == PAGE_BATTERY)

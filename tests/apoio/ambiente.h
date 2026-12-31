@@ -38,6 +38,11 @@ struct Central {
     WifiLink rede;
     AudioEnd saida;
     std::map<wchar_t, std::wstring> unidades;  // as removíveis com volume, e o nome de cada uma
+    // Uma central de notificações de mentira: a do Windows nunca é lida nem mudada.
+    NoteList avisos;  // o que a leitura vai dizer
+    std::vector<uint32_t> dispensados;
+    std::atomic<int> leiturasAvisos, pedidosAcesso, vigiaAvisos;
+    std::atomic<bool> presente;  // há alguém olhando, sem Não Perturbe
 };
 
 inline Central& C() {
@@ -82,6 +87,11 @@ inline void SistemaFalso() {
     C().rede = {true, L"Rede de exemplo"};
     C().saida = {L"caixas", L"Alto-falantes"};
     C().unidades.clear();
+    C().avisos = NoteList();
+    C().avisos.access = NoteList::Allowed;
+    C().dispensados.clear();
+    C().leiturasAvisos = C().pedidosAcesso = C().vigiaAvisos = 0;
+    C().presente = false;
     g_calls = {{Ler<PART_WIFI>, Ler<PART_NETWORKS>, Ler<PART_BT>, Ler<PART_DEVICES>, Ler<PART_AIR>, Ler<PART_QUIET>, Ler<PART_BRIGHT>, Ler<PART_SOUND>,
                 Ler<PART_MEDIA>},
                [](bool on) { C().wifi = on; },
@@ -115,7 +125,35 @@ inline void SistemaFalso() {
                        return false;
                    nome = i->second;
                    return true;
-               }};
+               },
+               [](const std::set<uint32_t>& conhecidas, bool pedir, bool conteudo) {
+                   std::lock_guard l(C().trava);
+                   C().leiturasAvisos++;
+                   C().pedidosAcesso += pedir;
+                   NoteList r;
+                   r.access = C().avisos.access;
+                   r.quiet = C().avisos.quiet;
+                   if (r.access != NoteList::Allowed)
+                       return r;
+                   for (auto& a : C().avisos.items) {
+                       NoteItem& n = r.items.emplace_back();
+                       n.id = a.id;
+                       if (conhecidas.contains(a.id))
+                           continue;  // como a de verdade: das conhecidas, só o número
+                       n = a;
+                       if (!conteudo)
+                           n.title.clear(), n.text.clear();
+                   }
+                   return r;
+               },
+               [](uint32_t id) {
+                   std::lock_guard l(C().trava);
+                   C().dispensados.push_back(id);
+                   std::erase_if(C().avisos.items, [id](const NoteItem& n) { return n.id == id; });
+                   return true;
+               },
+               [](bool on) { C().vigiaAvisos = on; },
+               []() { return C().presente.load(); }};
 }
 
 // Padrões do mod mais as opções dos testes.

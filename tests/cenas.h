@@ -253,6 +253,97 @@ inline void Ilha() {
     SemIlha();
 }
 
+// Notificações e perguntas da ilha, com apps, nomes e textos inventados. Passam pelo mesmo
+// caminho de uma leitura da central de notificações.
+inline void Notificacoes() {
+    Y = ficticio::Sistema();
+    RECT area{g_mon.right / 2 - Px(230), 0, g_mon.right / 2 + Px(230), Px(250)};
+    SemIlha();
+    S.notes = L"on";
+    auto nota = [](uint32_t id, const wchar_t* aumid, const wchar_t* app, const wchar_t* titulo, const wchar_t* texto) {
+        NoteItem n;
+        n.id = id;
+        n.aumid = aumid;
+        n.app = app;
+        n.title = titulo;
+        n.text = texto;
+        return n;
+    };
+    const PCWSTR correio = Tr(L"Correio", L"Mail"), agenda = Tr(L"Agenda", L"Calendar"), clima = Tr(L"Clima", L"Weather");
+    const PCWSTR ana = L"Ana Exemplo", bia = L"Bia Exemplo";
+    auto carta = [&](uint32_t id, const wchar_t* de, const wchar_t* texto) { return nota(id, L"Exemplo.Correio", correio, de, texto); };
+    auto reuniao = [&](uint32_t id) {
+        return nota(id, L"Exemplo.Agenda", agenda, Tr(L"Reunião de exemplo", L"Example meeting"), Tr(L"Hoje às 15:00, sala fictícia", L"Today at 3 PM, made-up room"));
+    };
+    auto chuva = [&](uint32_t id) {
+        return nota(id, L"Exemplo.Clima", clima, Tr(L"Chuva à tarde", L"Rain this afternoon"), Tr(L"Cidade de Exemplo, 18 graus", L"Example City, 64 degrees"));
+    };
+    auto avisos = [&](PCWSTR arquivo, std::initializer_list<NoteItem> itens, int mouse = -1) {
+        g_notes = {};
+        g_notes.baseline = false;
+        NoteList l;
+        l.access = NoteList::Allowed;
+        l.items = itens;
+        NotesArrived(l, g_noteTurn);
+        if (mouse >= 0) {
+            I.hot = mouse;
+            IslandUpdate(true);
+        }
+        if (arquivo)
+            Fotografar(arquivo, {area});
+        I.hot = -1;
+        if (arquivo)
+            SemIlha();
+    };
+    const PCWSTR oi = Tr(L"Vamos almoçar amanhã?", L"Lunch tomorrow?");
+    const PCWSTR longo = Tr(L"Este é um texto de exemplo, inventado para ocupar mais de duas linhas do aviso e terminar em reticências sem passar da borda de baixo do cartão da ilha.",
+                            L"This is an example message, made up to take more than two lines of the notice and end with an ellipsis without going past the bottom edge of the island card.");
+
+    avisos(L"ilha_nota", {carta(1, ana, oi)});
+    avisos(L"ilha_nota_mouse", {carta(1, ana, oi)}, 0);  // o mouse sobre o botão de dispensar
+    avisos(L"ilha_nota_longa", {carta(1, Tr(L"Um assunto de exemplo comprido demais para caber numa linha só", L"An example subject far too long to fit on a single line"), longo)});
+    avisos(L"ilha_nota_so_titulo", {carta(1, Tr(L"Cópia concluída", L"Copy finished"), L"")});
+    avisos(L"ilha_nota_sem_identidade", {nota(1, L"", L"", Tr(L"Tarefa terminada", L"Task finished"), Tr(L"Um programa antigo de exemplo", L"An old example program"))});
+    avisos(L"ilha_nota_direita_esquerda", {nota(1, L"Exemplo.Correio", L"بريد", L"صديق خيالي", L"هذه رسالة مثال طويلة بما يكفي لتأخذ سطرين في البطاقة، وهي مكتوبة من اليمين إلى اليسار.")});
+    avisos(L"ilha_notas_um_app",
+           {carta(1, ana, oi), carta(2, bia, Tr(L"Segue o arquivo de exemplo", L"Here is the example file")), carta(3, ana, Tr(L"Pode ser ao meio-dia", L"Noon works")),
+            carta(4, bia, Tr(L"Obrigado!", L"Thank you!")), carta(5, ana, longo)});
+    avisos(L"ilha_notas_varios_apps", {reuniao(1), carta(2, bia, oi), chuva(3), carta(4, ana, longo), nota(5, L"", L"", Tr(L"Tarefa terminada", L"Task finished"), L"")}, 3);
+    S.hideContent = true;
+    avisos(L"ilha_nota_escondida", {carta(1, ana, oi)});
+    avisos(L"ilha_notas_escondidas", {carta(1, ana, oi), carta(2, bia, oi), carta(3, ana, oi)});
+    avisos(L"ilha_notas_escondidas_apps", {reuniao(1), carta(2, bia, oi), carta(3, ana, oi), chuva(4)});
+    S.hideContent = false;
+
+    // As duas perguntas.
+    S.notes = L"invite";
+    S.invite = INVITE_NONE;
+    ambiente::C().presente = true;
+    g_inviteFrom = 0;
+    NoteInvite();
+    Fotografar(L"ilha_convite", {area});
+    I.hot = 0;
+    IslandUpdate(true);
+    Fotografar(L"ilha_convite_mouse", {area});
+    I.hot = -1;
+    ambiente::C().presente = false;
+    SemIlha();
+    NoteDenied();
+    Fotografar(L"ilha_sem_acesso", {area});
+    SemIlha();
+
+    // Um painel aberto fica por cima do cartão, sem se misturar.
+    S.notes = L"on";
+    avisos(nullptr, {reuniao(1), carta(2, bia, oi), chuva(3)});
+    ToggleControl(PAGE_MAIN, B_CONTROL);
+    ambiente::Esperar(30);
+    Fotografar(L"ilha_notas_com_central", {area, Area(Q.p)});
+    FecharTudo();
+    g_notes = {};
+    S.notes = L"invite";
+    SemIlha();
+}
+
 inline void Todas() {
     Y = ficticio::Sistema();
     HWND app = ambiente::JanelaDeExemplo(Tr(L"Planilha de exemplo", L"Example sheet"));
@@ -401,6 +492,7 @@ inline void Todas() {
     DestroyWindow(app);
     Barra(Tr(L"Navegador", L"Browser"));
     Ilha();
+    Notificacoes();
 }
 
 // `tela`: "1366x768@96"

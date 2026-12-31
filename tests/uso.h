@@ -236,6 +236,54 @@ inline void Ilha() {
     falso::S().volume = 58;
 }
 
+// As notificações, na interface de verdade: a janela de aviso faz a ilha ler a central (de
+// mentira), o mouse alcança o cartão inteiro e o botão dispensa só aquela.
+inline void Notificacoes() {
+    Fechar();
+    Sleep(1800);
+    falso::Definir("islandNotifications", "on");
+    WhTool_ModSettingsChanged();
+    Confere(Ate(3000, [] { return ambiente::C().vigiaAvisos == 1 && ambiente::C().leiturasAvisos > 0; }), "as notificações ligadas não começaram a vigiar");
+    HWND app = FindWindowW(L"MacUI.Teste.App", nullptr);
+    On("aviso", [&] {
+        {
+            std::lock_guard l(ambiente::C().trava);
+            NoteItem& n = ambiente::C().avisos.items.emplace_back();
+            n.id = 1;
+            n.aumid = L"Exemplo.Correio";
+            n.app = L"Correio de exemplo";
+            n.title = L"Ana Exemplo";
+            n.text = L"Texto inventado";
+        }
+        ToastWindow(app, true);
+    });
+    Confere(Ate(2000, [] { return I.view == IslandView::Event && g_island.now && !g_island.now->cards.empty(); }), "a notificação não apareceu na ilha");
+    Sleep(600);
+    On("cartao", [&] {
+        ToastWindow(app, false);
+        RECT r;
+        GetWindowRect(I.input, &r);
+        Confere(r.right - r.left == (int)(kIslandCard * g_scale + .5f) && r.bottom - r.top == (int)(I.size.height * g_scale + .5f),
+                "a janela do mouse não chegou ao tamanho do cartão: %ld x %ld", r.right - r.left, r.bottom - r.top);
+        Confere(I.regs.size() == 2, "o cartão tem %zu áreas", I.regs.size());
+        if (I.regs.size() != 2)
+            return;
+        const Rect& b = I.regs[0].r;
+        const Rect& l = I.layers[I.front].rect;
+        POINT p{(LONG)(l.left + (b.left + b.right) / 2 * g_scale) - (r.left - I.pos.x), (LONG)(l.top + (b.top + b.bottom) / 2 * g_scale) - (r.top - I.pos.y)};
+        SendMessageW(I.input, WM_LBUTTONDOWN, 0, MAKELPARAM(p.x, p.y));
+        SendMessageW(I.input, WM_LBUTTONUP, 0, MAKELPARAM(p.x, p.y));
+    });
+    Confere(Ate(2000, [] { return !g_island.Find(L"note") && ambiente::C().dispensados.size() == 1; }), "o botão não dispensou a notificação");
+    falso::Definir("islandNotifications", "off");
+    WhTool_ModSettingsChanged();
+    Confere(Ate(3000, [] { return ambiente::C().vigiaAvisos == 0; }), "desligadas, continuaram vigiando");
+    falso::Definir("islandNotifications", "on");  // a saída do mod precisa desfazer
+    WhTool_ModSettingsChanged();
+    Confere(Ate(3000, [] { return ambiente::C().vigiaAvisos == 1; }), "religadas, não voltaram a vigiar");
+    Fechar();
+}
+
 inline void Volume() {
     Fechar();
     Sleep(1800);  // o aviso anterior já saiu
@@ -390,6 +438,7 @@ inline int Rodar(const wchar_t* mod) {
     Teclas();
     Volume();
     Ilha();
+    Notificacoes();
     Fixados();
 
     Recursos base{};
@@ -443,6 +492,7 @@ inline int Rodar(const wchar_t* mod) {
     fprintf(stderr, "  encerrou em %llu ms\n", GetTickCount64() - t0);
     Confere(!IsWindow(controle), "a janela de controle continuou viva");
     auto& av = falso::A();
+    Confere(!ambiente::C().vigiaAvisos && !g_noteWatching, "a vigia das notificações continuou ligada");
     Confere(!av.sessao && !ambiente::C().vigiaMidia && !ambiente::C().vigiaAparelhos, "avisos da ilha sem desfazer: sessão %d, mídia %d, aparelhos %d", av.sessao,
             ambiente::C().vigiaMidia.load(), ambiente::C().vigiaAparelhos.load());
     Confere(!av.energia && !av.rede && !av.aparelhos && av.volume.empty() && av.saida.empty() && !ambiente::C().vigias,

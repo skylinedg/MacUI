@@ -56,6 +56,7 @@
 #include <wlanapi.h>
 #include <wtsapi32.h>
 
+#include <winrt/Windows.ApplicationModel.h>
 #include <winrt/Windows.ApplicationModel.DataTransfer.h>
 #include <winrt/Windows.Data.Json.h>
 #include <winrt/Windows.Devices.Enumeration.h>
@@ -66,6 +67,8 @@
 #include <winrt/Windows.Foundation.Numerics.h>
 #include <winrt/Windows.Graphics.DirectX.h>
 #include <winrt/Windows.Media.Control.h>
+#include <winrt/Windows.UI.Notifications.h>
+#include <winrt/Windows.UI.Notifications.Management.h>
 #include <winrt/Windows.Storage.h>
 #include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Windows.System.Threading.h>

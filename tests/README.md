@@ -13,7 +13,7 @@ roda só os casos.
 
 | Parte | O que faz |
 | --- | --- |
-| `casos` | Confere busca, datas, calendário, opções, leituras da Central, avisos do Windows, relógio, aviso de versão nova e a ilha dinâmica (fila, janelas, mídia, barra e as regras dos avisos de Bluetooth, energia, USB, Wi-Fi, som e brilho), chamando as funções do mod, em português e inglês |
+| `casos` | Confere busca, datas, calendário, opções, leituras da Central, avisos do Windows, relógio, aviso de versão nova e a ilha dinâmica (fila, janelas, mídia, barra, as regras dos avisos de Bluetooth, energia, USB, Wi-Fi, som e brilho e as notificações), chamando as funções do mod, em português e inglês |
 | `imagens` | Desenha as telas em 1366x768 a 100% e 2560x1600 a 150%, claro e escuro, e compara com `referencia/` |
 | `uso` | Roda a interface de verdade em uma área de trabalho que não aparece: tecla Windows, atalhos, volume, ilha dinâmica, painéis, menus, mudança de resolução e de tema, vazamentos e a volta da barra de tarefas |
 
@@ -46,6 +46,10 @@ conexões, trocas de carregador, repouso e atrasos sem esperar. As fontes (vigia
 carga, Wi-Fi, saída de som e unidades) são chamadas por `g_calls` e, nos testes, respondem com o
 que o caso preparar em `ambiente::C()`. Nenhum aparelho, rede ou unidade de verdade é lido.
 
+As notificações também: a central é de mentira, com textos inventados, e a janela de aviso do
+Windows é uma janela qualquer do teste. **Nenhum teste, prova ou imagem lê, escreve ou guarda
+notificações de verdade.**
+
 ## Como funciona
 
 `principal.cpp` inclui o próprio `macui.wh.cpp` depois de `apoio/falso.h`, que troca por
@@ -66,6 +70,8 @@ desfoque. O Direct3D roda pelo WARP, para o resultado ser igual em qualquer plac
 - As partes que só existem injetadas (barra de título dos apps, painéis do ShellHost).
 - As vigias de verdade dos avisos: conectar um fone, ligar um pendrive, as teclas de brilho e o
   repouso de verdade só podem ser conferidos no computador.
+- A leitura da central de notificações do Windows, a permissão dela e a janela de aviso de
+  verdade: só no computador.
 - O instalador (veja `verificar.ps1`) e a instalação de verdade.
 - As referências dependem das fontes do Windows 11 (Segoe UI Variable e Segoe Fluent
   Icons).

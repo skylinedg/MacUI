@@ -408,6 +408,10 @@ inline BOOL WINAPI SystemParametersInfoW_(UINT a, UINT b, PVOID c, UINT d) {
         *(BOOL*)c = S().animacoes;
         return TRUE;
     }
+    if (a == SPI_GETMESSAGEDURATION) {
+        *(ULONG*)c = 5;
+        return TRUE;
+    }
     if (a == SPI_GETDESKWALLPAPER) {
         if (b)
             *(WCHAR*)c = 0;
