@@ -143,6 +143,84 @@ inline void Ilha() {
     g_island.Dismiss(GetTickCount64());
     IslandUpdate(true);
 
+    // Os avisos do sistema, com o texto que as regras escrevem e nomes inventados.
+    auto aviso = [&](PCWSTR arquivo, auto&& preparar, int mouse = -1) {
+        NoticeRules r;
+        r.Bluetooth({BtSignal::Listed, false}, 0);
+        preparar(r);
+        if (r.out.empty())
+            return;
+        g_island.Publish(std::move(r.out.back()), GetTickCount64());
+        IslandUpdate(true);
+        if (mouse >= 0) {
+            I.hot = mouse;
+            IslandUpdate(true);
+        }
+        Fotografar(arquivo, {area});
+        I.hot = -1;
+        g_island.Dismiss(GetTickCount64());
+        IslandUpdate(true);
+    };
+    auto aparelho = [](NoticeRules& r, PCWSTR nome_, PCWSTR icone, bool desligar, int carga) {
+        BtSignal s{BtSignal::Added, false, L"a"};
+        s.on = s.paired = true;
+        s.container = GUID{1};
+        s.name = nome_;
+        s.glyph = icone;
+        r.Bluetooth(s, 1000);
+        if (desligar) {
+            r.out.clear();
+            BtSignal d{BtSignal::Updated, false, L"a"};
+            d.on = false;
+            r.Bluetooth(d, 2000);
+            r.Advance(2000 + kBtHold);
+        }
+        if (!r.out.empty())
+            r.out.back().level = carga;
+    };
+    const PCWSTR fone = Tr(L"Fone de exemplo", L"Example headphones");
+    aviso(L"ilha_aviso_fone", [&](NoticeRules& r) { aparelho(r, fone, L"\uE7F6", false, 72); });
+    aviso(L"ilha_aviso_fone_sem_bateria", [&](NoticeRules& r) { aparelho(r, fone, L"\uE7F6", false, -1); });
+    aviso(L"ilha_aviso_desconectado", [&](NoticeRules& r) { aparelho(r, Tr(L"Mouse de exemplo", L"Example mouse"), L"\uE962", true, -1); });
+    aviso(L"ilha_aviso_nome_longo", [&](NoticeRules& r) {
+        aparelho(r, Tr(L"Teclado de exemplo com um nome que não cabe no aviso", L"Example keyboard with a name too long for the notice"), L"\uE92E", false, 100);
+    });
+    aviso(L"ilha_aviso_carregador", [](NoticeRules& r) {
+        r.Power(64, false, 0);
+        r.Power(64, true, 10000);
+    });
+    aviso(L"ilha_aviso_bateria", [](NoticeRules& r) {
+        r.Power(64, true, 0);
+        r.Power(64, false, 10000);
+    });
+    aviso(L"ilha_aviso_bateria_fraca", [](NoticeRules& r) {
+        r.Power(30, false, 0);
+        r.Power(20, false, 10000);
+    });
+    auto unidade = [](NoticeRules& r) { r.DriveIn(L'E', Tr(L"Pendrive de exemplo", L"Example drive"), 1000); };
+    aviso(L"ilha_aviso_unidade", unidade);
+    aviso(L"ilha_aviso_unidade_mouse", unidade, 0);
+    aviso(L"ilha_aviso_wifi", [](NoticeRules& r) {
+        r.Link({false}, 0);
+        r.Link({true, Tr(L"Rede de exemplo", L"Example network")}, 1000);
+        r.Advance(1000 + kLinkUp);
+    });
+    aviso(L"ilha_aviso_sem_wifi", [](NoticeRules& r) {
+        r.Link({true, Tr(L"Rede de exemplo", L"Example network")}, 0);
+        r.Link({false}, 1000);
+        r.Advance(1000 + kLinkDown);
+    });
+    aviso(L"ilha_aviso_saida", [](NoticeRules& r) {
+        r.Output({L"a", Tr(L"Alto-falantes", L"Speakers")}, 0);
+        r.Output({L"b", Tr(L"Monitor de exemplo", L"Example monitor"), {}, L"\uE7F4"}, 1000);
+        r.Advance(1000 + kOutputSettle);
+    });
+    g_brightShown = 70;
+    IslandIndicator(L"brightness");
+    Fotografar(L"ilha_brilho", {area});
+    g_island.Dismiss(GetTickCount64());
+    IslandUpdate(true);
+
     cartao(L"ilha_expandida");
     g_island.Expand(true, GetTickCount64());
     IslandUpdate(true);
@@ -280,6 +358,9 @@ inline void Todas() {
     ShowOsd();
     Fotografar(L"volume_mudo", {Area(g_osd)});
     B.muted = false;
+    g_brightShown = 70;
+    ShowOsd(true);
+    Fotografar(L"brilho", {Area(g_osd)});
     FecharTudo();
 
     ConfirmPower(false);
