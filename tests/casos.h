@@ -1063,6 +1063,138 @@ CASO(dock_nao_espera_para_sempre) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+// Animações pelo compositor
+
+// O Iniciar como o compositor o mostra.
+static imagem::Imagem Retrato() {
+    compositor::Quadro q;
+    q.tela = compositor::Fundo(g_mon.right - g_mon.left, g_mon.bottom - g_mon.top, false);
+    q.desfoque = 27 * g_scale;
+    q.Janela(N.p.win, 0);
+    return q.tela;
+}
+
+// Um Dock que se esconde, com os movimentos ligados.
+struct ComDockAnimado : ComIlha {
+    ComDockAnimado() {
+        falso::S().animacoes = true;
+        S.dockMode = L"autohide";
+        UpdateDockVisibility();
+        ambiente::Esperar(600);
+    }
+    ~ComDockAnimado() { falso::S().animacoes = false; }
+};
+static void Mostrar(bool sim) {
+    D.inside = sim;
+    UpdateDockVisibility();
+    DockLayout();
+}
+static bool DockParado() { return !D.sliding && !D.magging && !(g_frameRun & 1) && !KillTimer(g_ctl, TIMER_SLIDE); }
+
+CASO(dock_desliza_e_volta_no_meio) {
+    ComDockAnimado ui;
+    CONFERE(!D.sliding && D.slide == 1);
+    int faixa = D.hitRect.bottom - D.hitRect.top;
+    CONFERE(faixa <= (int)ceilf(2 * g_scale) && D.hitRect.bottom == g_mon.bottom);  // oculto, só a beirada
+    D.mouseX = -10000;  // nenhum ícone sob o mouse
+    Mostrar(true);
+    CONFERE(D.sliding);
+    ambiente::Esperar(600);
+    CONFERE(DockParado() && D.slide == 0);
+    RECT inteiro = D.hitRect;
+    CONFERE(inteiro.bottom - inteiro.top > faixa * 10);
+    Mostrar(false);
+    ambiente::Esperar(30);
+    CONFERE(D.sliding && D.slide > 0 && D.slide < 1);
+    float onde = SlideNow();
+    Mostrar(true);  // voltou no meio: parte de onde estava
+    CONFERE(D.sliding && fabsf(D.slideFrom - onde) < .1f);
+    ambiente::Esperar(600);
+    CONFERE(DockParado() && D.slide == 0 && EqualRect(&D.hitRect, &inteiro));
+    Mostrar(false);
+    ambiente::Esperar(600);
+    CONFERE(DockParado() && D.slide == 1 && D.hitRect.bottom - D.hitRect.top == faixa);
+}
+
+CASO(dock_amplia_nos_quadros) {
+    ComDockAnimado ui;
+    D.mouseX = -10000;
+    Mostrar(true);
+    ambiente::Esperar(600);
+    auto& it = *D.items[D.items.size() / 2];
+    float base = it.w;
+    LONG topo = D.hitRect.top;
+    Mostrar(false);
+    ambiente::Esperar(600);
+    D.mouseX = it.x + it.w / 2;
+    Mostrar(true);
+    CONFERE(g_frameRun & 1);  // os quadros só enquanto algo se anima
+    ambiente::Esperar(800);
+    CONFERE(DockParado() && D.mag == 1);
+    CONFERE(it.w > base * 1.2f && D.hitRect.top < topo);  // a área clicável acompanha o desenho
+    Mostrar(false);
+    ambiente::Esperar(800);
+    CONFERE(DockParado() && D.mag == 0 && D.slide == 1);
+}
+
+CASO(iniciar_rola_sem_redesenhar) {
+    ComIlha ui;
+    falso::S().animacoes = true;
+    ToggleStart(false);
+    ambiente::Esperar(300);
+    N.all = true;
+    static int desenhos;
+    desenhos = 0;
+    N.p.paint = [](Canvas& c) {
+        desenhos++;
+        PaintStart(c);
+    };
+    KillTimer(N.p.win.hwnd, 1);  // o cursor piscando também redesenha
+    N.p.Paint();
+    CONFERE(N.limit > 300 && N.p.roll.port && N.p.roll.thumb.vis.IsVisible());
+    float topo = N.p.roll.sheet.Offset().y, barra = N.p.roll.thumb.vis.Offset().y;
+    desenhos = 0;
+    ScrollTo(96);
+    CONFERE(g_frameRun & 1);
+    ambiente::Esperar(600);
+    CONFERE(N.scroll == 96 && !(g_frameRun & 1));
+    IGUAL(desenhos, 0);  // a folha se moveu, nada foi redesenhado
+    CONFERE(N.p.roll.sheet.Offset().y == topo - roundf(96 * g_scale));
+    CONFERE(N.p.roll.thumb.vis.Offset().y > barra);
+    auto movido = Retrato();
+    N.p.Paint();
+    CONFERE(imagem::Comparar(movido, Retrato()).maior <= 7);  // rolar e redesenhar dão o mesmo
+    topo = N.p.roll.sheet.Offset().y + roundf(96 * g_scale);
+    // O clique cai no item que está na tela agora.
+    int alvo = -1;
+    for (int i = 0; i < (int)N.p.regs.size(); i++) {
+        auto& r = N.p.regs[i];
+        if (r.rolls && r.r.top - N.p.slid > N.p.roll.view.top + 40 && r.r.bottom - N.p.slid < N.p.roll.view.bottom - 40) {
+            alvo = i;
+            break;
+        }
+    }
+    CONFERE(alvo >= 0);
+    N.p.mx = (N.p.regs[alvo].r.left + N.p.regs[alvo].r.right) / 2;
+    N.p.my = (N.p.regs[alvo].r.top + N.p.regs[alvo].r.bottom) / 2 - N.p.slid;
+    IGUAL(N.p.Hit(), alvo);
+    // Fora do recorte, o que está na folha não responde.
+    N.p.my = N.p.roll.view.top - 2;
+    for (int i = 0; i < (int)N.p.regs.size(); i++)
+        CONFERE(!N.p.regs[i].rolls || !N.p.Over(N.p.regs[i]));
+    // Longe: a folha é redesenhada algumas vezes, não a cada quadro.
+    N.p.mx = N.p.my = -1;
+    desenhos = 0;
+    ScrollTo(N.limit);
+    ambiente::Esperar(800);
+    CONFERE(N.scroll == N.limit && desenhos >= 1 && desenhos < 12);
+    falso::S().animacoes = false;
+    ScrollTo(0);  // sem movimento, vai de uma vez
+    CONFERE(N.scroll == 0 && !(g_frameRun & 1));
+    CloseStart();
+}
+
+////////////////////////////////////////////////////////////////////////////////
 // Ilha dinâmica: os avisos na interface
 
 CASO(ilha_volume_pelas_teclas) {

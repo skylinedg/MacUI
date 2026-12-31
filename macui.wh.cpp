@@ -1207,8 +1207,9 @@ struct Theme {
 
 enum { WM_APP_STOP = WM_APP + 1, WM_APP_REBUILD, WM_APP_APPBAR, WM_APP_RUN, WM_APP_WEATHER, WM_APP_REFRESH, WM_APP_TRASH, WM_APP_SYS, WM_APP_HOTKEY, WM_APP_ICONS, WM_APP_DONE,
        WM_APP_ISLAND, WM_APP_SOUND, WM_APP_NET, WM_APP_BLUETOOTH, WM_APP_RADIO, WM_APP_MEDIA,  // os cinco últimos: avisos do Windows
-       WM_APP_NEWS };  // o que outra thread descobriu para a ilha
-enum { TIMER_STATUS = 1, TIMER_WINDOWS, TIMER_ANIM, TIMER_GUARD, TIMER_REBUILD, TIMER_OSD, TIMER_SYS, TIMER_CLOCK, TIMER_NET, TIMER_RECHECK,
+       WM_APP_NEWS,     // o que outra thread descobriu para a ilha
+       WM_APP_FRAME };  // um quadro novo, enquanto o Dock se amplia ou o Iniciar rola
+enum { TIMER_STATUS = 1, TIMER_WINDOWS, TIMER_SLIDE, TIMER_GUARD, TIMER_REBUILD, TIMER_OSD, TIMER_SYS, TIMER_CLOCK, TIMER_NET, TIMER_RECHECK,
        TIMER_ISLAND, TIMER_ISLAND_HOVER, TIMER_ISLAND_SHAPE, TIMER_NOTICE,
        TIMER_NOTE, TIMER_NOTE_AGAIN, TIMER_NOTE_WIPE, TIMER_INVITE, TIMER_APPS };
 
@@ -4366,6 +4367,17 @@ static void CreateBar() {
 ////////////////////////////////////////////////////////////////////////////////
 // Dock
 
+static double Millis() {
+    static const double hz = [] {
+        LARGE_INTEGER f;
+        QueryPerformanceFrequency(&f);
+        return f.QuadPart / 1000.0;
+    }();
+    LARGE_INTEGER n;
+    QueryPerformanceCounter(&n);
+    return n.QuadPart / hz;
+}
+
 enum class Kind { Start, App, Sep, Trash };
 
 struct DockItem {
@@ -4395,6 +4407,9 @@ struct Dock {
     int hot = -1, tipFor = -1;
     bool inside = false, trashFull = false, appbar = false;
     float mouseX = 0, mag = 0, slide = 0, slideTo = 0;  // slide: 0 visível, 1 oculto
+    float slideFrom = 0;          // de onde a animação em curso partiu
+    double slideAt = 0, magAt = 0;  // quando ela começou; quando foi o último quadro da ampliação
+    bool sliding = false, magging = false;
     float left = 0, width = 0;
     float fit = 1;  // encolhe os ícones quando eles não cabem na largura da tela
     int W = 0, H = 0;
@@ -4445,6 +4460,159 @@ static void DrawItem(DockItem& it) {
 }
 
 static void DockLayout();
+static bool ReduceMotion();
+
+////////////////////////////////////////////////////////////////////////////////
+// Animações do Dock
+//
+// Esconder e mostrar é uma animação do compositor, que roda na taxa da tela sem a interface.
+// A interface conhece a curva e sabe onde o Dock está sem perguntar, para mover a área que
+// recebe o mouse. A ampliação (como a rolagem do Iniciar) é calculada pela interface a cada
+// quadro do compositor, avisada por uma thread que só existe enquanto algo se anima.
+
+constexpr double kSlideMs = 380;
+static const winrt::Windows::Foundation::Numerics::float2 kSlideEase1{.12f, .87f}, kSlideEase2{.5f, 1};
+
+// A mesma curva de Bézier que o compositor segue: quanto do caminho já foi feito em `t`.
+static float SlideEase(float t) {
+    auto at = [](float u, float a, float b) { return 3 * (1 - u) * (1 - u) * u * a + 3 * (1 - u) * u * u * b + u * u * u; };
+    float lo = 0, hi = 1;
+    for (int i = 0; i < 20; i++) {
+        float mid = (lo + hi) / 2;
+        (at(mid, kSlideEase1.x, kSlideEase2.x) < t ? lo : hi) = mid;
+    }
+    return at((lo + hi) / 2, kSlideEase1.y, kSlideEase2.y);
+}
+
+static float SlideNow() {
+    if (!D.sliding)
+        return D.slideTo;
+    float t = (float)std::clamp((Millis() - D.slideAt) / kSlideMs, 0., 1.);
+    return D.slideFrom + (D.slideTo - D.slideFrom) * SlideEase(t);
+}
+
+static float SlideDistance() { return DockHeight() + DockMargin() * 2; }
+
+// Atualiza a área que recebe o mouse e marca a próxima vez que ela muda: quando o Dock passa
+// da metade do caminho e quando para.
+static void SlideStep() {
+    KillTimer(g_ctl, TIMER_SLIDE);
+    if (!D.sliding)
+        return;
+    double done = Millis() - D.slideAt;
+    D.sliding = done < kSlideMs;
+    DockLayout();
+    if (!D.sliding)
+        return;
+    double next = kSlideMs;
+    if ((D.slideFrom - .5f) * (D.slideTo - .5f) < 0) {
+        float want = (.5f - D.slideFrom) / (D.slideTo - D.slideFrom), lo = 0, hi = 1;
+        for (int i = 0; i < 16; i++) {
+            float mid = (lo + hi) / 2;
+            (SlideEase(mid) < want ? lo : hi) = mid;
+        }
+        if (hi * kSlideMs >= done)
+            next = hi * kSlideMs;
+    }
+    SetTimer(g_ctl, TIMER_SLIDE, (UINT)std::max(next - done + 1, 1.), nullptr);
+}
+
+// Interrompida no meio do caminho, a animação nova parte de onde o Dock está.
+static void SlideTo(float to) {
+    if (D.slideTo == to)
+        return;
+    D.slideFrom = SlideNow();
+    D.slideTo = to;
+    D.sliding = !ReduceMotion();
+    if (!D.sliding) {
+        KillTimer(g_ctl, TIMER_SLIDE);
+        DockLayout();
+        return;
+    }
+    D.slideAt = Millis();
+    auto a = G->comp.CreateScalarKeyFrameAnimation();
+    a.InsertKeyFrame(1, to * SlideDistance(), G->comp.CreateCubicBezierEasingFunction(kSlideEase1, kSlideEase2));
+    a.Duration(std::chrono::milliseconds((int)kSlideMs));
+    D.body.StartAnimation(L"Offset.Y", a);
+    SlideStep();
+}
+
+// Relógio dos quadros. O número é ímpar enquanto há uma thread avisando.
+std::atomic<unsigned> g_frameRun;
+std::atomic<bool> g_framePosted;
+HANDLE g_frameThread;
+
+static DWORD WINAPI FrameThread(void* p) {
+    unsigned run = (unsigned)(UINT_PTR)p;
+    // Do Windows 11. Sem ela, DwmFlush, que também espera o próximo quadro.
+    static const auto clock = (DWORD(WINAPI*)(UINT, const HANDLE*, DWORD))GetProcAddress(
+        LoadLibraryExW(L"dcomp.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32), "DCompositionWaitForCompositorClock");
+    const HANDLE none = nullptr;  // nenhum evento próprio, mas a função exige a lista
+    int hurried = 0;
+    while (g_frameRun == run) {
+        double before = Millis();
+        if ((!clock || clock(0, &none, 100) != 0) && FAILED(DwmFlush()))
+            Sleep(8);
+        // Várias esperas seguidas sem esperar nada: não há quadros, e não é para girar à toa.
+        hurried = Millis() - before < .5 ? hurried + 1 : 0;
+        if (hurried > 8)
+            Sleep(8);
+        // Um aviso de cada vez: a interface atrasada não acumula quadros.
+        if (g_frameRun == run && !g_framePosted.exchange(true))
+            PostMessageW(g_ctl, WM_APP_FRAME, 0, 0);
+    }
+    return 0;
+}
+
+static void StopFrames() {
+    if (g_frameRun & 1)
+        ++g_frameRun;
+}
+
+static bool StartFrames() {
+    if (g_frameRun & 1)
+        return true;
+    unsigned run = ++g_frameRun;
+    if (g_frameThread)
+        CloseHandle(g_frameThread);  // a anterior sai sozinha no próximo quadro
+    g_framePosted = false;
+    g_frameThread = CreateThread(nullptr, 0, FrameThread, (void*)(UINT_PTR)run, 0, nullptr);
+    if (!g_frameThread)
+        ++g_frameRun;
+    return g_frameThread != nullptr;
+}
+
+static float MagTarget() { return D.inside && D.slideTo == 0 ? 1.f : 0.f; }
+
+// Depois de mudar o que o Dock deve mostrar: liga os quadros se a ampliação precisa andar.
+static void Magnify() {
+    if (D.mag == MagTarget())
+        return;
+    if (ReduceMotion() || !StartFrames()) {
+        D.mag = MagTarget();
+        D.magging = false;
+        DockLayout();
+    } else if (!D.magging) {
+        D.magging = true;
+        D.magAt = Millis();
+    }
+}
+
+// Um quadro da ampliação. Devolve se ela continua.
+static bool DockFrame() {
+    if (!D.magging)
+        return false;
+    double now = Millis();
+    float dt = (float)std::clamp((now - D.magAt) / 1000, 0., .05), to = MagTarget();
+    D.magAt = now;
+    D.mag += (to - D.mag) * (1 - expf(-dt * 16));
+    if (ReduceMotion() || fabsf(to - D.mag) < .004f) {
+        D.mag = to;
+        D.magging = false;
+    }
+    DockLayout();
+    return D.magging;
+}
 
 static void PaintTip() {
     int i = D.inside && !P.win.hwnd && D.mag > .3f ? D.hot : -1;
@@ -4540,7 +4708,10 @@ static void DockLayout() {
             it.dot.Offset({roundf(it.x + it.w / 2 - it.dot.Size().x / 2), roundf(bottom - padY * .5f - it.dot.Size().y / 2), 0});
         }
     }
-    D.body.Offset({0, D.slide * (H + DockMargin() * 2), 0});
+    // Durante o esconder ou mostrar quem move o corpo é o compositor.
+    D.slide = SlideNow();
+    if (!D.sliding)
+        D.body.Offset({0, D.slide * SlideDistance(), 0});
     PaintTip();
 
     // Janela que recebe o mouse: acompanha o Dock e cresce com a ampliação.
@@ -4582,31 +4753,9 @@ static void UpdateDockVisibility() {
     bool hide = g_fullscreen || g_flyoutOpen;
     if (!hide && !StartOpen() && !D.inside && !P.win.hwnd)
         hide = S.dockMode == L"autohide" || (S.dockMode == L"smart" && ForegroundCoversDock());
-    D.slideTo = hide ? 1.f : 0.f;
-    if (D.slide != D.slideTo)
-        SetTimer(g_ctl, TIMER_ANIM, USER_TIMER_MINIMUM, nullptr);
+    SlideTo(hide ? 1.f : 0.f);
+    Magnify();
     ShowWindow(D.hit, g_fullscreen ? SW_HIDE : SW_SHOWNOACTIVATE);
-}
-
-static void DockAnimate() {
-    static ULONGLONG last = 0;
-    ULONGLONG now = GetTickCount64();
-    float dt = last && now - last < 100 ? (now - last) / 1000.f : .016f;
-    last = now;
-    bool still = ReduceMotion();
-    auto step = [&](float& v, float to, float speed) {
-        v += (to - v) * (1 - expf(-dt * speed));
-        if (still || fabsf(to - v) < .004f)
-            v = to;
-        return v != to;
-    };
-    bool more = step(D.mag, D.inside && D.slideTo == 0 ? 1.f : 0.f, 16);
-    more |= step(D.slide, D.slideTo, 14);
-    DockLayout();
-    if (!more) {
-        KillTimer(g_ctl, TIMER_ANIM);
-        last = 0;
-    }
 }
 
 static void Bounce(DockItem& it) {
@@ -4992,7 +5141,6 @@ static LRESULT DockProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (!D.inside) {
             D.inside = true;
             UpdateDockVisibility();
-            SetTimer(g_ctl, TIMER_ANIM, USER_TIMER_MINIMUM, nullptr);
         }
         DockLayout();
     };
@@ -5012,7 +5160,7 @@ static LRESULT DockProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             D.inside = false;
             UpdateDockVisibility();
-            SetTimer(g_ctl, TIMER_ANIM, USER_TIMER_MINIMUM, nullptr);
+            DockLayout();
             return 0;
         }
         case WM_LBUTTONDOWN:
@@ -5147,6 +5295,8 @@ static void DestroyDock() {
         SHAppBarMessage(ABM_REMOVE, &d);
     }
     HWND hit = D.hit;
+    StopFrames();
+    KillTimer(g_ctl, TIMER_SLIDE);
     D.items.clear();
     D.win.Destroy();
     D = Dock();
@@ -5493,15 +5643,75 @@ struct Region {
     std::function<void()> click;
     std::function<void(float)> drag;  // recebe a posição horizontal, de 0 a 1
     std::function<void()> menu;
+    bool rolls = false;  // está na lista que rola
 };
 
 static void FadeOut(GlassWin& win);
 
 // Interface em modo imediato: `paint` desenha tudo e registra as áreas clicáveis.
+// Camada pequena de um painel: um retângulo, em unidades do painel, desenhado em uma superfície
+// própria, do mesmo jeito que sairia no conteúdo. Mudá-la não redesenha o painel.
+struct PanelLayer {
+    wuc::SpriteVisual vis{nullptr};
+    Surface surf;
+
+    void Show(GlassWin& win, bool above, const Rect& r, const Rect& clip, float radius, D2D1_COLOR_F color) {
+        float s = g_scale;
+        int x0 = (int)floorf(r.left * s), y0 = (int)floorf(r.top * s), x1 = (int)ceilf(r.right * s), y1 = (int)ceilf(r.bottom * s);
+        surf.Draw(x1 - x0, y1 - y0, s, [&](Canvas& c) {
+            D2D1_MATRIX_3X2_F t;
+            c.dc->GetTransform(&t);
+            c.dc->SetTransform(D2D1::Matrix3x2F::Translation(-x0 / s, -y0 / s) * *(D2D1::Matrix3x2F*)&t);
+            c.dc->PushAxisAlignedClip(clip, D2D1_ANTIALIAS_MODE_ALIASED);
+            if (radius > 0)
+                c.Fill(r, radius, color);
+            else
+                c.dc->FillRectangle(r, c.Brush(color).get());
+            c.dc->PopAxisAlignedClip();
+        });
+        if (!vis) {
+            vis = G->comp.CreateSpriteVisual();
+            vis.Brush(G->comp.CreateSurfaceBrush(surf.s));
+            if (above)
+                win.root.Children().InsertAtTop(vis);
+            else
+                win.root.Children().InsertBelow(vis, win.content);
+        }
+        auto at = win.content.Offset();
+        vis.Size({(float)(x1 - x0), (float)(y1 - y0)});
+        vis.Offset({at.x + x0, at.y + y0, 0});
+        vis.IsVisible(true);
+    }
+    void Hide() {
+        if (vis)
+            vis.IsVisible(false);
+    }
+};
+
+// A parte de um painel que rola: um recorte com uma folha maior do que ele, desenhada uma vez
+// e movida pelo compositor. Rolar dentro da folha não redesenha nada.
+struct PanelRoll {
+    wuc::ContainerVisual port{nullptr};
+    wuc::SpriteVisual sheet{nullptr};
+    wuc::CompositionRoundedRectangleGeometry cut{nullptr};
+    Surface surf;
+    PanelLayer thumb;
+    // Pedido por quem desenha o painel: `draw` põe na folha a lista como estaria na tela
+    // agora, o que cruzar a faixa pedida, e devolve a altura total dela.
+    std::function<float(Canvas&, float from, float to)> draw;
+    float *scroll = nullptr, *limit = nullptr;
+    Rect view{};
+    float at = 0, margin = 0;  // a rolagem com que a folha foi desenhada, e quanto ela sobra
+    int y0 = 0;                // onde a folha começa, em pixels do painel
+    bool drawing = false;
+};
+
 struct Panel {
     GlassWin win;
     wuc::SpriteVisual shadow{nullptr};
     Surface shadowSurf;
+    PanelRoll roll;
+    float slid = 0;  // quanto a lista andou desde que a folha foi desenhada
     float w = 0, h = 0, radius = 20;
     int x = 0, y = 0;  // canto do vidro, em pixels de tela
     std::vector<Region> regs;
@@ -5516,25 +5726,111 @@ struct Panel {
     std::function<void()> lost;
 
     bool Open() const { return win.hwnd; }
-    bool Hover(const Rect& r) const { return Inside(r, mx, my) && Inside(clip, mx, my); }
+    bool Hover(const Rect& r) const { return Inside(r, mx, my) && Inside(clip, mx, my) && (!roll.drawing || Inside(roll.view, mx, my)); }
     bool Down(const Rect& r) const { return pressed && Hover(r); }
     RECT Bounds() const { return {x, y, x + (int)ceilf(w * g_scale), y + (int)ceilf(h * g_scale)}; }
 
     void Add(Rect r, std::function<void()> click, std::function<void(float)> drag = {}, std::function<void()> menu = {}) {
         r = {std::max(r.left, clip.left), std::max(r.top, clip.top), std::min(r.right, clip.right), std::min(r.bottom, clip.bottom)};
         if (r.right > r.left && r.bottom > r.top)
-            regs.push_back({r, std::move(click), std::move(drag), std::move(menu)});
+            regs.push_back({r, std::move(click), std::move(drag), std::move(menu), roll.drawing});
     }
+    bool Over(const Region& r) const { return r.rolls ? Inside(roll.view, mx, my) && Inside(r.r, mx, my + slid) : Inside(r.r, mx, my); }
     int Hit() const {
         for (int i = (int)regs.size() - 1; i >= 0; i--)
-            if (Inside(regs[i].r, mx, my))
+            if (Over(regs[i]))
                 return i;
         return -1;
+    }
+    // Chamada por `paint`: a lista é desenhada depois dele, na folha própria.
+    void Roll(const Rect& view, float& scroll, float& limit, std::function<float(Canvas&, float, float)> draw) {
+        roll.view = view;
+        roll.scroll = &scroll;
+        roll.limit = &limit;
+        roll.draw = std::move(draw);
+    }
+    void PaintRoll() {
+        if (!roll.draw) {
+            if (roll.port)
+                roll.port.IsVisible(false);
+            roll.thumb.Hide();
+            return;
+        }
+        float s = g_scale, view = roll.view.bottom - roll.view.top;
+        roll.margin = view / 2;
+        int x0 = (int)floorf(roll.view.left * s), x1 = (int)ceilf(roll.view.right * s);
+        int top = ClipRow(roll.view.top), bottom = ClipRow(roll.view.bottom);
+        float content = 0, from = roll.view.top - roll.margin, to = roll.view.bottom + roll.margin;
+        roll.y0 = (int)floorf(from * s);
+        size_t before = regs.size();
+        for (int again = 0; again < 2; again++) {
+            regs.resize(before);
+            roll.surf.Draw(x1 - x0, (int)ceilf(to * s) - roll.y0, s, [&](Canvas& c) {
+                D2D1_MATRIX_3X2_F t;
+                c.dc->GetTransform(&t);
+                c.dc->SetTransform(D2D1::Matrix3x2F::Translation(-x0 / s, -roll.y0 / s) * *(D2D1::Matrix3x2F*)&t);
+                clip = {0, from, w, to};
+                roll.drawing = true;
+                content = roll.draw(c, from, to);
+                roll.drawing = false;
+                clip = {0, 0, w, h};
+            });
+            *roll.limit = std::max(0.f, content - view);
+            if (*roll.scroll <= *roll.limit)
+                break;
+            *roll.scroll = *roll.limit;  // a lista encolheu
+        }
+        roll.at = *roll.scroll;
+        slid = 0;
+        if (!roll.port) {
+            auto& c = G->comp;
+            roll.port = c.CreateContainerVisual();
+            roll.sheet = c.CreateSpriteVisual();
+            roll.sheet.Brush(c.CreateSurfaceBrush(roll.surf.s));
+            roll.cut = c.CreateRoundedRectangleGeometry();
+            roll.cut.CornerRadius({0, 0});
+            roll.port.Clip(c.CreateGeometricClip(roll.cut));
+            roll.port.Children().InsertAtTop(roll.sheet);
+            win.root.Children().InsertAbove(roll.port, win.content);
+        }
+        auto at = win.content.Offset();
+        roll.port.Offset({at.x + x0, at.y + top, 0});
+        roll.port.Size({(float)(x1 - x0), (float)(bottom - top)});
+        roll.cut.Size(roll.port.Size());
+        roll.sheet.Size({(float)roll.surf.w, (float)roll.surf.h});
+        roll.port.IsVisible(true);
+        MoveSheet(top);
+    }
+    // A linha de pixels onde um recorte sem suavização começa ou acaba, como no Direct2D.
+    static int ClipRow(float y) { return (int)ceilf(y * g_scale - .5f); }
+    // Põe a folha e a barra de rolagem onde a lista está.
+    void MoveSheet(int top) {
+        float s = g_scale, view = roll.view.bottom - roll.view.top, limit = *roll.limit, scroll = *roll.scroll;
+        roll.sheet.Offset({0, roll.y0 - top - roundf(slid * s), 0});
+        if (limit <= 0) {
+            roll.thumb.Hide();
+            return;
+        }
+        float bh = std::max(36.f, view * view / (limit + view)), by = roll.view.top + 3 + (view - 6 - bh) * scroll / limit;
+        roll.thumb.Show(win, true, {w - 9, by, w - 5, by + bh}, {0, 0, w, h}, 2, C(T.dark ? 0xFFFFFF : 0x000000, .28f));
+    }
+    // A lista andou: move a folha, e só redesenha quando ela acaba ou o realce muda de item.
+    void Scrolled() {
+        if (!roll.draw || !roll.port)
+            return;
+        slid = *roll.scroll - roll.at;
+        if (fabsf(slid) > roll.margin || Hit() != hot) {
+            Paint();
+            return;
+        }
+        MoveSheet(ClipRow(roll.view.top));
     }
     void Paint() {
         if (!win.hwnd)
             return;
         regs.clear();
+        roll.draw = nullptr;
+        slid = 0;
         clip = {0, 0, w, h};
         RECT b = Bounds();
         win.Paint(b.right - b.left, b.bottom - b.top, [&](Canvas& c) {
@@ -5544,6 +5840,7 @@ struct Panel {
             if (T.dark)
                 c.Stroke({-o, -o, w + o, h + o}, radius + o, C(0x000000, .35f), 1 / g_scale);
         });
+        PaintRoll();
         hot = Hit();
     }
     void Place(float nw, float nh, int nx, int ny) {
@@ -5571,6 +5868,7 @@ struct Panel {
             FadeOut(win);
         shadow = nullptr;
         shadowSurf = {};
+        roll = {};
         regs.clear();
         down = {};
         pressed = dragging = false;
@@ -5660,6 +5958,8 @@ static LRESULT PanelProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             int i = p->Hit();
             p->pressed = i >= 0;
             p->down = i >= 0 ? p->regs[i] : Region{};
+            if (p->down.rolls)  // onde a região está agora
+                p->down.r.top -= p->slid, p->down.r.bottom -= p->slid;
             if (p->down.drag) {
                 p->dragging = true;
                 SetCapture(h);
@@ -5692,7 +5992,8 @@ static LRESULT PanelProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_MOUSEWHEEL: {
             if (p->wheel) {
                 p->wheel(GET_WHEEL_DELTA_WPARAM(w) / 120.f);
-                p->Paint();
+                if (!p->roll.draw)  // a lista que rola se move sozinha, a cada quadro
+                    p->Paint();
             }
             return 0;
         }
@@ -5729,6 +6030,7 @@ void Panel::Show(float nw, float nh, int nx, int ny, bool focus) {
     win.Attach(h_);
     win.SetTint(T.panel);
     SetWindowLongPtrW(h_, GWLP_USERDATA, (LONG_PTR)this);
+    roll = {};
     shadow = G->comp.CreateSpriteVisual();
     win.root.Children().InsertAtBottom(shadow);
     Place(nw, nh, nx, ny);
@@ -7075,6 +7377,11 @@ static void StopWorkers() {
         threads.push_back(g_brightThread);
         g_brightThread = nullptr;
     }
+    StopFrames();
+    if (g_frameThread) {
+        threads.push_back(g_frameThread);
+        g_frameThread = nullptr;
+    }
     if (!threads.empty() && WaitForMultipleObjects((DWORD)threads.size(), threads.data(), TRUE, 3000) == WAIT_TIMEOUT)
         Wh_Log(L"Uma leitura do sistema não terminou a tempo");
     for (HANDLE t : threads)
@@ -7855,17 +8162,6 @@ struct Spring {
         v = (float)(e * (-z * w0 * (a * co + b * se) - a * wd * se + b * wd * co));
     }
 };
-
-static double Millis() {
-    static const double hz = [] {
-        LARGE_INTEGER f;
-        QueryPerformanceFrequency(&f);
-        return f.QuadPart / 1000.0;
-    }();
-    LARGE_INTEGER n;
-    QueryPerformanceCounter(&n);
-    return n.QuadPart / hz;
-}
 
 struct IslandLayer {
     wuc::SpriteVisual vis{nullptr};
@@ -9558,6 +9854,7 @@ struct Start {
     float scroll = 0, target = 0, limit = 0;
     int sel = -1;                 // item selecionado pelo teclado
     float selY = 0;
+    double scrolledAt = 0;  // o último quadro da rolagem
     std::vector<AppPtr> pins, apps;
     std::vector<Recent> recent;
     std::vector<Hit> hits, files;
@@ -10350,56 +10647,12 @@ static void Header(Canvas& c, float y, PCWSTR text) {
     c.Text(text, {30, y, 400, y + 26}, 13.5f, T.text, 700);
 }
 
-static void PaintStart(Canvas& c) {
+// A lista do Iniciar, como está na tela agora: os fixados e recentes, todos os apps ou o que a
+// busca achou. Desenha o que cruzar a faixa entre `from` e `to` e devolve a altura total.
+static float PaintList(Canvas& c, float W, float top, float x0, bool searching, float from, float to) {
     Panel& p = N.p;
-    const float W = p.w, H = p.h;
-    bool searching = !N.q.s.empty();
-    if (N.spot) {
-        c.Icon(L"\uE721", {14, 0, 50, 57}, 20, T.dim);
-        N.q.Draw(c, {56, 0, W - 20, 57}, 21, Tr(L"Buscar", L"Search"), true, T.text, T.dim);
-        if (searching) {
-            c.HLine(0, W, 58, T.line);
-            auto v = Results();
-            float y = 67;
-            for (size_t i = 0; i < v.size() && i < 9; i++, y += 46)
-                HitRow(c, v[i], {9, y, W - 9, y + 44}, (int)i == N.sel);
-        }
-        return;
-    }
-    // Campo de busca
-    Rect box{22, 20, W - 22, 58};
-    c.Fill(box, 11, T.dark ? C(0xFFFFFF, .10f) : C(0xFFFFFF, .72f));
-    c.Stroke({box.left + .5f, box.top + .5f, box.right - .5f, box.bottom - .5f}, 10.5f, searching ? C(kAccent, .75f) : T.line, searching ? 1.6f : 1);
-    c.Icon(L"\uE721", {box.left + 6, box.top, box.left + 38, box.bottom}, 14.5f, T.dim);
-    N.q.Draw(c, {box.left + 40, box.top, box.right - 40, box.bottom - 1}, 14.5f, Tr(L"Buscar apps, ajustes e arquivos", L"Search apps, settings and files"), true, T.text, T.dim);
-    if (searching) {
-        Rect x{box.right - 32, box.top + 7, box.right - 8, box.top + 31};
-        c.Dot((x.left + x.right) / 2, (x.top + x.bottom) / 2, 8.5f, T.dim);
-        c.Icon(L"\uE711", x, 8, T.dark ? C(0x22252C) : C(0xFFFFFF));
-        p.Add(x, [] { N.q.Set(L""); Search(); N.p.Paint(); });
-    }
-    const float foot = H - 58, x0 = (W - kCell * 6) / 2;
-    float top = 70;
-    // Título fixo acima da área rolável
-    if (!searching) {
-        Header(c, 72, N.all ? Tr(L"Todos os Apps", L"All Apps") : Tr(L"Fixados", L"Pinned"));
-        std::wstring t = N.all ? Tr(L"Fixados", L"Pinned") : Tr(L"Todos os Apps", L"All Apps");
-        float tw = TextWidth(t, 12.5f, 500) + 34;
-        Rect b{W - 24 - tw, 72, W - 24, 98};
-        c.Fill(b, 8, p.Hover(b) ? T.tileHot : T.off);
-        if (N.all)
-            c.Icon(L"\uE76B", {b.left + 5, b.top, b.left + 21, b.bottom}, 9.5f, T.text);
-        else
-            c.Icon(L"\uE76C", {b.right - 21, b.top, b.right - 5, b.bottom}, 9.5f, T.text);
-        c.Text(t, {b.left + (N.all ? 23 : 11), b.top, b.right, b.bottom - 1}, 12.5f, T.text, 500);
-        p.Add(b, [] { N.all = !N.all; N.scroll = N.target = 0; N.sel = -1; SizeStart(); N.p.Paint(); });
-        top = 104;
-    }
-    // Área rolável
-    p.clip = {0, top, W, foot};
-    c.dc->PushAxisAlignedClip(p.clip, D2D1_ANTIALIAS_MODE_ALIASED);
     float y = top - N.scroll;
-    auto visible = [&](float a, float b) { return b > top && a < foot; };
+    auto visible = [&](float a, float b) { return b > from && a < to; };
     if (searching) {
         auto v = Results();
         PCWSTR group = nullptr;
@@ -10472,16 +10725,56 @@ static void PaintStart(Canvas& c) {
         }
         y += 8;
     }
-    c.dc->PopAxisAlignedClip();
-    p.clip = {0, 0, W, H};
-    float content = y + N.scroll - top, view = foot - top;
-    N.limit = std::max(0.f, content - view);
-    if (N.scroll > N.limit)
-        N.scroll = N.target = N.limit;
-    if (N.limit > 0) {
-        float bh = std::max(36.f, view * view / content), by = top + 3 + (view - 6 - bh) * N.scroll / N.limit;
-        c.Fill({W - 9, by, W - 5, by + bh}, 2, C(T.dark ? 0xFFFFFF : 0x000000, .28f));
+    return y + N.scroll - top;
+}
+
+static void PaintStart(Canvas& c) {
+    Panel& p = N.p;
+    const float W = p.w, H = p.h;
+    bool searching = !N.q.s.empty();
+    if (N.spot) {
+        c.Icon(L"\uE721", {14, 0, 50, 57}, 20, T.dim);
+        N.q.Draw(c, {56, 0, W - 20, 57}, 21, Tr(L"Buscar", L"Search"), true, T.text, T.dim);
+        if (searching) {
+            c.HLine(0, W, 58, T.line);
+            auto v = Results();
+            float y = 67;
+            for (size_t i = 0; i < v.size() && i < 9; i++, y += 46)
+                HitRow(c, v[i], {9, y, W - 9, y + 44}, (int)i == N.sel);
+        }
+        return;
     }
+    // Campo de busca
+    Rect box{22, 20, W - 22, 58};
+    c.Fill(box, 11, T.dark ? C(0xFFFFFF, .10f) : C(0xFFFFFF, .72f));
+    c.Stroke({box.left + .5f, box.top + .5f, box.right - .5f, box.bottom - .5f}, 10.5f, searching ? C(kAccent, .75f) : T.line, searching ? 1.6f : 1);
+    c.Icon(L"\uE721", {box.left + 6, box.top, box.left + 38, box.bottom}, 14.5f, T.dim);
+    N.q.Draw(c, {box.left + 40, box.top, box.right - 40, box.bottom - 1}, 14.5f, Tr(L"Buscar apps, ajustes e arquivos", L"Search apps, settings and files"), true, T.text, T.dim);
+    if (searching) {
+        Rect x{box.right - 32, box.top + 7, box.right - 8, box.top + 31};
+        c.Dot((x.left + x.right) / 2, (x.top + x.bottom) / 2, 8.5f, T.dim);
+        c.Icon(L"\uE711", x, 8, T.dark ? C(0x22252C) : C(0xFFFFFF));
+        p.Add(x, [] { N.q.Set(L""); Search(); N.p.Paint(); });
+    }
+    const float foot = H - 58, x0 = (W - kCell * 6) / 2;
+    float top = 70;
+    // Título fixo acima da área rolável
+    if (!searching) {
+        Header(c, 72, N.all ? Tr(L"Todos os Apps", L"All Apps") : Tr(L"Fixados", L"Pinned"));
+        std::wstring t = N.all ? Tr(L"Fixados", L"Pinned") : Tr(L"Todos os Apps", L"All Apps");
+        float tw = TextWidth(t, 12.5f, 500) + 34;
+        Rect b{W - 24 - tw, 72, W - 24, 98};
+        c.Fill(b, 8, p.Hover(b) ? T.tileHot : T.off);
+        if (N.all)
+            c.Icon(L"\uE76B", {b.left + 5, b.top, b.left + 21, b.bottom}, 9.5f, T.text);
+        else
+            c.Icon(L"\uE76C", {b.right - 21, b.top, b.right - 5, b.bottom}, 9.5f, T.text);
+        c.Text(t, {b.left + (N.all ? 23 : 11), b.top, b.right, b.bottom - 1}, 12.5f, T.text, 500);
+        p.Add(b, [] { N.all = !N.all; N.scroll = N.target = 0; N.sel = -1; SizeStart(); N.p.Paint(); });
+        top = 104;
+    }
+    // Área rolável
+    p.Roll({0, top, W, foot}, N.scroll, N.limit, [W, top, x0, searching](Canvas& c, float from, float to) { return PaintList(c, W, top, x0, searching, from, to); });
     // Rodapé
     c.HLine(0, W, foot, T.line);
     float nw = std::min(TextWidth(N.user, 13.5f, 500), 260.f);
@@ -10511,23 +10804,41 @@ static void PaintStart(Canvas& c) {
     }
 }
 
+// Um quadro da rolagem do Iniciar. Devolve se ela continua.
+static bool StartScrollFrame() {
+    N.target = std::clamp(N.target, 0.f, N.limit);  // a lista pode ter encolhido
+    if (!N.p.Open() || N.scroll == N.target)
+        return false;
+    double now = Millis();
+    float dt = (float)std::clamp((now - N.scrolledAt) / 1000, 0., .05);
+    N.scrolledAt = now;
+    float next = N.scroll + (N.target - N.scroll) * (1 - expf(-dt * 25));
+    // Em pixels inteiros: a folha movida e um desenho novo caem no mesmo lugar.
+    next = roundf(next * g_scale) / g_scale;
+    if (next == N.scroll)
+        next += (N.target > N.scroll ? 1 : -1) / g_scale;
+    N.scroll = fabsf(N.target - next) < 1 || (N.target - next) * (N.target - N.scroll) < 0 ? N.target : next;
+    N.p.Scrolled();
+    return N.scroll != N.target;
+}
+
 static void ScrollTo(float v) {
+    bool moving = N.scroll != N.target;
     N.target = std::clamp(v, 0.f, N.limit);
-    if (N.p.Open())
-        SetTimer(N.p.win.hwnd, 2, 10, nullptr);
+    if (!N.p.Open() || N.scroll == N.target)
+        return;
+    if (ReduceMotion() || !StartFrames()) {
+        N.scroll = N.target;
+        N.p.Paint();
+    } else if (!moving) {
+        N.scrolledAt = Millis();
+    }
 }
 
 static void StartKey(UINT m, WPARAM w) {
     if (m == WM_TIMER) {
         if (w == 1)
             N.q.blink = !N.q.blink;
-        if (w == 2) {
-            N.scroll += (N.target - N.scroll) * .32f;
-            if (fabsf(N.target - N.scroll) < .5f || ReduceMotion()) {
-                N.scroll = N.target;
-                KillTimer(N.p.win.hwnd, 2);
-            }
-        }
         N.p.Paint();
         return;
     }
@@ -11138,11 +11449,8 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     KillTimer(h, TIMER_GUARD);
                     UpdateForeground();
                     break;
-                case TIMER_ANIM:
-                    if (D.win.hwnd)
-                        DockAnimate();
-                    else
-                        KillTimer(h, TIMER_ANIM);
+                case TIMER_SLIDE:
+                    SlideStep();
                     break;
                 case TIMER_REBUILD:
                     Rebuild();
@@ -11194,6 +11502,15 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     break;
             }
             return 0;
+        case WM_APP_FRAME: {
+            g_framePosted = false;
+            if (!(g_frameRun & 1))
+                return 0;
+            bool more = D.win.hwnd && DockFrame();
+            if (!StartScrollFrame() && !more)
+                StopFrames();
+            return 0;
+        }
         case WM_APP_RUN: {
             auto q = std::move(g_queue);
             g_queue.clear();
