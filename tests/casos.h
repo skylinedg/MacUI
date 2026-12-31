@@ -1285,7 +1285,7 @@ CASO(avisos_energia_carregador) {
     r.Power(84, false, 0);  // como estava na partida
     IGUAL(Saidas(r), L"");
     r.Power(84, true, 10000);
-    IGUAL(Saidas(r), Aviso(Tr(L"Carregador conectado", L"Charger connected"), L"Bateria em 84%", L"Battery at 84%"));
+    IGUAL(Saidas(r), Aviso(Tr(L"Carregador conectado", L"Charger connected"), L"", L""));
     // Mau contato: várias trocas seguidas não repetem o aviso.
     for (ULONGLONG t = 11000; t < 15000; t += 400)
         r.Power(84, t / 400 % 2, t);
@@ -1294,11 +1294,11 @@ CASO(avisos_energia_carregador) {
     IGUAL(Saidas(r), L"");
     // Se no fim das trocas ficou diferente do que foi dito, um aviso só, depois.
     r.Power(84, false, 40000);
-    IGUAL(Saidas(r), Aviso(Tr(L"Usando a bateria", L"On battery power"), L"Bateria em 84%", L"Battery at 84%"));
+    IGUAL(Saidas(r), Aviso(Tr(L"Usando a bateria", L"On battery power"), L"", L""));
     r.Power(84, true, 41000);
     IGUAL(Saidas(r), L"");
     r.Advance(41000 + kPlugHold);
-    IGUAL(Saidas(r), Aviso(Tr(L"Carregador conectado", L"Charger connected"), L"Bateria em 84%", L"Battery at 84%"));
+    IGUAL(Saidas(r), Aviso(Tr(L"Carregador conectado", L"Charger connected"), L"", L""));
 }
 
 CASO(avisos_energia_sem_bateria) {

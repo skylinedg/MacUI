@@ -3223,7 +3223,6 @@ private:
         e.kind = Notice::Device;
         e.group = L"power";
         e.title = plugged ? Tr(L"Carregador conectado", L"Charger connected") : Tr(L"Usando a bateria", L"On battery power");
-        e.text = Tr(L"Bateria em ", L"Battery at ") + std::to_wstring(battery) + L"%";
         e.glyph = plugged ? L"\uE945" : L"\uE83F";
         e.level = battery;
         out.push_back(std::move(e));
