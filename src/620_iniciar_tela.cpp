@@ -279,7 +279,7 @@ static void AppCell(Canvas& c, const AppPtr& a, float x, float y, bool sel) {
 static void HitRow(Canvas& c, const Hit& h, Rect r, bool sel) {
     Panel& p = N.p;
     if (sel)
-        c.Fill(r, 11, C(kAccent));
+        c.Fill(r, 11, C(AccentColor()));
     else
         p.Light(r, 11);
     auto col = sel ? C(0xFFFFFF) : T.text;
@@ -417,7 +417,7 @@ static void PaintStart(Canvas& c) {
     // Campo de busca
     Rect box{22, 20, W - 22, 58};
     c.Fill(box, 11, T.dark ? C(0xFFFFFF, .10f) : C(0xFFFFFF, .72f));
-    c.Stroke({box.left + .5f, box.top + .5f, box.right - .5f, box.bottom - .5f}, 10.5f, searching ? C(kAccent, .75f) : T.line, searching ? 1.6f : 1);
+    c.Stroke({box.left + .5f, box.top + .5f, box.right - .5f, box.bottom - .5f}, 10.5f, searching ? C(AccentColor(), .75f) : T.line, searching ? 1.6f : 1);
     c.Icon(L"\uE721", {box.left + 6, box.top, box.left + 38, box.bottom}, 14.5f, T.dim);
     N.q.Draw(c, {box.left + 40, box.top, box.right - 40, box.bottom - 1}, 14.5f, Tr(L"Buscar apps, ajustes e arquivos", L"Search apps, settings and files"), true, T.text, T.dim,
              &p.caretAt);

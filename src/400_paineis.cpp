@@ -273,7 +273,7 @@ struct Panel {
         hot = Hit();
         Glow();
         if (caretAt.r.right > caretAt.r.left) {
-            caret.Show(win, at.scale, true, caretAt.r, caretAt.clip, 0, C(kAccent));
+            caret.Show(win, at.scale, true, caretAt.r, caretAt.clip, 0, C(AccentColor()));
             Blink(caretAt.on);
         } else {
             caret.Hide();

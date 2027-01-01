@@ -284,7 +284,7 @@ static void DrawFinder(Finder& f, Canvas& c, float W, float H) {
     c.Fill(sr, 15, hot(FA_SEARCH) && sw < 40 ? k.hover : k.fill);
     bool typing = f.field == 2, results = !f.home.empty();
     if (typing)
-        c.Stroke({sr.left + 1, sr.top + 1, sr.right - 1, sr.bottom - 1}, 14, C(kAccent, .8f), 2);
+        c.Stroke({sr.left + 1, sr.top + 1, sr.right - 1, sr.bottom - 1}, 14, C(AccentColor(), .8f), 2);
     c.Icon(L"\uE721", {sr.left + 2, sr.top, sr.left + 32, sr.bottom}, 13, sw < 40 ? ink : k.dim);
     add(sr, FA_SEARCH);
     if (sw > 40) {
@@ -347,7 +347,7 @@ static void DrawFinder(Finder& f, Canvas& c, float W, float H) {
     if (editing) {
         Rect r{x - 6, 11, right, 41};
         c.Fill(r, 9, k.fill);
-        c.Stroke({r.left + 1, r.top + 1, r.right - 1, r.bottom - 1}, 8, C(kAccent, .8f), 2);
+        c.Stroke({r.left + 1, r.top + 1, r.right - 1, r.bottom - 1}, 8, C(AccentColor(), .8f), 2);
         Rect tr{r.left + 11, r.top, r.right - 10, r.bottom - 1};
         c.Clip(tr, 0, [&] { f.text.Draw(c, tr, 13, Tr(L"Ir para a pasta…", L"Go to folder…"), true, k.ink, k.dim); });
     } else if (right - x > 40) {
@@ -1032,13 +1032,13 @@ static void PaintTree(HWND h, HDC out, HTREEITEM hover) {
             bool sel = r.state & TVIS_SELECTED, drop = r.state & TVIS_DROPHILITED;
             Rect pill{8, y0 + 1, W - 8, y1 - 1};
             if (sel || drop)
-                c.Fill(pill, 7, drop ? C(kAccent, .35f) : k.dark ? C(0xFFFFFF, .13f) : C(0x16181D, .10f));
+                c.Fill(pill, 7, drop ? C(AccentColor(), .35f) : k.dark ? C(0xFFFFFF, .13f) : C(0x16181D, .10f));
             else if (r.item == hover)
                 c.Fill(pill, 7, k.hover);
             PCWSTR g = SideGlyph(r.name, r.image == folderIcon);
             Rect ir{tx - 27, y0, tx - 5, y1};
             if (g) {
-                c.Icon(g, ir, 15.5f, C(kAccent));
+                c.Icon(g, ir, 15.5f, C(AccentColor()));
             } else if (images) {
                 int iw = 16, ih = 16;
                 ImageList_GetIconSize(images, &iw, &ih);
@@ -1355,6 +1355,7 @@ static void FinderMessage(Finder& f, UINT m, WPARAM w) {
         case WM_THEMECHANGED:
         case WM_SETTINGCHANGE:
             // Uma troca de tema gera vários avisos seguidos: redesenha uma vez só.
+            LoadAccent();
             if (f.bar)
                 SetTimer(f.bar, kRedrawTimer, 30, nullptr);
             else

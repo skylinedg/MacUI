@@ -51,7 +51,11 @@ static void Set(wux::DependencyObject const& o, wux::DependencyProperty const& p
 static wuxm::SolidColorBrush Solid(Color c) {
     return wuxm::SolidColorBrush(c);
 }
-static const Color kBlue{255, 0x0A, 0x7A, 0xFF};
+// A cor de destaque; `light` clareia, para um link no vidro escuro.
+static Color Accented(bool light = false) {
+    const UINT32 c = light ? AccentLink() : AccentColor();
+    return {255, (uint8_t)(c >> 16), (uint8_t)(c >> 8), (uint8_t)c};
+}
 static const Color kWhite{255, 255, 255, 255};
 
 // O mesmo vidro das janelas do MacUI: a cor dos painéis sobre o fundo desfocado.
@@ -67,6 +71,7 @@ static wuxm::Brush Glass(bool dark) {
 }
 
 static void Apply(wux::FrameworkElement const& e, Kind kind) {
+    LoadAccent();  // a cor do Windows pode ter mudado
     bool dark = e.ActualTheme() == wux::ElementTheme::Dark;
     Color edge = dark ? Color{0x30, 255, 255, 255} : Color{0xB0, 255, 255, 255};
     wux::CornerRadius round{18, 18, 18, 18};
@@ -90,33 +95,33 @@ static void Apply(wux::FrameworkElement const& e, Kind kind) {
             break;
         case Kind::Calendar:
             if (auto c = e.try_as<wuxc::CalendarView>()) {
-                Set(c, wuxc::CalendarView::TodayBackgroundProperty(), Solid(kBlue));
+                Set(c, wuxc::CalendarView::TodayBackgroundProperty(), Solid(Accented()));
                 Set(c, wuxc::CalendarView::TodayForegroundProperty(), Solid(kWhite));
             }
             break;
         case Kind::ListItem:
             if (auto p = e.try_as<wuxc::Primitives::ListViewItemPresenter>()) {
                 // Como nos menus do macOS: a linha escolhida fica azul com o texto branco.
-                Set(p, wuxc::Primitives::ListViewItemPresenter::SelectedBackgroundProperty(), Solid(kBlue));
-                Set(p, wuxc::Primitives::ListViewItemPresenter::SelectedPointerOverBackgroundProperty(), Solid(kBlue));
-                Set(p, wuxc::Primitives::ListViewItemPresenter::SelectedPressedBackgroundProperty(), Solid(kBlue));
+                Set(p, wuxc::Primitives::ListViewItemPresenter::SelectedBackgroundProperty(), Solid(Accented()));
+                Set(p, wuxc::Primitives::ListViewItemPresenter::SelectedPointerOverBackgroundProperty(), Solid(Accented()));
+                Set(p, wuxc::Primitives::ListViewItemPresenter::SelectedPressedBackgroundProperty(), Solid(Accented()));
                 Set(p, wuxc::Primitives::ListViewItemPresenter::SelectedForegroundProperty(), Solid(kWhite));
                 Set(p, wuxc::Primitives::ListViewItemPresenter::SelectionIndicatorBrushProperty(), Solid({0, 0, 0, 0}));
             }
             break;
         case Kind::Link:
             if (auto c = e.try_as<wuxc::Control>())
-                Set(c, wuxc::Control::ForegroundProperty(), Solid(dark ? Color{255, 0x4A, 0x9E, 0xFF} : kBlue));
+                Set(c, wuxc::Control::ForegroundProperty(), Solid(Accented(dark)));
             break;
         case Kind::LinkText:
             if (auto t = e.try_as<wuxc::TextBlock>())
-                Set(t, wuxc::TextBlock::ForegroundProperty(), Solid(dark ? Color{255, 0x4A, 0x9E, 0xFF} : kBlue));
+                Set(t, wuxc::TextBlock::ForegroundProperty(), Solid(Accented(dark)));
             break;
         case Kind::Toggle: {
             // As cores de "ligado" vêm de recursos, lidos quando o estado é aplicado.
             auto r = e.Resources();
             for (PCWSTR k : {L"ToggleButtonBackgroundChecked", L"ToggleButtonBackgroundCheckedPointerOver", L"ToggleButtonBackgroundCheckedPressed"})
-                r.Insert(winrt::box_value(k), Solid(kBlue));
+                r.Insert(winrt::box_value(k), Solid(Accented()));
             for (PCWSTR k : {L"ToggleButtonForegroundChecked", L"ToggleButtonForegroundCheckedPointerOver", L"ToggleButtonForegroundCheckedPressed"})
                 r.Insert(winrt::box_value(k), Solid(kWhite));
             // Se já estava ligado, sai e volta ao estado para ler as cores novas.
@@ -129,7 +134,7 @@ static void Apply(wux::FrameworkElement const& e, Kind kind) {
         }
         case Kind::Progress:
             if (auto c = e.try_as<wuxc::Control>())
-                Set(c, wuxc::Control::ForegroundProperty(), Solid(kBlue));
+                Set(c, wuxc::Control::ForegroundProperty(), Solid(Accented()));
             break;
         case Kind::Text: {
             auto t = e.try_as<wuxc::TextBlock>();
@@ -522,6 +527,7 @@ static void Refresh() {
 
 static void LoadSettings() {
     g_enabled = Wh_GetIntSetting(L"windowsPanels");
+    ReadAccentOption();
     g_veilOn = g_shellExperience && Wh_GetIntSetting(L"island") && Wh_GetIntSetting(L"islandHideWindowsToast");
     std::wstring found;
     com_ptr<IDWriteFactory> dw;

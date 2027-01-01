@@ -824,6 +824,70 @@ CASO(som_lista_longa_rola_sem_mexer_no_volume) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+// Cor de destaque
+
+// A cor de destaque do Windows, como ele a guarda: 0xAABBGGRR.
+static void CorDoWindows(UINT32 rgb) {
+    falso::RegistrarDword(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\DWM", L"AccentColor",
+                          0xFF000000 | (rgb & 0xFF) << 16 | (rgb & 0xFF00) | rgb >> 16);
+}
+
+// Contraste entre duas cores opacas, pela WCAG.
+static float Contraste(UINT32 a, UINT32 b) {
+    float x = Luminance(a), y = Luminance(b);
+    return (std::max(x, y) + .05f) / (std::min(x, y) + .05f);
+}
+
+CASO(destaque_vem_azul) {
+    CorDoWindows(0xE3008C);
+    LoadSettings();
+    IGUAL(AccentColor(), 0x0A7AFFu);
+}
+
+CASO(destaque_do_windows) {
+    falso::Definir("accentColor", "windows");
+    LoadSettings();
+    IGUAL(AccentColor(), 0x0A7AFFu);  // sem a chave no registro, fica o azul
+    CorDoWindows(0x0078D4);           // o azul padrão do Windows já é legível: entra como é
+    LoadSettings();
+    IGUAL(AccentColor(), 0x0078D4u);
+    Win::LoadSettings();
+    IGUAL(AccentColor(), 0x0078D4u);
+}
+
+// As cores prontas do Windows, e os extremos que a pessoa pode digitar: o texto branco e a
+// própria cor, nos dois vidros, continuam à vista.
+CASO(destaque_contraste) {
+    falso::Definir("accentColor", "windows");
+    for (UINT32 cor : {0xFFB900u, 0xFF8C00u, 0xF7630Cu, 0xCA5010u, 0xDA3B01u, 0xEF6950u, 0xD13438u, 0xFF4343u, 0xE74856u, 0xE81123u,
+                       0xEA005Eu, 0xC30052u, 0xE3008Cu, 0xBF0077u, 0xC239B3u, 0x9A0089u, 0x0078D4u, 0x0063B1u, 0x8E8CD8u, 0x6B69D6u,
+                       0x8764B8u, 0x744DA9u, 0xB146C2u, 0x881798u, 0x0099BCu, 0x2D7D9Au, 0x00B7C3u, 0x038387u, 0x00B294u, 0x018574u,
+                       0x00CC6Au, 0x10893Eu, 0x7A7574u, 0x5D5A58u, 0x68768Au, 0x515C6Bu, 0x567C73u, 0x486860u, 0x498205u, 0x107C10u,
+                       0x767676u, 0x4C4A48u, 0x69797Eu, 0x4A5459u, 0x647C64u, 0x525E54u, 0x847545u, 0x7E735Fu, 0x000000u, 0xFFFFFFu,
+                       0xFFFF00u, 0x00FF00u, 0x0000FFu, 0x100000u}) {
+        CorDoWindows(cor);
+        LoadSettings();
+        const UINT32 a = AccentColor();
+        CONFERE(Contraste(a, 0xFFFFFF) >= 3.8f);  // o branco de um botão e de uma chave
+        CONFERE(Contraste(a, 0x1E1E20) >= 3.f);   // sobre o vidro escuro
+        CONFERE(Contraste(a, 0xF4F4F6) >= 2.9f);  // sobre o vidro claro
+    }
+}
+
+// A cor muda com o MacUI aberto.
+CASO(destaque_segue_o_windows) {
+    falso::Definir("accentColor", "windows");
+    CorDoWindows(0x107C10);
+    LoadSettings();
+    ComCentral ui;
+    const UINT32 verde = AccentColor();
+    CorDoWindows(0xE3008C);
+    SendMessageW(g_ctl, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet");
+    CONFERE(AccentColor() != verde);
+    IGUAL(AccentColor(), ReadableAccent(0xE3008C));
+}
+
+////////////////////////////////////////////////////////////////////////////////
 // Cantos ativos
 
 static int Vezes(const wchar_t* efeito) {

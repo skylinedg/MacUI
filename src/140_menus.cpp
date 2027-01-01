@@ -65,7 +65,7 @@ static void PaintPopup() {
             }
             bool hot = i == P.hot && m.enabled;
             if (hot)
-                c.Fill({kMenuPad, y, w - kMenuPad, y + kMenuRow}, 6, C(0x0A7AFF, .92f));
+                c.Fill({kMenuPad, y, w - kMenuPad, y + kMenuRow}, 6, C(AccentColor(), .92f));
             auto col = hot ? C(0xFFFFFF) : m.enabled ? T.text : T.dim;
             if (m.checked)
                 c.Icon(L"\uE73E", {kMenuPad + 2, y, kMenuPad + 20, y + kMenuRow}, 10, col);

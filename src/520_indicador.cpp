@@ -132,7 +132,7 @@ static void Alert(const std::wstring& title, const std::wstring& text, const std
         for (int i = only ? 1 : 0; i < 2; i++) {
             Rect r{only ? 16 : i ? w / 2 + 5 : 16, y, i ? w - 16 : w / 2 - 5, y + 32};
             bool down = g_alert.Down(r), hot = g_alert.Hover(r);
-            c.Fill(r, 8, i ? C(down ? 0x0862CC : hot ? 0x2A8CFF : kAccent) : hot ? T.tileHot : T.off);
+            c.Fill(r, 8, i ? C(down ? Blend(AccentColor(), 0x000000, .2f) : hot ? Blend(AccentColor(), 0xFFFFFF, .13f) : AccentColor()) : hot ? T.tileHot : T.off);
             c.Center(i ? ok : Tr(L"Cancelar", L"Cancel"), {r.left, r.top, r.right, r.bottom - 1}, 13, i ? C(0xFFFFFF) : T.text, 600);
             g_alert.Add(r, [done, i] { done(i); });
         }

@@ -22,7 +22,65 @@ static std::wstring ClassOf(HWND h) {
 static D2D1_COLOR_F C(UINT32 rgb, float a = 1) {
     return {(rgb >> 16 & 255) / 255.f, (rgb >> 8 & 255) / 255.f, (rgb & 255) / 255.f, a};
 }
-constexpr UINT32 kAccent = 0x0A7AFF;
+constexpr UINT32 kMacBlue = 0x0A7AFF;
+
+// Brilho relativo de uma cor, como no cálculo de contraste da WCAG.
+static float Luminance(UINT32 rgb) {
+    auto part = [](UINT32 v) {
+        const float c = (v & 255) / 255.f;
+        return c <= .04045f ? c / 12.92f : powf((c + .055f) / 1.055f, 2.4f);
+    };
+    return .2126f * part(rgb >> 16) + .7152f * part(rgb >> 8) + .0722f * part(rgb);
+}
+
+// `a` misturada com `b`: 0 é `a`, 1 é `b`.
+static UINT32 Blend(UINT32 a, UINT32 b, float t) {
+    UINT32 out = 0;
+    for (int i = 0; i < 24; i += 8)
+        out |= (UINT32)((a >> i & 255) * (1 - t) + (b >> i & 255) * t + .5f) << i;
+    return out;
+}
+
+// Clara demais, o texto branco some sobre a cor; escura demais, ela some no vidro escuro. O tom
+// é escurecido ou clareado até o brilho ficar entre os dois limites; o azul do MacUI já fica.
+static UINT32 ReadableAccent(UINT32 rgb) {
+    const float now = Luminance(rgb);
+    if (now >= .16f && now <= .22f)
+        return rgb;
+    const bool darken = now > .22f;
+    const UINT32 to = darken ? 0x000000 : 0xFFFFFF;
+    float low = 0, high = 1;
+    for (int i = 0; i < 16; i++) {
+        const float mid = (low + high) / 2;
+        ((Luminance(Blend(rgb, to, mid)) > .19f) == darken ? low : high) = mid;
+    }
+    return Blend(rgb, to, high);
+}
+
+// A cor dos controles ligados e do que está selecionado: o azul do MacUI ou, pela opção
+// `accentColor`, a cor de destaque do Windows.
+std::atomic<UINT32> g_accent{kMacBlue};
+std::atomic<bool> g_accentWindows;
+static UINT32 AccentColor() { return g_accent; }
+// A mesma cor mais clara, para um link sobre vidro escuro.
+static UINT32 AccentLink() {
+    const UINT32 c = g_accent;
+    return c == kMacBlue ? 0x4A9EFF : Blend(c, 0xFFFFFF, .26f);
+}
+
+static void LoadAccent() {
+    DWORD v = 0, size = sizeof v;  // 0xAABBGGRR
+    if (!g_accentWindows || RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\DWM", L"AccentColor", RRF_RT_REG_DWORD, nullptr, &v, &size)) {
+        g_accent = kMacBlue;
+        return;
+    }
+    g_accent = ReadableAccent((v & 0xFF) << 16 | (v & 0xFF00) | (v >> 16 & 0xFF));
+}
+
+static void ReadAccentOption() {
+    g_accentWindows = StrSetting(L"accentColor") == L"windows";
+    LoadAccent();
+}
 
 static bool Inside(const Rect& r, float x, float y) {
     return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
@@ -396,12 +454,12 @@ struct TextField {
         float cy = (r.top + r.bottom) / 2, hh = size * .72f;
         c.dc->PushAxisAlignedClip(r, D2D1_ANTIALIAS_MODE_ALIASED);
         if (ax != x)
-            c.Fill({std::min(ax, x), cy - hh, std::max(ax, x), cy + hh}, 3, C(kAccent, .35f));
+            c.Fill({std::min(ax, x), cy - hh, std::max(ax, x), cy + hh}, 3, C(AccentColor(), .35f));
         c.Text(s, {x0, r.top, x0 + full + 8, r.bottom}, size, ink);
         if (focused && apart)
             *apart = {{x, cy - hh, x + 1.6f, cy + hh}, r, blink};
         else if (focused && blink)
-            c.dc->FillRectangle({x, cy - hh, x + 1.6f, cy + hh}, c.Brush(C(kAccent)).get());
+            c.dc->FillRectangle({x, cy - hh, x + 1.6f, cy + hh}, c.Brush(C(AccentColor())).get());
         c.dc->PopAxisAlignedClip();
     }
 };

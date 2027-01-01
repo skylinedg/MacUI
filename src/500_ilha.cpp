@@ -312,7 +312,7 @@ static void DrawNotes(Canvas& c, const IslandEvent& e, D2D1_SIZE_F size) {
     if (int more = NoteMore(e.cards, rows)) {
         Rect r{16, y, W - 16, y + 22};
         std::wstring s = std::wstring(Tr(L"Mais ", L"")) + std::to_wstring(more) + Tr(L" na central de notificações", L" more in the notification center");
-        c.Center(s, r, 12, C(0x4A9EFF, I.hot == (int)I.regs.size() ? 1.f : .85f), 600);
+        c.Center(s, r, 12, C(AccentLink(), I.hot == (int)I.regs.size() ? 1.f : .85f), 600);
         I.regs.push_back({r, [] { NoteCenter(); }, {}, {}});
     }
 }
@@ -335,7 +335,7 @@ static void DrawPrompt(Canvas& c, const IslandEvent& e, D2D1_SIZE_F size) {
         I.regs.push_back({r, click, {}, {}});
         return r.left - 8;
     };
-    float left = button(W - 14, e.ok, C(kAccent), e.act);
+    float left = button(W - 14, e.ok, C(AccentColor()), e.act);
     button(left, e.no, C(0xFFFFFF, .17f), e.refuse);
 }
 

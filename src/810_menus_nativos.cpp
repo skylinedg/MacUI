@@ -441,6 +441,7 @@ static void OpenMenu(HWND owner, HMENU menu) {
     }
     p->dpi = MenuDpi(owner);
     p->dark = AppsDark();
+    LoadAccent();  // a cor do Windows pode ter mudado
     p->shell = ShellMenus(owner);
     p->next = 0;
     Convert(*p);
@@ -613,7 +614,7 @@ static bool Draw(HWND owner, const DRAWITEMSTRUCT& d) {
     } else {
         bool off = d.itemState & (ODS_GRAYED | ODS_DISABLED), sel = d.itemState & ODS_SELECTED && !off;
         if (sel)
-            l.Round((float)u(5), (float)y0, (float)(w - u(5)), (float)y1, 6 * s, kAccent, 1);
+            l.Round((float)u(5), (float)y0, (float)(w - u(5)), (float)y1, 6 * s, AccentColor(), 1);
         UINT32 ink = sel ? 0xFFFFFF : p->dark ? 0xF2F3F5 : 0x1A1C20;
         float a = off ? .34f : 1;
         auto& f = Fonts(p->dpi);

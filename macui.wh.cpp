@@ -268,6 +268,21 @@ enviado. Nenhum outro dado sai do computador.
   - light: Sempre clara
   - dark: Sempre escura
   - schedule: Clara de dia e escura à noite
+- accentColor: blue
+  $name: Accent color
+  $name:pt-BR: Cor de destaque
+  $description: >-
+    Color of switches, the selected item and links. The Windows color is made darker or lighter
+    when needed, so that text stays readable
+  $description:pt-BR: >-
+    Cor das chaves, do item selecionado e dos links. A cor do Windows é escurecida ou clareada
+    quando preciso, para o texto continuar legível
+  $options:
+  - blue: MacUI blue
+  - windows: Windows accent color
+  $options:pt-BR:
+  - blue: Azul do MacUI
+  - windows: Cor de destaque do Windows
 - wallpaper: bloom
   $name: Wallpaper
   $name:pt-BR: Papel de parede
@@ -1003,7 +1018,65 @@ static std::wstring ClassOf(HWND h) {
 static D2D1_COLOR_F C(UINT32 rgb, float a = 1) {
     return {(rgb >> 16 & 255) / 255.f, (rgb >> 8 & 255) / 255.f, (rgb & 255) / 255.f, a};
 }
-constexpr UINT32 kAccent = 0x0A7AFF;
+constexpr UINT32 kMacBlue = 0x0A7AFF;
+
+// Brilho relativo de uma cor, como no cálculo de contraste da WCAG.
+static float Luminance(UINT32 rgb) {
+    auto part = [](UINT32 v) {
+        const float c = (v & 255) / 255.f;
+        return c <= .04045f ? c / 12.92f : powf((c + .055f) / 1.055f, 2.4f);
+    };
+    return .2126f * part(rgb >> 16) + .7152f * part(rgb >> 8) + .0722f * part(rgb);
+}
+
+// `a` misturada com `b`: 0 é `a`, 1 é `b`.
+static UINT32 Blend(UINT32 a, UINT32 b, float t) {
+    UINT32 out = 0;
+    for (int i = 0; i < 24; i += 8)
+        out |= (UINT32)((a >> i & 255) * (1 - t) + (b >> i & 255) * t + .5f) << i;
+    return out;
+}
+
+// Clara demais, o texto branco some sobre a cor; escura demais, ela some no vidro escuro. O tom
+// é escurecido ou clareado até o brilho ficar entre os dois limites; o azul do MacUI já fica.
+static UINT32 ReadableAccent(UINT32 rgb) {
+    const float now = Luminance(rgb);
+    if (now >= .16f && now <= .22f)
+        return rgb;
+    const bool darken = now > .22f;
+    const UINT32 to = darken ? 0x000000 : 0xFFFFFF;
+    float low = 0, high = 1;
+    for (int i = 0; i < 16; i++) {
+        const float mid = (low + high) / 2;
+        ((Luminance(Blend(rgb, to, mid)) > .19f) == darken ? low : high) = mid;
+    }
+    return Blend(rgb, to, high);
+}
+
+// A cor dos controles ligados e do que está selecionado: o azul do MacUI ou, pela opção
+// `accentColor`, a cor de destaque do Windows.
+std::atomic<UINT32> g_accent{kMacBlue};
+std::atomic<bool> g_accentWindows;
+static UINT32 AccentColor() { return g_accent; }
+// A mesma cor mais clara, para um link sobre vidro escuro.
+static UINT32 AccentLink() {
+    const UINT32 c = g_accent;
+    return c == kMacBlue ? 0x4A9EFF : Blend(c, 0xFFFFFF, .26f);
+}
+
+static void LoadAccent() {
+    DWORD v = 0, size = sizeof v;  // 0xAABBGGRR
+    if (!g_accentWindows || RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\DWM", L"AccentColor", RRF_RT_REG_DWORD, nullptr, &v, &size)) {
+        g_accent = kMacBlue;
+        return;
+    }
+    g_accent = ReadableAccent((v & 0xFF) << 16 | (v & 0xFF00) | (v >> 16 & 0xFF));
+}
+
+static void ReadAccentOption() {
+    g_accentWindows = StrSetting(L"accentColor") == L"windows";
+    LoadAccent();
+}
 
 static bool Inside(const Rect& r, float x, float y) {
     return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
@@ -1377,12 +1450,12 @@ struct TextField {
         float cy = (r.top + r.bottom) / 2, hh = size * .72f;
         c.dc->PushAxisAlignedClip(r, D2D1_ANTIALIAS_MODE_ALIASED);
         if (ax != x)
-            c.Fill({std::min(ax, x), cy - hh, std::max(ax, x), cy + hh}, 3, C(kAccent, .35f));
+            c.Fill({std::min(ax, x), cy - hh, std::max(ax, x), cy + hh}, 3, C(AccentColor(), .35f));
         c.Text(s, {x0, r.top, x0 + full + 8, r.bottom}, size, ink);
         if (focused && apart)
             *apart = {{x, cy - hh, x + 1.6f, cy + hh}, r, blink};
         else if (focused && blink)
-            c.dc->FillRectangle({x, cy - hh, x + 1.6f, cy + hh}, c.Brush(C(kAccent)).get());
+            c.dc->FillRectangle({x, cy - hh, x + 1.6f, cy + hh}, c.Brush(C(AccentColor())).get());
         c.dc->PopAxisAlignedClip();
     }
 };
@@ -1470,6 +1543,7 @@ static void LoadSettings() {
         if (!known)
             S.corner[i].clear();
     }
+    ReadAccentOption();
     S.startMenu = Wh_GetIntSetting(L"startMenu");
     S.osd = Wh_GetIntSetting(L"volumeIndicator");
     S.island = Wh_GetIntSetting(L"island");
@@ -1521,6 +1595,7 @@ static std::wstring RegStringLM(PCWSTR key, PCWSTR name) {
 
 static void LoadTheme() {
     T.dark = SystemDark();
+    LoadAccent();
     if (T.dark) {
         T.bar = {150, 20, 22, 28};
         T.dock = {120, 38, 42, 52};
@@ -2633,7 +2708,7 @@ static void PaintPopup() {
             }
             bool hot = i == P.hot && m.enabled;
             if (hot)
-                c.Fill({kMenuPad, y, w - kMenuPad, y + kMenuRow}, 6, C(0x0A7AFF, .92f));
+                c.Fill({kMenuPad, y, w - kMenuPad, y + kMenuRow}, 6, C(AccentColor(), .92f));
             auto col = hot ? C(0xFFFFFF) : m.enabled ? T.text : T.dim;
             if (m.checked)
                 c.Icon(L"\uE73E", {kMenuPad + 2, y, kMenuPad + 20, y + kMenuRow}, 10, col);
@@ -7722,7 +7797,7 @@ struct Panel {
         hot = Hit();
         Glow();
         if (caretAt.r.right > caretAt.r.left) {
-            caret.Show(win, at.scale, true, caretAt.r, caretAt.clip, 0, C(kAccent));
+            caret.Show(win, at.scale, true, caretAt.r, caretAt.clip, 0, C(AccentColor()));
             Blink(caretAt.on);
         } else {
             caret.Hide();
@@ -9843,14 +9918,14 @@ static void Tile(Canvas& c, Rect r, bool hot = false, float rad = 15) {
     c.Fill(r, rad, hot ? T.tileHot : T.tile);
 }
 
-static void RoundIcon(Canvas& c, float cx, float cy, float rad, PCWSTR glyph, bool on, UINT32 color = kAccent) {
+static void RoundIcon(Canvas& c, float cx, float cy, float rad, PCWSTR glyph, bool on, UINT32 color = AccentColor()) {
     c.Dot(cx, cy, rad, on ? C(color) : T.off);
     c.Icon(glyph, {cx - rad, cy - rad, cx + rad, cy + rad}, rad * 1.02f, on ? C(0xFFFFFF) : T.text);
 }
 
 static void Switch(Canvas& c, Rect r, bool on) {
     float h = r.bottom - r.top, rad = h / 2;
-    c.Fill(r, rad, on ? C(kAccent) : T.dark ? C(0xFFFFFF, .22f) : C(0x10131A, .16f));
+    c.Fill(r, rad, on ? C(AccentColor()) : T.dark ? C(0xFFFFFF, .22f) : C(0x10131A, .16f));
     float x = on ? r.right - rad : r.left + rad;
     c.Dot(x, r.top + rad + .7f, rad - 1.6f, C(0x000000, .14f));
     c.Dot(x, r.top + rad, rad - 2, C(0xFFFFFF));
@@ -9947,7 +10022,7 @@ static void PaintMain(Canvas& c) {
         Rect text{net.left + 46, cy - 20, net.right - 4, cy + 20};
         if (p.Hover(text))
             c.Fill({text.left - 3, text.top + 2, text.right, text.bottom - 2}, 9, T.hover);
-        RoundIcon(c, net.left + 27, cy, 15, r.glyph, r.on, i == 2 ? 0xFF9F0A : kAccent);
+        RoundIcon(c, net.left + 27, cy, 15, r.glyph, r.on, i == 2 ? 0xFF9F0A : AccentColor());
         c.Text(r.name, {text.left + 2, cy - 17, text.right - 4, cy}, 13, T.text, 600);
         c.Text(r.sub, {text.left + 2, cy - 1, text.right - 4, cy + 15}, 11, T.dim);
         p.Add(text, r.open);
@@ -9974,7 +10049,7 @@ static void PaintMain(Canvas& c) {
         Tile(c, r, p.Hover(r));
         float cx = (r.left + r.right) / 2;
         if (on)
-            c.Dot(cx, r.top + 22, 14, C(kAccent));
+            c.Dot(cx, r.top + 22, 14, C(AccentColor()));
         c.Icon(glyph, {r.left, r.top + 8, r.right, r.top + 36}, 17, on ? C(0xFFFFFF) : T.text);
         c.Center(a, {r.left, r.top + (b ? 38.f : 43.f), r.right, r.top + (b ? 52.f : 57.f)}, 10.5f, T.text, 500);
         if (b)
@@ -10080,7 +10155,7 @@ static void PageLink(Canvas& c, PCWSTR text, PCWSTR target) {
     c.HLine(14, p.w - 14, p.h - 45, T.line);
     Rect r{8, p.h - 39, p.w - 8, p.h - 8};
     if (p.Hover(r))
-        c.Fill(r, 9, C(kAccent));
+        c.Fill(r, 9, C(AccentColor()));
     c.Text(text, {18, r.top, r.right - 8, r.bottom}, 13, p.Hover(r) ? C(0xFFFFFF) : T.text);
     p.Add(r, [t = std::wstring(target)] {
         CloseControl();
@@ -10340,7 +10415,7 @@ static void PaintCalendar(Canvas& c) {
     FILETIME ft;
     SystemTimeToFileTime(&first, &ft);
     FileTimeToSystemTime(&ft, &first);
-    c.Text(DateText(now, L"dddd", L"dddd", L"dddd"), {18, 13, p.w, 33}, 13, C(kAccent), 600);
+    c.Text(DateText(now, L"dddd", L"dddd", L"dddd"), {18, 13, p.w, 33}, 13, C(AccentColor()), 600);
     c.Text(DateText(now, L"d 'de' MMMM", L"MMMM d", L"d MMMM"), {18, 31, p.w, 58}, 20, T.text, 700);
     c.HLine(14, p.w - 14, 67, T.line);
     c.Text(DateText(first, L"MMMM 'de' yyyy", L"MMMM yyyy", L"MMMM yyyy"), {18, 75, p.w - 96, 99}, 13.5f, T.text, 600);
@@ -10377,7 +10452,7 @@ static void PaintCalendar(Canvas& c) {
     c.HLine(14, p.w - 14, p.h - 45, T.line);
     Rect r{8, p.h - 39, p.w - 8, p.h - 8};
     if (p.Hover(r))
-        c.Fill(r, 9, C(kAccent));
+        c.Fill(r, 9, C(AccentColor()));
     c.Text(Tr(L"Mostrar Notificações…", L"Show Notifications…"), {18, r.top, r.right - 8, r.bottom}, 13, p.Hover(r) ? C(0xFFFFFF) : T.text);
     p.Add(r, [] {
         CloseControl();
@@ -10756,7 +10831,7 @@ static void DrawNotes(Canvas& c, const IslandEvent& e, D2D1_SIZE_F size) {
     if (int more = NoteMore(e.cards, rows)) {
         Rect r{16, y, W - 16, y + 22};
         std::wstring s = std::wstring(Tr(L"Mais ", L"")) + std::to_wstring(more) + Tr(L" na central de notificações", L" more in the notification center");
-        c.Center(s, r, 12, C(0x4A9EFF, I.hot == (int)I.regs.size() ? 1.f : .85f), 600);
+        c.Center(s, r, 12, C(AccentLink(), I.hot == (int)I.regs.size() ? 1.f : .85f), 600);
         I.regs.push_back({r, [] { NoteCenter(); }, {}, {}});
     }
 }
@@ -10779,7 +10854,7 @@ static void DrawPrompt(Canvas& c, const IslandEvent& e, D2D1_SIZE_F size) {
         I.regs.push_back({r, click, {}, {}});
         return r.left - 8;
     };
-    float left = button(W - 14, e.ok, C(kAccent), e.act);
+    float left = button(W - 14, e.ok, C(AccentColor()), e.act);
     button(left, e.no, C(0xFFFFFF, .17f), e.refuse);
 }
 
@@ -12162,7 +12237,7 @@ static void Alert(const std::wstring& title, const std::wstring& text, const std
         for (int i = only ? 1 : 0; i < 2; i++) {
             Rect r{only ? 16 : i ? w / 2 + 5 : 16, y, i ? w - 16 : w / 2 - 5, y + 32};
             bool down = g_alert.Down(r), hot = g_alert.Hover(r);
-            c.Fill(r, 8, i ? C(down ? 0x0862CC : hot ? 0x2A8CFF : kAccent) : hot ? T.tileHot : T.off);
+            c.Fill(r, 8, i ? C(down ? Blend(AccentColor(), 0x000000, .2f) : hot ? Blend(AccentColor(), 0xFFFFFF, .13f) : AccentColor()) : hot ? T.tileHot : T.off);
             c.Center(i ? ok : Tr(L"Cancelar", L"Cancel"), {r.left, r.top, r.right, r.bottom - 1}, 13, i ? C(0xFFFFFF) : T.text, 600);
             g_alert.Add(r, [done, i] { done(i); });
         }
@@ -13478,7 +13553,7 @@ static void AppCell(Canvas& c, const AppPtr& a, float x, float y, bool sel) {
 static void HitRow(Canvas& c, const Hit& h, Rect r, bool sel) {
     Panel& p = N.p;
     if (sel)
-        c.Fill(r, 11, C(kAccent));
+        c.Fill(r, 11, C(AccentColor()));
     else
         p.Light(r, 11);
     auto col = sel ? C(0xFFFFFF) : T.text;
@@ -13616,7 +13691,7 @@ static void PaintStart(Canvas& c) {
     // Campo de busca
     Rect box{22, 20, W - 22, 58};
     c.Fill(box, 11, T.dark ? C(0xFFFFFF, .10f) : C(0xFFFFFF, .72f));
-    c.Stroke({box.left + .5f, box.top + .5f, box.right - .5f, box.bottom - .5f}, 10.5f, searching ? C(kAccent, .75f) : T.line, searching ? 1.6f : 1);
+    c.Stroke({box.left + .5f, box.top + .5f, box.right - .5f, box.bottom - .5f}, 10.5f, searching ? C(AccentColor(), .75f) : T.line, searching ? 1.6f : 1);
     c.Icon(L"\uE721", {box.left + 6, box.top, box.left + 38, box.bottom}, 14.5f, T.dim);
     N.q.Draw(c, {box.left + 40, box.top, box.right - 40, box.bottom - 1}, 14.5f, Tr(L"Buscar apps, ajustes e arquivos", L"Search apps, settings and files"), true, T.text, T.dim,
              &p.caretAt);
@@ -14511,7 +14586,9 @@ static void CreateUi() {
 // Troca as cores sem recriar nada. Recriar a barra e o Dock devolveria e tomaria de
 // novo o espaço deles na tela, o que redimensiona todas as janelas maximizadas.
 static void ApplyTheme() {
-    if (!G || T.dark == SystemDark())
+    const UINT32 accent = AccentColor();
+    LoadAccent();
+    if (!G || (T.dark == SystemDark() && accent == AccentColor()))
         return;
     LoadTheme();
     for (BarWin* b : Bars())
@@ -14520,6 +14597,7 @@ static void ApplyTheme() {
     for (GlassWin* g : {&W1, &W2})
         if (g->hwnd)
             g->SetTint(T.widget);
+    PaintWidgets();
     PeekClose();  // reabre nas cores novas
     if (D.win.hwnd) {
         D.win.SetTint(T.dock);
@@ -14875,9 +14953,10 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 UpdateStatus(NEWS_CLOCK);
                 PaintWidgets();
                 RepaintDates();
-            } else if (l && !wcscmp((PCWSTR)l, L"ImmersiveColorSet") && T.dark != SystemDark()) {
+            } else if (l && !wcscmp((PCWSTR)l, L"ImmersiveColorSet")) {  // o modo ou a cor de destaque
+                const bool mode = T.dark != SystemDark();
                 ApplyTheme();
-                if (S.wallpaper == L"bloom")
+                if (mode && S.wallpaper == L"bloom")
                     std::thread(ApplyLookWorker, -1, S.wallpaper).detach();
             }
             return 0;
@@ -15059,7 +15138,11 @@ static void Set(wux::DependencyObject const& o, wux::DependencyProperty const& p
 static wuxm::SolidColorBrush Solid(Color c) {
     return wuxm::SolidColorBrush(c);
 }
-static const Color kBlue{255, 0x0A, 0x7A, 0xFF};
+// A cor de destaque; `light` clareia, para um link no vidro escuro.
+static Color Accented(bool light = false) {
+    const UINT32 c = light ? AccentLink() : AccentColor();
+    return {255, (uint8_t)(c >> 16), (uint8_t)(c >> 8), (uint8_t)c};
+}
 static const Color kWhite{255, 255, 255, 255};
 
 // O mesmo vidro das janelas do MacUI: a cor dos painéis sobre o fundo desfocado.
@@ -15075,6 +15158,7 @@ static wuxm::Brush Glass(bool dark) {
 }
 
 static void Apply(wux::FrameworkElement const& e, Kind kind) {
+    LoadAccent();  // a cor do Windows pode ter mudado
     bool dark = e.ActualTheme() == wux::ElementTheme::Dark;
     Color edge = dark ? Color{0x30, 255, 255, 255} : Color{0xB0, 255, 255, 255};
     wux::CornerRadius round{18, 18, 18, 18};
@@ -15098,33 +15182,33 @@ static void Apply(wux::FrameworkElement const& e, Kind kind) {
             break;
         case Kind::Calendar:
             if (auto c = e.try_as<wuxc::CalendarView>()) {
-                Set(c, wuxc::CalendarView::TodayBackgroundProperty(), Solid(kBlue));
+                Set(c, wuxc::CalendarView::TodayBackgroundProperty(), Solid(Accented()));
                 Set(c, wuxc::CalendarView::TodayForegroundProperty(), Solid(kWhite));
             }
             break;
         case Kind::ListItem:
             if (auto p = e.try_as<wuxc::Primitives::ListViewItemPresenter>()) {
                 // Como nos menus do macOS: a linha escolhida fica azul com o texto branco.
-                Set(p, wuxc::Primitives::ListViewItemPresenter::SelectedBackgroundProperty(), Solid(kBlue));
-                Set(p, wuxc::Primitives::ListViewItemPresenter::SelectedPointerOverBackgroundProperty(), Solid(kBlue));
-                Set(p, wuxc::Primitives::ListViewItemPresenter::SelectedPressedBackgroundProperty(), Solid(kBlue));
+                Set(p, wuxc::Primitives::ListViewItemPresenter::SelectedBackgroundProperty(), Solid(Accented()));
+                Set(p, wuxc::Primitives::ListViewItemPresenter::SelectedPointerOverBackgroundProperty(), Solid(Accented()));
+                Set(p, wuxc::Primitives::ListViewItemPresenter::SelectedPressedBackgroundProperty(), Solid(Accented()));
                 Set(p, wuxc::Primitives::ListViewItemPresenter::SelectedForegroundProperty(), Solid(kWhite));
                 Set(p, wuxc::Primitives::ListViewItemPresenter::SelectionIndicatorBrushProperty(), Solid({0, 0, 0, 0}));
             }
             break;
         case Kind::Link:
             if (auto c = e.try_as<wuxc::Control>())
-                Set(c, wuxc::Control::ForegroundProperty(), Solid(dark ? Color{255, 0x4A, 0x9E, 0xFF} : kBlue));
+                Set(c, wuxc::Control::ForegroundProperty(), Solid(Accented(dark)));
             break;
         case Kind::LinkText:
             if (auto t = e.try_as<wuxc::TextBlock>())
-                Set(t, wuxc::TextBlock::ForegroundProperty(), Solid(dark ? Color{255, 0x4A, 0x9E, 0xFF} : kBlue));
+                Set(t, wuxc::TextBlock::ForegroundProperty(), Solid(Accented(dark)));
             break;
         case Kind::Toggle: {
             // As cores de "ligado" vêm de recursos, lidos quando o estado é aplicado.
             auto r = e.Resources();
             for (PCWSTR k : {L"ToggleButtonBackgroundChecked", L"ToggleButtonBackgroundCheckedPointerOver", L"ToggleButtonBackgroundCheckedPressed"})
-                r.Insert(winrt::box_value(k), Solid(kBlue));
+                r.Insert(winrt::box_value(k), Solid(Accented()));
             for (PCWSTR k : {L"ToggleButtonForegroundChecked", L"ToggleButtonForegroundCheckedPointerOver", L"ToggleButtonForegroundCheckedPressed"})
                 r.Insert(winrt::box_value(k), Solid(kWhite));
             // Se já estava ligado, sai e volta ao estado para ler as cores novas.
@@ -15137,7 +15221,7 @@ static void Apply(wux::FrameworkElement const& e, Kind kind) {
         }
         case Kind::Progress:
             if (auto c = e.try_as<wuxc::Control>())
-                Set(c, wuxc::Control::ForegroundProperty(), Solid(kBlue));
+                Set(c, wuxc::Control::ForegroundProperty(), Solid(Accented()));
             break;
         case Kind::Text: {
             auto t = e.try_as<wuxc::TextBlock>();
@@ -15530,6 +15614,7 @@ static void Refresh() {
 
 static void LoadSettings() {
     g_enabled = Wh_GetIntSetting(L"windowsPanels");
+    ReadAccentOption();
     g_veilOn = g_shellExperience && Wh_GetIntSetting(L"island") && Wh_GetIntSetting(L"islandHideWindowsToast");
     std::wstring found;
     com_ptr<IDWriteFactory> dw;
@@ -15692,6 +15777,7 @@ static void LoadSettings() {
     g_set.explorer = Wh_GetIntSetting(L"explorer");
     g_set.blueFolders = Wh_GetIntSetting(L"blueFolders");
     g_set.quickLook = Wh_GetIntSetting(L"quickLook");
+    ReadAccentOption();
     g_set.keep.clear();
     for (int i = 0; i < 100; i++) {
         PCWSTR p = Wh_GetStringSetting(L"appButtonsExclude[%d]", i);
@@ -16734,6 +16820,7 @@ static void OpenMenu(HWND owner, HMENU menu) {
     }
     p->dpi = MenuDpi(owner);
     p->dark = AppsDark();
+    LoadAccent();  // a cor do Windows pode ter mudado
     p->shell = ShellMenus(owner);
     p->next = 0;
     Convert(*p);
@@ -16906,7 +16993,7 @@ static bool Draw(HWND owner, const DRAWITEMSTRUCT& d) {
     } else {
         bool off = d.itemState & (ODS_GRAYED | ODS_DISABLED), sel = d.itemState & ODS_SELECTED && !off;
         if (sel)
-            l.Round((float)u(5), (float)y0, (float)(w - u(5)), (float)y1, 6 * s, kAccent, 1);
+            l.Round((float)u(5), (float)y0, (float)(w - u(5)), (float)y1, 6 * s, AccentColor(), 1);
         UINT32 ink = sel ? 0xFFFFFF : p->dark ? 0xF2F3F5 : 0x1A1C20;
         float a = off ? .34f : 1;
         auto& f = Fonts(p->dpi);
@@ -17440,7 +17527,7 @@ static void DrawFinder(Finder& f, Canvas& c, float W, float H) {
     c.Fill(sr, 15, hot(FA_SEARCH) && sw < 40 ? k.hover : k.fill);
     bool typing = f.field == 2, results = !f.home.empty();
     if (typing)
-        c.Stroke({sr.left + 1, sr.top + 1, sr.right - 1, sr.bottom - 1}, 14, C(kAccent, .8f), 2);
+        c.Stroke({sr.left + 1, sr.top + 1, sr.right - 1, sr.bottom - 1}, 14, C(AccentColor(), .8f), 2);
     c.Icon(L"\uE721", {sr.left + 2, sr.top, sr.left + 32, sr.bottom}, 13, sw < 40 ? ink : k.dim);
     add(sr, FA_SEARCH);
     if (sw > 40) {
@@ -17503,7 +17590,7 @@ static void DrawFinder(Finder& f, Canvas& c, float W, float H) {
     if (editing) {
         Rect r{x - 6, 11, right, 41};
         c.Fill(r, 9, k.fill);
-        c.Stroke({r.left + 1, r.top + 1, r.right - 1, r.bottom - 1}, 8, C(kAccent, .8f), 2);
+        c.Stroke({r.left + 1, r.top + 1, r.right - 1, r.bottom - 1}, 8, C(AccentColor(), .8f), 2);
         Rect tr{r.left + 11, r.top, r.right - 10, r.bottom - 1};
         c.Clip(tr, 0, [&] { f.text.Draw(c, tr, 13, Tr(L"Ir para a pasta…", L"Go to folder…"), true, k.ink, k.dim); });
     } else if (right - x > 40) {
@@ -18188,13 +18275,13 @@ static void PaintTree(HWND h, HDC out, HTREEITEM hover) {
             bool sel = r.state & TVIS_SELECTED, drop = r.state & TVIS_DROPHILITED;
             Rect pill{8, y0 + 1, W - 8, y1 - 1};
             if (sel || drop)
-                c.Fill(pill, 7, drop ? C(kAccent, .35f) : k.dark ? C(0xFFFFFF, .13f) : C(0x16181D, .10f));
+                c.Fill(pill, 7, drop ? C(AccentColor(), .35f) : k.dark ? C(0xFFFFFF, .13f) : C(0x16181D, .10f));
             else if (r.item == hover)
                 c.Fill(pill, 7, k.hover);
             PCWSTR g = SideGlyph(r.name, r.image == folderIcon);
             Rect ir{tx - 27, y0, tx - 5, y1};
             if (g) {
-                c.Icon(g, ir, 15.5f, C(kAccent));
+                c.Icon(g, ir, 15.5f, C(AccentColor()));
             } else if (images) {
                 int iw = 16, ih = 16;
                 ImageList_GetIconSize(images, &iw, &ih);
@@ -18511,6 +18598,7 @@ static void FinderMessage(Finder& f, UINT m, WPARAM w) {
         case WM_THEMECHANGED:
         case WM_SETTINGCHANGE:
             // Uma troca de tema gera vários avisos seguidos: redesenha uma vez só.
+            LoadAccent();
             if (f.bar)
                 SetTimer(f.bar, kRedrawTimer, 30, nullptr);
             else

@@ -81,6 +81,7 @@ static void LoadSettings() {
         if (!known)
             S.corner[i].clear();
     }
+    ReadAccentOption();
     S.startMenu = Wh_GetIntSetting(L"startMenu");
     S.osd = Wh_GetIntSetting(L"volumeIndicator");
     S.island = Wh_GetIntSetting(L"island");
@@ -132,6 +133,7 @@ static std::wstring RegStringLM(PCWSTR key, PCWSTR name) {
 
 static void LoadTheme() {
     T.dark = SystemDark();
+    LoadAccent();
     if (T.dark) {
         T.bar = {150, 20, 22, 28};
         T.dock = {120, 38, 42, 52};

@@ -241,14 +241,14 @@ static void Tile(Canvas& c, Rect r, bool hot = false, float rad = 15) {
     c.Fill(r, rad, hot ? T.tileHot : T.tile);
 }
 
-static void RoundIcon(Canvas& c, float cx, float cy, float rad, PCWSTR glyph, bool on, UINT32 color = kAccent) {
+static void RoundIcon(Canvas& c, float cx, float cy, float rad, PCWSTR glyph, bool on, UINT32 color = AccentColor()) {
     c.Dot(cx, cy, rad, on ? C(color) : T.off);
     c.Icon(glyph, {cx - rad, cy - rad, cx + rad, cy + rad}, rad * 1.02f, on ? C(0xFFFFFF) : T.text);
 }
 
 static void Switch(Canvas& c, Rect r, bool on) {
     float h = r.bottom - r.top, rad = h / 2;
-    c.Fill(r, rad, on ? C(kAccent) : T.dark ? C(0xFFFFFF, .22f) : C(0x10131A, .16f));
+    c.Fill(r, rad, on ? C(AccentColor()) : T.dark ? C(0xFFFFFF, .22f) : C(0x10131A, .16f));
     float x = on ? r.right - rad : r.left + rad;
     c.Dot(x, r.top + rad + .7f, rad - 1.6f, C(0x000000, .14f));
     c.Dot(x, r.top + rad, rad - 2, C(0xFFFFFF));
@@ -345,7 +345,7 @@ static void PaintMain(Canvas& c) {
         Rect text{net.left + 46, cy - 20, net.right - 4, cy + 20};
         if (p.Hover(text))
             c.Fill({text.left - 3, text.top + 2, text.right, text.bottom - 2}, 9, T.hover);
-        RoundIcon(c, net.left + 27, cy, 15, r.glyph, r.on, i == 2 ? 0xFF9F0A : kAccent);
+        RoundIcon(c, net.left + 27, cy, 15, r.glyph, r.on, i == 2 ? 0xFF9F0A : AccentColor());
         c.Text(r.name, {text.left + 2, cy - 17, text.right - 4, cy}, 13, T.text, 600);
         c.Text(r.sub, {text.left + 2, cy - 1, text.right - 4, cy + 15}, 11, T.dim);
         p.Add(text, r.open);
@@ -372,7 +372,7 @@ static void PaintMain(Canvas& c) {
         Tile(c, r, p.Hover(r));
         float cx = (r.left + r.right) / 2;
         if (on)
-            c.Dot(cx, r.top + 22, 14, C(kAccent));
+            c.Dot(cx, r.top + 22, 14, C(AccentColor()));
         c.Icon(glyph, {r.left, r.top + 8, r.right, r.top + 36}, 17, on ? C(0xFFFFFF) : T.text);
         c.Center(a, {r.left, r.top + (b ? 38.f : 43.f), r.right, r.top + (b ? 52.f : 57.f)}, 10.5f, T.text, 500);
         if (b)
@@ -478,7 +478,7 @@ static void PageLink(Canvas& c, PCWSTR text, PCWSTR target) {
     c.HLine(14, p.w - 14, p.h - 45, T.line);
     Rect r{8, p.h - 39, p.w - 8, p.h - 8};
     if (p.Hover(r))
-        c.Fill(r, 9, C(kAccent));
+        c.Fill(r, 9, C(AccentColor()));
     c.Text(text, {18, r.top, r.right - 8, r.bottom}, 13, p.Hover(r) ? C(0xFFFFFF) : T.text);
     p.Add(r, [t = std::wstring(target)] {
         CloseControl();
@@ -738,7 +738,7 @@ static void PaintCalendar(Canvas& c) {
     FILETIME ft;
     SystemTimeToFileTime(&first, &ft);
     FileTimeToSystemTime(&ft, &first);
-    c.Text(DateText(now, L"dddd", L"dddd", L"dddd"), {18, 13, p.w, 33}, 13, C(kAccent), 600);
+    c.Text(DateText(now, L"dddd", L"dddd", L"dddd"), {18, 13, p.w, 33}, 13, C(AccentColor()), 600);
     c.Text(DateText(now, L"d 'de' MMMM", L"MMMM d", L"d MMMM"), {18, 31, p.w, 58}, 20, T.text, 700);
     c.HLine(14, p.w - 14, 67, T.line);
     c.Text(DateText(first, L"MMMM 'de' yyyy", L"MMMM yyyy", L"MMMM yyyy"), {18, 75, p.w - 96, 99}, 13.5f, T.text, 600);
@@ -775,7 +775,7 @@ static void PaintCalendar(Canvas& c) {
     c.HLine(14, p.w - 14, p.h - 45, T.line);
     Rect r{8, p.h - 39, p.w - 8, p.h - 8};
     if (p.Hover(r))
-        c.Fill(r, 9, C(kAccent));
+        c.Fill(r, 9, C(AccentColor()));
     c.Text(Tr(L"Mostrar Notificações…", L"Show Notifications…"), {18, r.top, r.right - 8, r.bottom}, 13, p.Hover(r) ? C(0xFFFFFF) : T.text);
     p.Add(r, [] {
         CloseControl();

@@ -268,6 +268,21 @@ enviado. Nenhum outro dado sai do computador.
   - light: Sempre clara
   - dark: Sempre escura
   - schedule: Clara de dia e escura à noite
+- accentColor: blue
+  $name: Accent color
+  $name:pt-BR: Cor de destaque
+  $description: >-
+    Color of switches, the selected item and links. The Windows color is made darker or lighter
+    when needed, so that text stays readable
+  $description:pt-BR: >-
+    Cor das chaves, do item selecionado e dos links. A cor do Windows é escurecida ou clareada
+    quando preciso, para o texto continuar legível
+  $options:
+  - blue: MacUI blue
+  - windows: Windows accent color
+  $options:pt-BR:
+  - blue: Azul do MacUI
+  - windows: Cor de destaque do Windows
 - wallpaper: bloom
   $name: Wallpaper
   $name:pt-BR: Papel de parede

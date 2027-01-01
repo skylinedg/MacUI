@@ -71,6 +71,7 @@ static void LoadSettings() {
     g_set.explorer = Wh_GetIntSetting(L"explorer");
     g_set.blueFolders = Wh_GetIntSetting(L"blueFolders");
     g_set.quickLook = Wh_GetIntSetting(L"quickLook");
+    ReadAccentOption();
     g_set.keep.clear();
     for (int i = 0; i < 100; i++) {
         PCWSTR p = Wh_GetStringSetting(L"appButtonsExclude[%d]", i);

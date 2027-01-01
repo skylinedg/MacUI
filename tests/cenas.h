@@ -775,6 +775,25 @@ inline void Todas() {
     PaintBar();
     Central(L"central_desligada", PAGE_MAIN, B_CONTROL);
     Y = ficticio::Sistema();
+    {  // a cor de destaque do Windows no lugar do azul: uma escura, uma clara e o alerta
+        falso::Definir("accentColor", "windows");
+        auto cor = [](DWORD abgr) {
+            falso::RegistrarDword(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\DWM", L"AccentColor", abgr);
+            LoadSettings();
+        };
+        cor(0xFF8C00E3);  // rosa
+        Central(L"destaque_central", PAGE_MAIN, B_CONTROL);
+        cor(0xFF00B9FF);  // amarelo, que escurece para o branco aparecer
+        Central(L"destaque_som", PAGE_SOUND, B_VOLUME);
+        cor(0xFF3E8910);  // verde
+        Central(L"destaque_calendario", PAGE_CALENDAR, B_CLOCK);
+        ConfirmPower(false);
+        ambiente::Esperar(30);
+        Fotografar(L"destaque_alerta", {Area(g_alert)});
+        FecharTudo();
+        falso::Definir("accentColor", "blue");
+        LoadSettings();
+    }
     B.muted = false;
     B.bt = true;
     B.net = 1;

@@ -208,7 +208,9 @@ static void CreateUi() {
 // Troca as cores sem recriar nada. Recriar a barra e o Dock devolveria e tomaria de
 // novo o espaço deles na tela, o que redimensiona todas as janelas maximizadas.
 static void ApplyTheme() {
-    if (!G || T.dark == SystemDark())
+    const UINT32 accent = AccentColor();
+    LoadAccent();
+    if (!G || (T.dark == SystemDark() && accent == AccentColor()))
         return;
     LoadTheme();
     for (BarWin* b : Bars())
@@ -217,6 +219,7 @@ static void ApplyTheme() {
     for (GlassWin* g : {&W1, &W2})
         if (g->hwnd)
             g->SetTint(T.widget);
+    PaintWidgets();
     PeekClose();  // reabre nas cores novas
     if (D.win.hwnd) {
         D.win.SetTint(T.dock);
@@ -572,9 +575,10 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 UpdateStatus(NEWS_CLOCK);
                 PaintWidgets();
                 RepaintDates();
-            } else if (l && !wcscmp((PCWSTR)l, L"ImmersiveColorSet") && T.dark != SystemDark()) {
+            } else if (l && !wcscmp((PCWSTR)l, L"ImmersiveColorSet")) {  // o modo ou a cor de destaque
+                const bool mode = T.dark != SystemDark();
                 ApplyTheme();
-                if (S.wallpaper == L"bloom")
+                if (mode && S.wallpaper == L"bloom")
                     std::thread(ApplyLookWorker, -1, S.wallpaper).detach();
             }
             return 0;
