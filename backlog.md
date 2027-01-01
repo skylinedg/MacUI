@@ -16,6 +16,8 @@ Levantado em 24/12/2026 sobre a versão 2.4.3 (commit `ecb05d0`), com leitura do
 
 **Feito na 2.11 (etapa 8b, Dock):** F-1, F-2, F-3 e F-5. Eles saíram do quadrante. Falta o que só a tela de verdade prova (veja as fichas, depois da tabela de funcionalidades).
 
+**Feito na 3.0 (etapa 9, estrutura):** Q-4, F-6 e F-14. Eles saíram do quadrante. Falta o que só o computador prova (veja as fichas).
+
 **Destaque: ilha dinâmica (I-1 a I-4).** É viável: os testes confirmaram que o processo da interface consegue ler notificações, dispositivos Bluetooth e mídia.
 
 ## Como ler
@@ -36,8 +38,8 @@ Códigos: **I** ilha, **D** desempenho, **F** funcionalidade, **C** correção e
 
 | | Esforço baixo (1 a 3) | Esforço alto (4 a 5) |
 | --- | --- | --- |
-| **Prioridade alta (4 a 5)** | **Fazer primeiro**<br>I-2 Ilha: dispositivos, energia e rede | **Planejar**<br>I-1 Ilha: base, animações, mídia e volume<br>I-3 Ilha: notificações<br>F-6 Vários monitores<br>F-14 Visualização rápida com Espaço |
-| **Prioridade baixa (1 a 3)** | **Encaixar quando der**<br>F-12 Indicador de brilho<br>F-13 Volume por app<br>F-15 Cantos ativos<br>F-16 Cor de destaque<br>F-17 Mais idiomas<br>F-18 Senha do Wi-Fi no painel<br>C-5 Alto contraste<br>Q-4 Dividir o código-fonte<br>Q-5 Testar em ARM64<br>Q-6 Catálogo do Windhawk | **Adiar ou repensar**<br>D-6 Explorador sem verificação periódica<br>D-7 Botões externos mais leves<br>D-9 Cache das pastas azuis<br>I-4 Ilha: atividades extras<br>F-4 Listas de atalhos no Dock<br>F-7 Menus reais do app na barra<br>F-20 Visão geral das janelas<br>C-4 Leitor de tela e teclado |
+| **Prioridade alta (4 a 5)** | **Fazer primeiro**<br>I-2 Ilha: dispositivos, energia e rede | **Planejar**<br>I-1 Ilha: base, animações, mídia e volume<br>I-3 Ilha: notificações |
+| **Prioridade baixa (1 a 3)** | **Encaixar quando der**<br>F-12 Indicador de brilho<br>F-13 Volume por app<br>F-15 Cantos ativos<br>F-16 Cor de destaque<br>F-17 Mais idiomas<br>F-18 Senha do Wi-Fi no painel<br>C-5 Alto contraste<br>Q-5 Testar em ARM64<br>Q-6 Catálogo do Windhawk | **Adiar ou repensar**<br>D-6 Explorador sem verificação periódica<br>D-7 Botões externos mais leves<br>D-9 Cache das pastas azuis<br>I-4 Ilha: atividades extras<br>F-4 Listas de atalhos no Dock<br>F-7 Menus reais do app na barra<br>F-20 Visão geral das janelas<br>C-4 Leitor de tela e teclado |
 
 ## Ordem sugerida
 
@@ -50,7 +52,7 @@ A ilha depende de duas peças que também melhoram o resto do mod: animação fe
 | 3. Ilha com notificações | I-3 (Q-3 já feito) | Parte com mais risco técnico, isolada das outras |
 | 4. Fluidez (feita) | D-1, D-2 e D-5 (feitos na 2.9), D-4 (feito na 2.5) | Leva a técnica de animação da ilha ao Dock e aos painéis |
 | 5. Uso diário (feita) | F-8 e F-9 (feitos na 2.10), F-19 (feito na 2.5), F-1 e F-2 (feitos na 2.11) | Ganhos visíveis em telas que já existem |
-| 6. Depois | F-6, F-14 e o quadrante "Encaixar quando der" | F-6 muda a estrutura; convém fazer com os testes de Q-3 prontos |
+| 6. Estrutura (feita, menos o quadrante) | Q-4, F-6 e F-14 (feitos na 3.0), depois "Encaixar quando der" | F-6 muda a estrutura; convém fazer com os testes de Q-3 prontos |
 
 ## O que foi medido
 
@@ -466,7 +468,7 @@ O instalador apagava as versões anteriores e ignorava a falha. Quem as segura �
 | F-11 Primeiro dia da semana | 3 | 1 | **Feito na 2.10** (ficha abaixo) |
 | F-12 Indicador de brilho | 3 | 2 | **Feito na 2.7**, desligado por padrão (`brightnessIndicator`): o Windows mostra o próprio indicador nas teclas de brilho e não há como escondê-lo sem injetar no ShellHost. Usa o mesmo indicador do volume, na ilha ou, sem ela, o antigo. A fonte é o aviso do brilho guardado no plano de energia (`GUID_DEVICE_POWER_POLICY_VIDEO_BRIGHTNESS`), que confere com o valor do WMI; escurecer sozinho não o muda, e a troca de fonte é ignorada por 3 s. Falta conferir com as teclas de verdade |
 | F-13 Volume por app | 3 | 3 | Um controle por app na página de som |
-| F-14 Visualização rápida | 4 | 4 | Espaço sobre um arquivo no Explorador abre uma prévia. Começar por imagem, texto e PDF |
+| F-14 Visualização rápida | 4 | 4 | **Feito na 3.0** (ficha abaixo) |
 | F-15 Cantos ativos | 2 | 1 | Ação ao levar o mouse a um canto da tela. Desligado por padrão |
 | F-16 Cor de destaque | 3 | 2 | O azul é fixo (`kAccent`, linha 529). Oferecer a cor do Windows |
 | F-17 Mais idiomas | 2 | 3 | Os textos vêm em pares português e inglês (`Tr`). Um terceiro idioma pede uma tabela |
@@ -545,6 +547,24 @@ Provado com monitores falsos (casos `telas_*`, o teste de uso, que liga e deslig
 - [ ] Levar o Dock de uma tela a outra, inclusive com telas em alturas diferentes (a borda de baixo de uma pode encostar no meio da outra).
 - [ ] Tela cheia de um vídeo e de um jogo na segunda tela.
 
+### F-14. Visualização rápida (feito na 3.0)
+
+No Explorador, **Espaço** abre uma prévia do arquivo selecionado (imagem, PDF ou texto); **Espaço**, **Esc** ou o botão vermelho fecham. Opção `quickLook`, ligada.
+
+- **Não rouba o Espaço:** só vale com o foco na lista de arquivos (não em renomear, busca, endereço ou árvore), sem Ctrl, Shift, Alt ou Windows, e não no meio de um nome que está sendo digitado (1,2 s depois da última letra). Em outro tipo de arquivo, ou sem seleção, a tecla segue o caminho de sempre.
+- **A prévia** não ganha o foco: as setas continuam na lista, e ela acompanha a seleção. Some quando o Explorador sai da frente. A roda do mouse rola o texto e passa as páginas do PDF.
+- **Segurança:** nada é executado. Imagem pelo decodificador do Windows (WIC, com a rotação da foto), PDF pelo leitor do Windows, texto como texto (até 128 KB). A leitura roda em outra thread e a janela em mais uma; acima de 256 MB ou 120 megapixels não há prévia; arquivo só na nuvem não é aberto.
+- **PDF desenhado pelo processador:** pelo caminho comum (`RenderToStreamAsync`), o processo que desenhava a página ficava preso no driver de vídeo ao encerrar, gastando um núcleo; foi visto nos testes, em um vídeo integrado. Com um dispositivo WARP próprio (`PdfCreateRenderer`) isso não acontece.
+- **Fora:** área de trabalho, janelas de abrir e salvar, vídeo, música, Office e o que está dentro de ZIP ou celular.
+
+Provado com arquivos criados pelos testes e um navegador do Explorador de verdade dentro do executável de teste (casos `previa_*`, imagens `previa_*`).
+
+**Falta conferir no computador, com o mod instalado:**
+- [ ] Espaço e Esc no Explorador de verdade, com abas, na Galeria e na Início.
+- [ ] Renomear, buscar, digitar na barra de endereço e procurar pelo nome com espaços.
+- [ ] Uma pasta de rede lenta e um arquivo só no OneDrive.
+- [ ] Desativar o mod com a prévia aberta.
+
 ### F-8. Busca mais esperta (feito na 2.10)
 
 - **Contas:** `+ - * / ^ %` e parênteses, com um leitor próprio (nada é avaliado como código). Os números seguem a região: onde o decimal é a vírgula, o ponto separa milhares ou, quando não forma grupos de três, vale como decimal (o do teclado numérico). Texto com mais de 120 caracteres, mais de 32 níveis, divisão por zero ou resultado que não cabe em um número ficam sem resultado. **Enter** ou o clique copiam o valor, sem separador de milhares.
@@ -615,9 +635,9 @@ Para publicar: subir a versão no mod, no README e no instalador, rodar `tests/v
 
 A rodada completa levou 99 s nesta máquina na etapa 2, e 149 s na 2.5. Os casos da fila da ilha entram com a I-1. Como acrescentar telas e casos está em `tests/README.md`. No GitHub rodam o `verificar.ps1` e os casos; as imagens, que dependem das fontes do Windows 11, rodam só no computador.
 
-### Q-4. Dividir o código-fonte
+### Q-4. Dividir o código-fonte (feito na 3.0)
 
-**Prioridade 3, esforço 3.** São 11.547 linhas em um arquivo, e a ilha vai aumentar isso. O Windhawk exige um arquivo único, então o caminho é manter as partes separadas e juntá-las com um script. Só compensa com Q-2 pronto.
+O código fica em 42 partes por assunto, em `src/`, e `src/juntar.ps1` as junta no `macui.wh.cpp`, que continua no repositório e é o que o instalador baixa. O `tests/verificar.ps1` (também no GitHub) e o `testar.ps1` conferem que ele corresponde às partes. Logo depois da divisão, o arquivo gerado era byte a byte igual ao da 2.11. Veja `tests/README.md`.
 
 ### Q-5. Testar em ARM64
 

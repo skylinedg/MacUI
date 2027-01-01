@@ -5,7 +5,7 @@ namespace Win {
 
 struct {
     COLORREF light, dark;
-    bool title, buttons, appButtons, menus, explorer, blueFolders;
+    bool title, buttons, appButtons, menus, explorer, blueFolders, quickLook;
     std::vector<std::wstring> keep;  // executáveis que mantêm os botões originais
     bool keepSelf;                   // este processo é um deles
 } g_set;
@@ -37,6 +37,7 @@ struct Frame {
     int probeFails = 0;
     std::vector<UINT32> back;
     struct Finder* finder = nullptr;  // janela do Explorador
+    HHOOK look{};                     // o Espaço da prévia, na janela do Explorador
 };
 
 std::mutex g_lock;
@@ -69,6 +70,7 @@ static void LoadSettings() {
     g_set.menus = Wh_GetIntSetting(L"contextMenus");
     g_set.explorer = Wh_GetIntSetting(L"explorer");
     g_set.blueFolders = Wh_GetIntSetting(L"blueFolders");
+    g_set.quickLook = Wh_GetIntSetting(L"quickLook");
     g_set.keep.clear();
     for (int i = 0; i < 100; i++) {
         PCWSTR p = Wh_GetStringSetting(L"appButtonsExclude[%d]", i);

@@ -527,7 +527,7 @@ CASO(opcoes_das_janelas) {
     Win::LoadSettings();
     IGUAL(Win::g_set.light, (COLORREF)RGB(0xF6, 0xF7, 0xFA));
     IGUAL(Win::g_set.dark, (COLORREF)RGB(0x2B, 0x2D, 0x32));
-    CONFERE(Win::g_set.title && Win::g_set.buttons && Win::g_set.menus && Win::g_set.explorer && Win::g_set.blueFolders);
+    CONFERE(Win::g_set.title && Win::g_set.buttons && Win::g_set.menus && Win::g_set.explorer && Win::g_set.blueFolders && Win::g_set.quickLook);
     falso::Definir("lightColor", "#102030");
     falso::Definir("darkColor", "nada");
     falso::Definir("appButtonsExclude", "[Editor.EXE, outro.exe]");
@@ -4463,6 +4463,320 @@ CASO(telas_dock_vai_para_a_tela_do_mouse) {
     IGUAL(Abertas(L"MacUI.DockEdge"), 0);
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// Prévia com a barra de espaço
+
+// Um arquivo com este conteúdo.
+static std::wstring Conteudo(Pasta& p, const std::wstring& nome, const std::string& bytes) {
+    std::wstring caminho = p.Arquivo(nome, 0);
+    HANDLE f = CreateFileW(caminho.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    CONFERE(f != INVALID_HANDLE_VALUE);
+    DWORD n = 0;
+    WriteFile(f, bytes.data(), (DWORD)bytes.size(), &n, nullptr);
+    CloseHandle(f);
+    return caminho;
+}
+static std::wstring Figura(Pasta& p, const std::wstring& nome, int w, int h) {
+    imagem::Imagem im = ficticio::Paisagem(w, h);
+    std::wstring caminho = p.Arquivo(nome, 0);
+    imagem::Gravar(im, caminho);
+    return caminho;
+}
+
+// Como o mod: a leitura fora da thread da interface.
+static Win::LookContent LerFora(const std::wstring& caminho, UINT pagina, SIZE max) {
+    Win::LookContent c;
+    std::thread([&] {
+        const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        c = Win::LookLoad(caminho, pagina, max);
+        if (SUCCEEDED(com))
+            CoUninitialize();
+    }).join();
+    return c;
+}
+
+CASO(previa_tipos_de_arquivo) {
+    IGUAL((int)Win::LookKindOf(L"C:\\x\\Foto.PNG"), (int)Win::LookKind::Image);
+    IGUAL((int)Win::LookKindOf(L"C:\\x\\foto.jpeg"), (int)Win::LookKind::Image);
+    IGUAL((int)Win::LookKindOf(L"C:\\x\\Contrato.pdf"), (int)Win::LookKind::Pdf);
+    IGUAL((int)Win::LookKindOf(L"C:\\x\\notas.txt"), (int)Win::LookKind::Text);
+    IGUAL((int)Win::LookKindOf(L"C:\\x\\.gitignore"), (int)Win::LookKind::Text);
+    // O resto segue com o Espaço de sempre.
+    for (PCWSTR n : {L"C:\\x\\planilha.xlsx", L"C:\\x\\programa.exe", L"C:\\x\\pasta", L"C:\\x\\pacote.zip", L"C:\\x\\atalho.lnk", L"C:\\x\\a.p"})
+        IGUAL((int)Win::LookKindOf(n), (int)Win::LookKind::None);
+}
+
+CASO(previa_o_espaco_de_quem_digita) {
+    using Win::LookAct;
+    auto faz = [](WPARAM tecla, bool lista, bool com, bool repetida, bool digitando, bool aberta) {
+        return (int)Win::LookKeyAct(tecla, lista, com, repetida, digitando, aberta);
+    };
+    IGUAL(faz(VK_SPACE, true, false, false, false, false), (int)LookAct::Open);
+    IGUAL(faz(VK_SPACE, true, false, false, false, true), (int)LookAct::Close);
+    IGUAL(faz(VK_ESCAPE, true, false, false, false, true), (int)LookAct::Close);
+    // Fora da lista (renomear, busca, endereço, árvore), com Ctrl ou Shift, no meio de um nome.
+    IGUAL(faz(VK_SPACE, false, false, false, false, false), (int)LookAct::Pass);
+    IGUAL(faz(VK_SPACE, true, true, false, false, false), (int)LookAct::Pass);
+    IGUAL(faz(VK_SPACE, true, false, false, true, false), (int)LookAct::Pass);
+    IGUAL(faz(VK_ESCAPE, true, false, false, false, false), (int)LookAct::Pass);
+    IGUAL(faz(VK_RETURN, true, false, false, false, true), (int)LookAct::Pass);
+    // Segurar a tecla não abre e fecha sem parar.
+    IGUAL(faz(VK_SPACE, true, false, true, false, true), (int)LookAct::Swallow);
+    IGUAL(faz(VK_SPACE, true, false, true, false, false), (int)LookAct::Pass);
+}
+
+CASO(previa_texto) {
+    std::vector<std::wstring> l;
+    CONFERE(Win::LookLines("\xEF\xBB\xBF" "a\xC3\xA7\xC3\xA3o\r\n\tfim\n", false, l));
+    IGUAL(l.size(), (size_t)2);
+    IGUAL(l[0], std::wstring(L"ação"));
+    IGUAL(l[1], std::wstring(L"    fim"));
+    l.clear();
+    CONFERE(Win::LookLines(std::string("\xFF\xFEo\0i\0", 6), false, l));
+    IGUAL(l[0], std::wstring(L"oi"));
+    // Um arquivo binário não vira texto.
+    l.clear();
+    CONFERE(!Win::LookLines(std::string("MZ\0\0\x90", 5), false, l));
+    // Cortado no meio de um caractere: nada de lixo, e o aviso de que há mais.
+    l.clear();
+    CONFERE(Win::LookLines("cora\xC3\xA7\xC3", true, l));
+    IGUAL(l.size(), (size_t)2);
+    IGUAL(l[0], std::wstring(L"coraç"));
+    IGUAL(l[1], std::wstring(L"…"));
+    // Uma linha enorme e muitas linhas têm limite.
+    l.clear();
+    CONFERE(Win::LookLines(std::string(20000, 'a') + std::string(20000, '\n'), false, l));
+    IGUAL(l[0].size(), Win::kLookColumns);
+    IGUAL(l.size(), Win::kLookLines + 1);
+}
+
+CASO(previa_le_o_arquivo) {
+    Pasta p;
+    const SIZE max{800, 600};
+    auto ler = [&](const std::wstring& c, UINT pagina = 0) { return LerFora(c, pagina, max); };
+
+    auto c = ler(Figura(p, L"grande.png", 1600, 900));
+    CONFERE(c.problem.empty());
+    IGUAL(c.w, 800);
+    IGUAL(c.h, 450);
+    CONFERE(c.detail.starts_with(L"1600 × 900"));
+    c = ler(Figura(p, L"pequena.png", 120, 80));  // não amplia
+    IGUAL(c.w, 120);
+    IGUAL(c.h, 80);
+
+    c = ler(Conteudo(p, L"quebrada.png", "\x89PNG\r\n\x1a\n lixo"));
+    CONFERE(c.px.empty() && !c.problem.empty());
+    c = ler(Conteudo(p, L"quebrado.pdf", "%PDF-1.4\nlixo"));
+    CONFERE(c.px.empty() && !c.problem.empty());
+    c = ler(Conteudo(p, L"vazio.txt", ""));
+    CONFERE(c.problem.empty() && c.lines.empty());
+    c = ler(Conteudo(p, L"programa.txt", std::string("MZ\0\0", 4)));
+    CONFERE(!c.problem.empty());
+    c = ler(Conteudo(p, L"longo.txt", std::string(1 << 20, 'a')));
+    CONFERE(c.lines.size() == 2 && c.lines.back() == L"…");
+    c = ler(p.raiz + L"\\nada.png");
+    CONFERE(!c.problem.empty());
+    c = ler(p.raiz);
+    CONFERE(c.folder && c.problem.empty());
+    c = ler(Conteudo(p, L"planilha.xlsx", "xyz"));
+    CONFERE(c.kind == Win::LookKind::None && c.problem.empty() && !c.detail.empty());
+
+    // Um arquivo que só está na nuvem não é aberto (e assim não é baixado).
+    const std::wstring nuvem = Conteudo(p, L"nuvem.txt", "oi");
+    SetFileAttributesW(nuvem.c_str(), FILE_ATTRIBUTE_OFFLINE);
+    c = ler(nuvem);
+    CONFERE(c.lines.empty() && !c.problem.empty());
+    SetFileAttributesW(nuvem.c_str(), FILE_ATTRIBUTE_NORMAL);
+
+    // Enorme: recusado sem ler.
+    const std::wstring enorme = Conteudo(p, L"enorme.png", "x");
+    HANDLE f = CreateFileW(enorme.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    DWORD n = 0;
+    DeviceIoControl(f, FSCTL_SET_SPARSE, nullptr, 0, nullptr, 0, &n, nullptr);
+    LARGE_INTEGER fim{};
+    fim.QuadPart = (LONGLONG)Win::kLookMaxBytes + 1;
+    SetFilePointerEx(f, fim, nullptr, FILE_BEGIN);
+    SetEndOfFile(f);
+    CloseHandle(f);
+    c = ler(enorme);
+    CONFERE(c.px.empty() && !c.problem.empty());
+
+    // PDF de duas páginas.
+    const std::wstring pdf = Conteudo(p, L"carta.pdf", ficticio::Pdf({"Primeira pagina", "Segunda pagina"}));
+    c = ler(pdf);
+    CONFERE(c.problem.empty());
+    IGUAL(c.pages, 2u);
+    CONFERE(c.h == 600 && c.w > 420 && c.w < 430);  // A4 em pé, na altura pedida
+    const auto primeira = c.px;
+    c = ler(pdf, 1);
+    IGUAL(c.page, 1u);
+    CONFERE(c.px != primeira);
+    c = ler(pdf, 9);
+    IGUAL(c.page, 1u);
+}
+
+// Uma pasta aberta em um navegador do Explorador de verdade, dentro do teste.
+struct Navegador : winrt::implements<Navegador, IShellBrowser> {
+    com_ptr<IExplorerBrowser> eb;
+    HRESULT __stdcall GetWindow(HWND* h) noexcept override { return *h = nullptr, E_NOTIMPL; }
+    HRESULT __stdcall ContextSensitiveHelp(BOOL) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall InsertMenusSB(HMENU, LPOLEMENUGROUPWIDTHS) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall SetMenuSB(HMENU, HOLEMENU, HWND) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall RemoveMenusSB(HMENU) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall SetStatusTextSB(LPCWSTR) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall EnableModelessSB(BOOL) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall TranslateAcceleratorSB(MSG*, WORD) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall BrowseObject(PCUIDLIST_RELATIVE, UINT) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall GetViewStateStream(DWORD, IStream**) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall GetControlWindow(UINT, HWND*) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall SendControlMsg(UINT, UINT, WPARAM, LPARAM, LRESULT*) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall QueryActiveShellView(IShellView** v) noexcept override { return eb->GetCurrentView(IID_PPV_ARGS(v)); }
+    HRESULT __stdcall OnViewWindowActive(IShellView*) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall SetToolbarItems(LPTBBUTTONSB, UINT, UINT) noexcept override { return E_NOTIMPL; }
+};
+static LRESULT CALLBACK JanelaDoNavegador(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_USER + 7)
+        return (LRESULT)(IShellBrowser*)GetWindowLongPtrW(h, GWLP_USERDATA);
+    return DefWindowProcW(h, m, w, l);
+}
+
+struct PastaAberta {
+    HWND h{};
+    com_ptr<Navegador> nav;
+    PastaAberta(const std::wstring& pasta) {
+        h = MakeWindow(L"MacUI.Teste.Pasta", JanelaDoNavegador, 0, WS_OVERLAPPEDWINDOW, {0, 0, 900, 600});
+        nav = winrt::make_self<Navegador>();
+        nav->eb = winrt::create_instance<IExplorerBrowser>(CLSID_ExplorerBrowser);
+        RECT r{0, 0, 880, 560};
+        FOLDERSETTINGS fs{FVM_DETAILS, FWF_NOWEBVIEW};
+        winrt::check_hresult(nav->eb->Initialize(h, &r, &fs));
+        SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)(IShellBrowser*)nav.get());
+        ShowWindow(h, SW_SHOWNOACTIVATE);
+        com_ptr<IShellItem> item;
+        winrt::check_hresult(SHCreateItemFromParsingName(pasta.c_str(), nullptr, IID_PPV_ARGS(item.put())));
+        winrt::check_hresult(nav->eb->BrowseToObject(item.get(), SBSP_ABSOLUTE));
+        falso::S().emFoco = h;
+    }
+    ~PastaAberta() {
+        Win::LookStop();
+        nav->eb->Destroy();
+        DestroyWindow(h);
+    }
+    com_ptr<IFolderView2> Vista_() {
+        com_ptr<IFolderView2> v;
+        nav->eb->GetCurrentView(IID_PPV_ARGS(v.put()));
+        return v;
+    }
+    int Itens() {
+        int n = 0;
+        if (auto v = Vista_())
+            v->ItemCount(SVGIO_ALLVIEW, &n);
+        return n;
+    }
+    // A janela da lista de arquivos.
+    HWND Lista() { return Achar(h); }
+    static HWND Achar(HWND raiz) {
+        for (HWND f = nullptr; (f = FindWindowExW(raiz, f, nullptr, nullptr));) {
+            if (Win::IsFileList(f))
+                return f;
+            if (HWND r = Achar(f))
+                return r;
+        }
+        return nullptr;
+    }
+    void Selecionar(PCWSTR nome) {
+        auto v = Vista_();
+        const int n = Itens();
+        for (int i = 0; i < n; i++) {
+            com_ptr<IShellItem> it;
+            PWSTR s = nullptr;
+            if (SUCCEEDED(v->GetItem(i, IID_PPV_ARGS(it.put()))) && SUCCEEDED(it->GetDisplayName(SIGDN_PARENTRELATIVEPARSING, &s))) {
+                if (!wcscmp(s, nome))
+                    v->SelectItem(i, SVSI_SELECT | SVSI_FOCUSED | SVSI_DESELECTOTHERS | SVSI_ENSUREVISIBLE);
+                CoTaskMemFree(s);
+            }
+        }
+        ambiente::Esperar(50);
+    }
+};
+
+// Entrega a tecla ao gancho da prévia, como o laço do Explorador. Devolve se ela foi tomada.
+static bool Tecla(HWND h, WPARAM k, UINT m = WM_KEYDOWN, LPARAM l = 1) {
+    MSG msg{h, m, k, l};
+    Win::LookKeys(HC_ACTION, PM_REMOVE, (LPARAM)&msg);
+    return msg.message == WM_NULL;
+}
+static bool PreviaAberta() { return Win::g_look && IsWindowVisible(Win::g_look); }
+
+CASO(previa_no_explorador) {
+    Pasta p;
+    Figura(p, L"a foto.png", 640, 400);
+    Conteudo(p, L"b notas.txt", "uma\nduas\n");
+    Conteudo(p, L"c planilha.xlsx", "x");
+    PastaAberta pasta(p.raiz);
+    CONFERE(Aguardar(5000, [&] { return pasta.Itens() == 3 && pasta.Lista(); }) < 5000);
+    const HWND lista = pasta.Lista();
+    if (!lista)
+        return;
+    SetFocus(lista);
+    Win::t_typed = 0;
+
+    // Sem nada selecionado, o Espaço segue o caminho dele.
+    CONFERE(!Tecla(lista, VK_SPACE));
+    pasta.Selecionar(L"a foto.png");
+    CONFERE(Win::LookSelected(Win::LookHost(lista)) == p.raiz + L"\\a foto.png");
+    CONFERE(Tecla(lista, VK_SPACE));
+    CONFERE(Aguardar(5000, PreviaAberta) < 5000);
+    CONFERE(Aguardar(5000, [] { return Win::g_lookLoads == 0; }) < 5000);
+    ambiente::Esperar(100);
+
+    // A prévia acompanha a seleção.
+    pasta.Selecionar(L"b notas.txt");
+    CONFERE(Aguardar(3000, [&] { return Win::g_lookPath == p.raiz + L"\\b notas.txt"; }) < 3000);
+    CONFERE(Tecla(lista, VK_SPACE));  // e o Espaço fecha
+    CONFERE(Aguardar(3000, [] { return !PreviaAberta(); }) < 3000);
+
+    // Esc fecha; fechada, o Esc é do Explorador.
+    CONFERE(Tecla(lista, VK_SPACE));
+    CONFERE(Aguardar(5000, PreviaAberta) < 5000);
+    CONFERE(Tecla(lista, VK_ESCAPE));
+    CONFERE(Aguardar(3000, [] { return !PreviaAberta(); }) < 3000);
+    CONFERE(!Tecla(lista, VK_ESCAPE));
+
+    // Ao deixar o Explorador, ela some.
+    CONFERE(Tecla(lista, VK_SPACE));
+    CONFERE(Aguardar(5000, PreviaAberta) < 5000);
+    falso::S().emFoco = nullptr;
+    CONFERE(Aguardar(3000, [] { return !PreviaAberta(); }) < 3000);
+    falso::S().emFoco = pasta.h;
+
+    // Outro tipo de arquivo: nada muda.
+    pasta.Selecionar(L"c planilha.xlsx");
+    CONFERE(!Tecla(lista, VK_SPACE));
+
+    // Procurando pelo nome, o Espaço é da busca.
+    pasta.Selecionar(L"a foto.png");
+    CONFERE(!Tecla(lista, L'a', WM_CHAR));
+    CONFERE(!Tecla(lista, VK_SPACE));
+    CONFERE(!Tecla(lista, L' ', WM_CHAR));
+    Win::t_typed = 0;
+
+    // Ctrl+Espaço seleciona, como sempre.
+    BYTE teclas[256]{};
+    teclas[VK_CONTROL] = 0x80;
+    SetKeyboardState(teclas);
+    CONFERE(!Tecla(lista, VK_SPACE));
+    teclas[VK_CONTROL] = 0;
+    SetKeyboardState(teclas);
+
+    // Renomeando, o Espaço é do nome.
+    CONFERE(SUCCEEDED(pasta.Vista_()->DoRename()));
+    CONFERE(Aguardar(3000, [&] { return GetFocus() && GetFocus() != lista && ClassOf(GetFocus()) == L"Edit"; }) < 3000);
+    CONFERE(!Tecla(GetFocus(), VK_SPACE));
+    CONFERE(!PreviaAberta());
+    Win::LookShutdown();
+}
+
 inline int Rodar(const wchar_t* mod) {
     g_mod = mod;
     ambiente::Opcoes(mod);
@@ -4505,6 +4819,7 @@ inline int Rodar(const wchar_t* mod) {
         g_at = {};
         g_covering.clear();
         g_focusFull = false;
+        Win::t_typed = 0;
         g_dockScreen.clear();
         Q.closedOn.clear();
         N.closedOn.clear();

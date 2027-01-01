@@ -53,6 +53,7 @@
 #include <winrt/Windows.ApplicationModel.h>
 #include <winrt/Windows.ApplicationModel.DataTransfer.h>
 #include <winrt/Windows.Data.Json.h>
+#include <winrt/Windows.Data.Pdf.h>
 #include <winrt/Windows.Devices.Enumeration.h>
 #include <winrt/Windows.Devices.Geolocation.h>
 #include <winrt/Windows.Devices.Radios.h>

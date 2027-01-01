@@ -188,6 +188,7 @@ static LRESULT CALLBACK FrameProc(HWND h, UINT m, WPARAM w, LPARAM l, DWORD_PTR 
     if (MenuMessage(h, m, w, l, &menu) || MenuBarMessage(f, m, w, l, &menu))
         return menu;
     if (m == g_msgDetach) {
+        LookDetach(f);
         if (f.finder)
             RemoveFinder(*f.finder);
         RemoveOverlay(f);
@@ -205,6 +206,8 @@ static LRESULT CALLBACK FrameProc(HWND h, UINT m, WPARAM w, LPARAM l, DWORD_PTR 
                 f.finder->top = h;
             }
         }
+        if (f.explorer)
+            g_set.quickLook ? LookAttach(f) : LookDetach(f);
         if (f.colored)
             SetBarColor(f, true);
         Update(f, true);
@@ -330,6 +333,7 @@ static LRESULT CALLBACK FrameProc(HWND h, UINT m, WPARAM w, LPARAM l, DWORD_PTR 
             f.busy = true;  // não recria a sobreposição durante a destruição
             break;
         case WM_NCDESTROY: {
+            LookDetach(f);
             RemovePropW(h, kFrameProp);
             LRESULT r = DefSubclassProc(h, m, w, l);
             {
@@ -375,5 +379,7 @@ static void Attach(HWND h) {
         delete f;
         return;
     }
+    if (f->explorer && g_set.quickLook)
+        LookAttach(*f);
     SetPropW(h, kFrameProp, (HANDLE)1);
 }

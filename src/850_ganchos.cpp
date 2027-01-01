@@ -153,6 +153,8 @@ static void Uninit() {
         SendMessageTimeoutW(h, g_msgDetach, 0, 0, SMTO_ABORTIFHUNG, 3000, &r);
         WindhawkUtils::RemoveWindowSubclassFromAnyThread(h, FrameProc);
     }
+    if (g_isExplorer)
+        LookShutdown();
     for (int i = 0; i < 40 && g_depth; i++)
         Sleep(25);
     if (g_depth) {

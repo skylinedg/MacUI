@@ -586,6 +586,59 @@ inline void DuasTelas() {
     ClosePopup();
 }
 
+using casos::Conteudo;
+using casos::LerFora;
+using casos::Pasta;
+
+// A prévia da barra de espaço: a janela é opaca, com cantos redondos, no meio da tela.
+inline void FotoPrevia(PCWSTR nome, const std::wstring& arquivo, bool carregando = false) {
+    if (getenv("MACUI_LOG"))
+        fwprintf(stderr, L"  cena %s\n", nome);
+    Win::LookWindow v;
+    v.scale = g_scale;
+    v.work = g_mon;
+    v.waiting = carregando;
+    if (carregando)
+        v.c.name = PathFindFileNameW(arquivo.c_str());
+    else
+        v.c = LerFora(arquivo, 0, Win::LookRoom(g_mon, g_scale, Win::LookKindOf(arquivo)));
+    const SIZE s = carregando ? SIZE{Px(440), Px(210)} : Win::LookSize(v.c, g_mon, g_scale);
+    Win::Layer t(s.cx, s.cy);
+    G->DrawOn(t.dc, s.cx, s.cy, g_scale, [&](Canvas& c) { Win::LookPaint(c, v, s.cx / g_scale, s.cy / g_scale); });
+    GdiFlush();
+    const int folga = Px(16), raio = Px(8);
+    imagem::Imagem corte(s.cx + 2 * folga, s.cy + 2 * folga);
+    const int x0 = (g_mon.right - s.cx) / 2 - folga, y0 = (g_mon.bottom - s.cy) / 2 - folga;
+    for (int y = 0; y < corte.h; y++)
+        memcpy(corte.em(0, y), g_fundo.em(x0, y0 + y), (size_t)corte.w * 4);
+    for (int y = 0; y < s.cy; y++)
+        for (int x = 0; x < s.cx; x++) {
+            // Cantos como os que o Windows arredonda.
+            const float dx = std::max({0.f, raio - x - .5f, x + .5f - (s.cx - raio)}), dy = std::max({0.f, raio - y - .5f, y + .5f - (s.cy - raio)});
+            const float a = std::clamp(raio - std::hypot(dx, dy) + .5f, 0.f, 1.f);
+            const UINT32 px = t.px[(size_t)y * s.cx + x];
+            BYTE* p = corte.em(x + folga, y + folga);
+            for (int i = 0; i < 3; i++)
+                p[i] = (BYTE)(((px >> (8 * i)) & 255) * a + p[i] * (1 - a) + .5f);
+        }
+    imagem::Gravar(corte, g_saida + L"\\" + nome + L".png");
+}
+
+inline void Previas() {
+    Pasta p;
+    auto figura = p.Arquivo(Tr(L"Férias na serra.png", L"Holiday in the hills.png"), 0);
+    imagem::Gravar(ficticio::Paisagem(2400, 1600), figura);
+    FotoPrevia(L"previa_imagem", figura);
+    FotoPrevia(L"previa_carregando", figura, true);
+    const std::string texto = g_portuguese ? "Lista para a viagem\r\n\r\n[x] Reservar a pousada\r\n[x] Revisar o carro\r\n[ ] Separar as roupas de frio\r\n"
+                                 "[ ] Baixar os mapas\r\n\r\nSaída: sexta-feira, às 7h.\r\nCafé no caminho, na primeira cidade.\r\n"
+                                             : "Packing list\r\n\r\n[x] Book the inn\r\n[x] Check the car\r\n[ ] Pack warm clothes\r\n"
+                                 "[ ] Download the maps\r\n\r\nLeaving: Friday, 7 am.\r\nBreakfast on the way, in the first town.\r\n";
+    FotoPrevia(L"previa_texto", Conteudo(p, Tr(L"Viagem.txt", L"Trip.txt"), texto));
+    FotoPrevia(L"previa_pdf", Conteudo(p, Tr(L"Roteiro.pdf", L"Itinerary.pdf"), ficticio::Pdf({"Roteiro da viagem", "Segundo dia"})));
+    FotoPrevia(L"previa_sem_previa", Conteudo(p, Tr(L"Relatório.pdf", L"Report.pdf"), "%PDF-1.4\nlixo"));
+}
+
 inline void Todas() {
     Y = ficticio::Sistema();
     HWND app = ambiente::JanelaDeExemplo(Tr(L"Planilha de exemplo", L"Example sheet"));
@@ -771,6 +824,7 @@ inline void Todas() {
     Ilha();
     Notificacoes();
     NovidadesDoDock();
+    Previas();
     DuasTelas();  // por último: muda os monitores
 }
 

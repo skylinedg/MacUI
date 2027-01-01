@@ -118,7 +118,7 @@ demonstração, sobre o papel de parede do Windows 11. O Explorador é uma captu
 | Bluetooth | Ícone de cada dispositivo e um anel com a carga da bateria |
 | Janelas | Botões vermelho, amarelo e verde, com título centralizado |
 | Menus | Menus de contexto, das barras de menus e do sistema em vidro, com ícones |
-| Explorador | Barra única, quatro modos de exibição, abas, barra lateral, busca e pastas azuis |
+| Explorador | Barra única, quatro modos de exibição, abas, barra lateral, busca e pastas azuis. **Espaço** abre uma prévia de imagem, PDF ou texto |
 | Painéis do Windows | Notificações, calendário, Projetar (Win+P) e Transmitir (Win+K) com o vidro, os cantos e o azul do MacUI |
 | Extras | Widgets de clima (com a previsão de alguns dias ao clicar) e calendário, indicador de volume (com a ilha desligada) e "Sobre o Windows" |
 
@@ -135,6 +135,7 @@ idiomas. As opções do mod no Windhawk também estão nos dois.
 | Ctrl+L, no Explorador | Editar o caminho |
 | Ctrl+F, no Explorador | Buscar na pasta |
 | Ctrl+T, no Explorador | Nova aba |
+| Espaço, no Explorador | Prévia do arquivo selecionado |
 
 ## Configurações
 
@@ -180,6 +181,12 @@ desligada separadamente.
   tela em que você está. O Dock é um só: para levá-lo a outra tela, deixe o mouse um instante na
   borda de baixo dela. Nas opções, dá para deixar a barra só na principal ou o Dock parado nela.
   Um app em tela cheia esconde a barra e o Dock apenas na tela dele.
+- **Prévia com o Espaço:** no Explorador, selecione uma imagem, um PDF ou um arquivo de texto e
+  aperte **Espaço**; **Espaço** de novo, **Esc** ou o botão vermelho fecham. Com a prévia aberta,
+  as setas trocam de arquivo, e a roda do mouse rola o texto ou passa as páginas do PDF. Enquanto
+  você digita (renomeando, buscando ou procurando um arquivo pelo nome), o Espaço só escreve.
+  Nada do arquivo é executado, e o que está só na nuvem não é baixado. A opção *Prévia de
+  arquivos com a barra de espaço* desliga.
 - **Bandeja do sistema:** logo do Windows > *Mostrar Barra de Tarefas*.
 - **Dock:** leve o mouse até a borda inferior da tela para exibi-lo. Em *Comportamento do
   Dock*, ele pode ficar sempre visível.
@@ -255,6 +262,9 @@ janelas voltam ao que eram. O Windhawk continua instalado; se não quiser mais, 
   ícone do app.
 - Arquivos arrastados de um programa aberto como administrador não chegam ao Dock, e a prévia
   não fecha janelas de um app desses: só o traz para a frente.
+- A prévia com o Espaço vale nas janelas do Explorador: não na área de trabalho nem nas janelas
+  de abrir e salvar. Vídeo, música, documentos do Office e arquivos dentro de um ZIP ou de um
+  celular ficam sem ela. Imagens HEIC e AVIF dependem de o Windows ter o decodificador instalado.
 - Apps sem um programa que o MacUI possa chamar (como os instalados pelo navegador) e
   interpretadores de comandos não recebem arquivos soltos.
 - O número só aparece quando o Windows sabe de que app é a notificação, e esse app está no Dock.
@@ -327,6 +337,9 @@ não lê, não copia e não guarda o que elas mostram. Os arquivos soltos no Doc
 ao app escolhido ou à Lixeira do Windows. Com as notificações aceitas, o número sobre cada
 ícone é contado sem ler o título nem o texto: só fica na memória de que app é cada uma. A ordem
 dos ícones fica guardada no computador, com a identidade dos apps.
+
+A prévia com o Espaço lê o arquivo selecionado só para mostrá-lo na tela: nada dele é guardado,
+registrado, executado nem enviado.
 
 Nenhum outro dado sai do computador.
 

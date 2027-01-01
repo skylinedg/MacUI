@@ -499,6 +499,15 @@ computador.
 - blueFolders: true
   $name: Blue folders in File Explorer
   $name:pt-BR: Pastas azuis no Explorador
+- quickLook: true
+  $name: Preview files with the Space bar
+  $name:pt-BR: Prévia de arquivos com a barra de espaço
+  $description: >-
+    In File Explorer, Space shows the selected picture, PDF or text file, and Space or Esc closes
+    the preview. Space keeps its usual job while you type
+  $description:pt-BR: >-
+    No Explorador de Arquivos, Espaço mostra a imagem, o PDF ou o texto selecionado, e Espaço ou
+    Esc fecha a prévia. Enquanto você digita, o Espaço continua escrevendo
 - aboutModel: ""
   $name: "About: computer model"
   $name:pt-BR: "Sobre: modelo do computador"

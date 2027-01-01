@@ -174,4 +174,58 @@ inline void Clima() {
     g_weather = std::move(w);
 }
 
+// Uma paisagem desenhada, para os testes da prévia: sempre os mesmos pixels.
+inline imagem::Imagem Paisagem(int w, int h) {
+    imagem::Imagem im(w, h);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            const float u = (float)x / w, v = (float)y / h;
+            const float sol = std::hypot((u - .72f) * w / h, v - .3f);
+            const float morro1 = .68f - .16f * std::sin(u * 5.2f + .4f), morro2 = .82f - .10f * std::sin(u * 7.9f + 2.1f);
+            float r = 120 + 110 * v, g = 170 + 60 * v, b = 235;
+            if (sol < .11f)
+                r = 255, g = 222, b = 130;
+            if (v > morro1)
+                r = 88, g = 150, b = 118;
+            if (v > morro2)
+                r = 52, g = 104, b = 96;
+            BYTE* p = im.em(x, y);
+            p[0] = (BYTE)std::min(255.f, b), p[1] = (BYTE)std::min(255.f, g), p[2] = (BYTE)std::min(255.f, r), p[3] = 255;
+        }
+    return im;
+}
+
+// Um PDF mínimo, com uma página A4 por texto (só ASCII).
+inline std::string Pdf(const std::vector<std::string>& paginas) {
+    std::string s = "%PDF-1.4\n";
+    std::vector<size_t> onde;
+    auto objeto = [&](const std::string& corpo) {
+        onde.push_back(s.size());
+        s += std::to_string(onde.size()) + " 0 obj\n" + corpo + "\nendobj\n";
+    };
+    const size_t n = paginas.size();
+    std::string filhos;
+    for (size_t i = 0; i < n; i++)
+        filhos += std::to_string(4 + i * 2) + " 0 R ";
+    objeto("<< /Type /Catalog /Pages 2 0 R >>");
+    objeto("<< /Type /Pages /Count " + std::to_string(n) + " /Kids [ " + filhos + "] >>");
+    objeto("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+    for (size_t i = 0; i < n; i++) {
+        std::string c = "BT /F1 30 Tf 60 760 Td (" + paginas[i] + ") Tj ET\n";
+        for (int l = 0; l < 14; l++)  // linhas que fazem as vezes de parágrafos
+            c += "0.82 g 60 " + std::to_string(700 - l * 30) + " " + std::to_string(470 - (l * 97 + (int)i * 41) % 160) + " 9 re f\n";
+        objeto("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents " + std::to_string(5 + i * 2) + " 0 R >>");
+        objeto("<< /Length " + std::to_string(c.size()) + " >>\nstream\n" + c + "endstream");
+    }
+    const size_t xref = s.size();
+    s += "xref\n0 " + std::to_string(onde.size() + 1) + "\n0000000000 65535 f \n";
+    for (size_t p : onde) {
+        char linha[32];
+        snprintf(linha, sizeof linha, "%010zu 00000 n \n", p);
+        s += linha;
+    }
+    s += "trailer\n<< /Size " + std::to_string(onde.size() + 1) + " /Root 1 0 R >>\nstartxref\n" + std::to_string(xref) + "\n%%EOF\n";
+    return s;
+}
+
 }  // namespace ficticio
