@@ -14,6 +14,8 @@ Levantado em 24/12/2026 sobre a versão 2.4.3 (commit `ecb05d0`), com leitura do
 
 **Feito na 2.10 (etapa 8a, uso diário):** F-8, F-9, F-10 e F-11. Falta o que só o computador prova (veja as fichas, depois da tabela de funcionalidades).
 
+**Feito na 2.11 (etapa 8b, Dock):** F-1, F-2, F-3 e F-5. Eles saíram do quadrante. Falta o que só a tela de verdade prova (veja as fichas, depois da tabela de funcionalidades).
+
 **Destaque: ilha dinâmica (I-1 a I-4).** É viável: os testes confirmaram que o processo da interface consegue ler notificações, dispositivos Bluetooth e mídia.
 
 ## Como ler
@@ -34,8 +36,8 @@ Códigos: **I** ilha, **D** desempenho, **F** funcionalidade, **C** correção e
 
 | | Esforço baixo (1 a 3) | Esforço alto (4 a 5) |
 | --- | --- | --- |
-| **Prioridade alta (4 a 5)** | **Fazer primeiro**<br>I-2 Ilha: dispositivos, energia e rede<br>F-2 Reordenar o Dock arrastando | **Planejar**<br>I-1 Ilha: base, animações, mídia e volume<br>I-3 Ilha: notificações<br>F-1 Prévias das janelas no Dock<br>F-6 Vários monitores<br>F-14 Visualização rápida com Espaço |
-| **Prioridade baixa (1 a 3)** | **Encaixar quando der**<br>F-3 Soltar arquivos no Dock<br>F-5 Contadores no Dock<br>F-12 Indicador de brilho<br>F-13 Volume por app<br>F-15 Cantos ativos<br>F-16 Cor de destaque<br>F-17 Mais idiomas<br>F-18 Senha do Wi-Fi no painel<br>C-5 Alto contraste<br>Q-4 Dividir o código-fonte<br>Q-5 Testar em ARM64<br>Q-6 Catálogo do Windhawk | **Adiar ou repensar**<br>D-6 Explorador sem verificação periódica<br>D-7 Botões externos mais leves<br>D-9 Cache das pastas azuis<br>I-4 Ilha: atividades extras<br>F-4 Listas de atalhos no Dock<br>F-7 Menus reais do app na barra<br>F-20 Visão geral das janelas<br>C-4 Leitor de tela e teclado |
+| **Prioridade alta (4 a 5)** | **Fazer primeiro**<br>I-2 Ilha: dispositivos, energia e rede | **Planejar**<br>I-1 Ilha: base, animações, mídia e volume<br>I-3 Ilha: notificações<br>F-6 Vários monitores<br>F-14 Visualização rápida com Espaço |
+| **Prioridade baixa (1 a 3)** | **Encaixar quando der**<br>F-12 Indicador de brilho<br>F-13 Volume por app<br>F-15 Cantos ativos<br>F-16 Cor de destaque<br>F-17 Mais idiomas<br>F-18 Senha do Wi-Fi no painel<br>C-5 Alto contraste<br>Q-4 Dividir o código-fonte<br>Q-5 Testar em ARM64<br>Q-6 Catálogo do Windhawk | **Adiar ou repensar**<br>D-6 Explorador sem verificação periódica<br>D-7 Botões externos mais leves<br>D-9 Cache das pastas azuis<br>I-4 Ilha: atividades extras<br>F-4 Listas de atalhos no Dock<br>F-7 Menus reais do app na barra<br>F-20 Visão geral das janelas<br>C-4 Leitor de tela e teclado |
 
 ## Ordem sugerida
 
@@ -47,7 +49,7 @@ A ilha depende de duas peças que também melhoram o resto do mod: animação fe
 | 2. Ilha, primeira entrega (feita) | D-3 (feito na 2.5), I-1 (feito na 2.6), I-2 (feito na 2.7) | Já entrega mídia, volume, Bluetooth, bateria e rede com animação |
 | 3. Ilha com notificações | I-3 (Q-3 já feito) | Parte com mais risco técnico, isolada das outras |
 | 4. Fluidez (feita) | D-1, D-2 e D-5 (feitos na 2.9), D-4 (feito na 2.5) | Leva a técnica de animação da ilha ao Dock e aos painéis |
-| 5. Uso diário | F-2, F-8 e F-9 (feitos na 2.10), F-19 (feito na 2.5), F-1 | Ganhos visíveis em telas que já existem |
+| 5. Uso diário (feita) | F-8 e F-9 (feitos na 2.10), F-19 (feito na 2.5), F-1 e F-2 (feitos na 2.11) | Ganhos visíveis em telas que já existem |
 | 6. Depois | F-6, F-14 e o quadrante "Encaixar quando der" | F-6 muda a estrutura; convém fazer com os testes de Q-3 prontos |
 
 ## O que foi medido
@@ -192,6 +194,22 @@ Medido em 01/01/2027, como na 2.9: sem instalar, em áreas de trabalho isoladas,
 | Threads | 23 e 23 | 24 e 24 | 23 e 23 | 24 e 24 |
 
 Nenhum temporizador nem consulta nova. O relógio de CPU anda em passos de 16 ms, e a diferença entre as voltas da mesma versão é maior que a diferença entre as versões. A thread a mais das duas voltas é da fila de trabalho do Windows: listando por módulo, o mod tem 9 nas duas versões, e numa terceira medição a ordem se inverteu (23 na 2.9, 22 na 2.10). A memória ficou até cerca de 1 MB maior em média.
+
+### Antes e depois da 2.11
+
+Medido em 01/01/2027, como na 2.10: sem instalar, em áreas de trabalho isoladas, 32 bits, duas voltas de 60 s alternando as versões, com 20 apps no Dock e as notificações ainda não aceitas. O computador estava em uso: voltas em que chegaram avisos de som do Windows (a medida usa o volume de verdade) foram descartadas e repetidas.
+
+| Parada, por minuto (duas voltas) | 2.10, oculta | 2.11, oculta | 2.10, compacta | 2.11, compacta |
+| --- | --- | --- | --- | --- |
+| Temporizadores que acordam a interface | 13 | 13 | 13 | 13 |
+| Trocas de contexto da thread da interface | 72 e 208 | 96 e 74 | 139 e 103 | 113 e 126 |
+| CPU do processo | 31 e 47 ms | 0 e 31 ms | 94 e 47 ms | 94 e 31 ms |
+| Ciclos do processo | 55 e 158 milhões | 56 e 69 milhões | 184 e 152 milhões | 358 e 158 milhões |
+| Memória privada | 44,4 e 45,7 MB | 45,3 e 46,6 MB | 47,0 e 47,0 MB | 46,2 e 45,3 MB |
+
+Nenhum temporizador nem consulta nova com o Dock parado, e a diferença entre as voltas da mesma versão é maior que a diferença entre as versões. No teste de uso, que agora abre uma prévia e arrasta um ícone em cada uma das oito voltas, a memória privada vai de 67 a 70 MB entre a quarta e a oitava (na 2.10, sem esses passos, de 70 a 71 MB), sem objetos nem janelas sobrando.
+
+Com as notificações aceitas há uma leitura a mais a cada 30 s, só da identidade dos apps. Não foi medida com a central de verdade; pela medida do I-3 (uns 13 ms por leitura), fica perto de 26 ms por minuto.
 
 ### Teste de viabilidade da ilha
 
@@ -435,11 +453,11 @@ O instalador apagava as versões anteriores e ignorava a falha. Quem as segura �
 
 | Item | P | E | O que é |
 | --- | --- | --- | --- |
-| F-1 Prévias no Dock | 4 | 4 | Miniaturas ao vivo das janelas ao parar o mouse em um app. Hoje só há os títulos, no botão direito (`DockMenu`, linha 3414) |
-| F-2 Reordenar o Dock | 4 | 3 | Arrastar ícones para mudar a ordem e para fora para remover. Hoje a ordem vem da barra de tarefas |
-| F-3 Soltar arquivos | 3 | 3 | Soltar em um app abre o arquivo nele; na Lixeira, apaga |
+| F-1 Prévias no Dock | 4 | 4 | **Feito na 2.11** (ficha abaixo) |
+| F-2 Reordenar o Dock | 4 | 3 | **Feito na 2.11** (ficha abaixo) |
+| F-3 Soltar arquivos | 3 | 3 | **Feito na 2.11** (ficha abaixo) |
 | F-4 Listas de atalhos | 3 | 4 | Arquivos recentes e tarefas do app no menu do Dock. Não há uma forma documentada de ler a lista de outro app |
-| F-5 Contadores no Dock | 3 | 3 | Número de notificações sobre o ícone. Depende de I-3 |
+| F-5 Contadores no Dock | 3 | 3 | **Feito na 2.11** (ficha abaixo) |
 | F-6 Vários monitores | 4 | 5 | Barra em todas as telas e Dock na tela do mouse. O estado é global e único (`B`, `D`, `g_mon`), e `CreateUi` (linha 6893) só usa o monitor principal |
 | F-7 Menus reais do app | 3 | 5 | Mostrar os menus do próprio app na barra, quando ele usar menus nativos. Muitos apps atuais não usam, então o alcance é limitado |
 | F-8 Busca mais esperta | 4 | 2 | **Feito na 2.10** (ficha abaixo) |
@@ -455,6 +473,60 @@ O instalador apagava as versões anteriores e ignorava a falha. Quem as segura �
 | F-18 Senha do Wi-Fi | 3 | 3 | Rede nova abre o painel do Windows (`Join`, linha 4356). Pedir a senha no próprio painel |
 | F-19 Aviso de versão nova | 4 | 2 | **Feito na 2.5.** Uma consulta por dia ao GitHub; havendo versão mais nova, o menu do logo oferece a página dela. Se o GitHub recusar, o que inclui o limite de uso por endereço de internet, tenta de novo em uma hora. Nada é baixado nem executado. Com opção para desligar e registro na privacidade |
 | F-20 Visão geral das janelas | 2 | 5 | Todas as janelas lado a lado. O Win+Tab já cobre boa parte |
+
+### F-1. Prévias das janelas no Dock (feito na 2.11)
+
+Com o mouse parado meio segundo sobre um app aberto, aparece um cartão por janela, com o título, um **×** e a miniatura ao vivo do próprio Windows (`DwmRegisterThumbnail`, sem injetar nada). Passar para outro app aberto troca a prévia; ela some pouco depois de o mouse sair, com `Esc`, com o menu do Dock, o Iniciar, a Central, um alerta ou a tela cheia. O nome do ícone dá lugar a ela.
+
+- **Clique:** traz a janela para a frente, restaurando a minimizada.
+- **×:** um pedido normal de fechamento (`WM_SYSCOMMAND`, `SC_CLOSE`). Se a janela continuar aberta depois de 0,7 s (perguntando se é para salvar), vem para a frente. Nenhum processo é encerrado.
+- **Minimizada:** a miniatura que o Windows guardou; sem ela, o ícone do app e *Minimizada*.
+- **Muitas janelas:** uma grade, com os cartões encolhendo até 60% e, se ainda não couber, *Mais N*.
+- **Opção:** `dockPreviews`, ligada.
+
+**Conferido no Windows de verdade** (área de trabalho isolada, com janelas da própria prova): registrar a miniatura, ler o tamanho da origem e posicioná-la funcionam com a janela aberta e minimizada.
+
+**Falta conferir no computador:**
+- [ ] O desenho das miniaturas: sem uma tela de verdade, o DWM não compõe. As imagens usam janelas desenhadas pelo teste.
+- [ ] Apps da Store minimizados, janelas de vídeo protegido e apps que rodam como administrador.
+- [ ] O conforto dos tempos (aparecer, trocar, sumir) com o mouse de verdade.
+
+### F-2. Reordenar o Dock (feito na 2.11)
+
+Arrastar um ícone muda o lugar dele; soltar bem longe do Dock, com o aviso *Remover*, tira o app do Dock do MacUI. A barra de tarefas do Windows não muda. O arraste começa só depois da distância de arraste do Windows, então o clique continua abrindo o app; `Esc` ou o botão direito cancelam.
+
+- A ordem é do MacUI e fica guardada (`dockOrder`). O que for fixado depois entra no fim; o que sair da barra de tarefas e voltar retorna ao lugar que tinha.
+- O Iniciar muda de lugar, mas não sai. A Lixeira e o separador são fixos.
+- Um app aberto solto entre os fixados passa a ser fixado.
+- Um app removido volta pelo menu dele no Iniciar, em *Manter no Dock*, ou pelo menu do ícone quando ele estiver aberto.
+
+**Falta conferir no computador:**
+- [ ] O arraste com o mouse e o toque de verdade, e o `Esc` com outro programa em foco.
+
+### F-3. Soltar arquivos no Dock (feito na 2.11)
+
+Com arquivos sobre um ícone, um balão diz o que vai acontecer; onde não dá, o cursor mostra que não pode.
+
+- **Em um app:** abre os arquivos nele (até 32). Programa comum: o próprio programa recebe os caminhos. App da Store: só os tipos que ele declara. Os arquivos não são movidos.
+- **Na Lixeira:** `IFileOperation` que só segue se o Windows confirmar que vai para a Lixeira (`TSF_DELETE_RECYCLE_IF_POSSIBLE`); senão é cancelada. Disco de rede, pendrive, CD, Lixeira desligada e arquivo grande demais são recusados, com um aviso. Nunca há exclusão permanente.
+- **Não recebem arquivos:** atalhos com argumentos (sites instalados como app e alguns programas), atalhos que não são de um programa e interpretadores (Prompt, PowerShell, Python e parecidos), para um arquivo solto nunca virar comando.
+
+**Conferido no Windows de verdade** (só contagens): dos 187 itens da lista de apps, 83 têm um programa que recebe arquivos e 32 são da Store (de 1 a 3 abrem texto, imagem, vídeo e PDF); a consulta de tipos levou até 32 ms. A Lixeira foi provada com um arquivo criado pela própria prova.
+
+**Falta conferir no computador:**
+- [ ] Arrastar do Explorador de verdade, em um app comum e em um da Store.
+- [ ] Pendrive, disco de rede e Lixeira desligada (testados só com o sistema falso e o Registro).
+- [ ] Arquivo vindo de um programa que roda como administrador (o Windows bloqueia o arraste).
+
+### F-5. Contadores no Dock (feito na 2.11)
+
+O número de notificações na central, sobre o ícone do app (até *99+*). Só com as notificações aceitas (I-3), que continuam desligadas por padrão. A leitura pede apenas a identidade do app de cada aviso: título e texto não são pedidos nem guardados.
+
+- Atualiza quando um aviso aparece, ao fechar a Central, alguns segundos depois de clicar no ícone e, como garantia, a cada 30 s. Com tela cheia, tela bloqueada ou apagada, não lê.
+- Opção: `dockBadges`, ligada.
+
+**Falta conferir no computador:**
+- [ ] A contagem com notificações de verdade, e se a identidade de cada app bate com o ícone (um aviso sem identidade não conta).
 
 ### F-8. Busca mais esperta (feito na 2.10)
 

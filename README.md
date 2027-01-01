@@ -9,7 +9,7 @@
 <p align="center">
   <img alt="Windows 11 22H2 ou mais recente" src="https://img.shields.io/badge/Windows%2011-22H2%2B-0078D4">
   <img alt="Windhawk 1.7 ou mais recente" src="https://img.shields.io/badge/Windhawk-1.7%2B-5C2D91">
-  <img alt="Versão 2.10" src="https://img.shields.io/badge/vers%C3%A3o-2.10-2ea44f">
+  <img alt="Versão 2.11" src="https://img.shields.io/badge/vers%C3%A3o-2.11-2ea44f">
   <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-lightgrey"></a>
 </p>
 
@@ -79,7 +79,9 @@ Barra única, quatro modos de exibição, abas, barra lateral, busca e pastas az
 
 ### Dock
 
-Vidro, ampliação, indicadores de apps abertos e menus de contexto.
+Vidro, ampliação, indicadores de apps abertos e menus de contexto. Dá para arrastar os ícones,
+ver prévias ao vivo das janelas, soltar arquivos num app ou na Lixeira e ver quantas
+notificações cada app tem.
 
 <img src="docs/dock.jpg" width="100%" alt="Dock com o ícone ampliado sob o mouse, nos modos claro e escuro">
 
@@ -110,7 +112,7 @@ demonstração, sobre o papel de parede do Windows 11. O Explorador é uma captu
 | --- | --- |
 | Barra de menus | App ativo, menus, Wi-Fi, Bluetooth, bateria, volume, busca, central, relógio e notificações |
 | Ilha dinâmica | Música em reprodução, com capa, onda e controles, o volume, os avisos de Bluetooth, carregador, bateria, USB, Wi-Fi e saída de som e, se você quiser, as notificações dos apps. Preta nos dois modos, como a da Apple |
-| Dock | Oculto até o mouse tocar a borda inferior da tela. Vidro, ampliação, indicadores e menus de contexto. Mostra os apps fixados na sua barra de tarefas e encolhe os ícones quando eles não cabem |
+| Dock | Oculto até o mouse tocar a borda inferior da tela. Vidro, ampliação, indicadores e menus de contexto. Mostra os apps fixados na sua barra de tarefas e encolhe os ícones quando eles não cabem. Arraste para reordenar ou remover, pare o mouse num app aberto para ver as janelas dele e solte arquivos num app ou na Lixeira |
 | Menu Iniciar | Fixados, todos os apps, recentes e busca de apps, ajustes e arquivos. A busca faz contas e conversões, perdoa erro de digitação, entende siglas e põe primeiro os apps mais usados. Nos recentes, o botão direito copia, recorta, compartilha, compacta em ZIP e mais |
 | Central de Controle | Wi-Fi, Bluetooth, modo avião, não perturbe, modo escuro, brilho, som e mídia |
 | Bluetooth | Ícone de cada dispositivo e um anel com a carga da bateria |
@@ -177,6 +179,22 @@ desligada separadamente.
 - **Bandeja do sistema:** logo do Windows > *Mostrar Barra de Tarefas*.
 - **Dock:** leve o mouse até a borda inferior da tela para exibi-lo. Em *Comportamento do
   Dock*, ele pode ficar sempre visível.
+- **Arrumar o Dock:** arraste um ícone para mudá-lo de lugar. Levado para longe do Dock, ele
+  mostra **Remover**; soltando ali, o app sai do Dock (a barra de tarefas do Windows não muda).
+  **Esc** cancela. A partir do primeiro arraste a ordem é do MacUI, e o que você fixar depois,
+  inclusive na barra de tarefas, entra no fim. Para devolver um app removido, use *Manter no
+  Dock* no menu Iniciar.
+- **Prévias das janelas:** deixe o mouse parado meio segundo sobre um app aberto. Um clique
+  traz a janela para a frente, também se estiver minimizada; o **×** (ou o botão do meio) pede
+  para fechar, como o × da própria janela, e o app pode perguntar se você quer salvar. A opção
+  *Prévias das janelas no Dock* desliga.
+- **Soltar arquivos:** em um app, o arquivo abre nele; na **Lixeira**, vai para a Lixeira do
+  Windows. O que não puder ser recuperado depois (pendrive, rede, arquivo grande demais ou
+  Lixeira desligada) é recusado, e nada é apagado de vez. Apps da Loja só recebem os tipos de
+  arquivo que declaram.
+- **Número no ícone:** com as [notificações na ilha](#notificações-na-ilha) aceitas, o Dock
+  mostra quantas cada app tem na central do Windows. A opção *Número de notificações no Dock*
+  desliga.
 - **Bateria Bluetooth:** o anel aparece nos dispositivos que informam a carga ao Windows. Os
   outros mostram apenas "Conectado".
 - **Versões novas:** quando sair uma, o menu do logo do Windows avisa. Para atualizar, rode o
@@ -202,6 +220,9 @@ Com elas ligadas:
 - *Ilha: esconder o conteúdo das notificações* mostra só de que app é, sem título nem texto.
 - Programas antigos, que o Windows não identifica, aparecem com um sino no lugar do ícone.
 - Os botões e o campo de resposta de uma notificação continuam só no aviso do Windows.
+- No Dock, o ícone do app ganha o número de notificações dele que estão na central. Para isso
+  só o app de cada uma é olhado. O número muda quando chega um aviso e é conferido a cada meio
+  minuto.
 - O aviso do Windows no canto da tela continua aparecendo. A opção experimental *Ilha: ocultar
   o aviso do Windows* o esconde enquanto a ilha mostra a mesma notificação. Ela nunca esconde
   avisos com botões ou campo de resposta, e, se algo der errado, o do Windows aparece
@@ -226,6 +247,13 @@ janelas voltam ao que eram. O Windhawk continua instalado; se não quiser mais, 
 - Os menus Arquivo, Editar e Visualizar da barra enviam os atalhos comuns (Ctrl+S, Ctrl+C
   etc.) ao app ativo. Não leem os menus próprios de cada app.
 - A barra de menus, a ilha e o Dock aparecem somente no monitor principal.
+- As prévias são as miniaturas do próprio Windows. Sem uma (alguns apps minimizados), aparece o
+  ícone do app.
+- Arquivos arrastados de um programa aberto como administrador não chegam ao Dock, e a prévia
+  não fecha janelas de um app desses: só o traz para a frente.
+- Apps sem um programa que o MacUI possa chamar (como os instalados pelo navegador) e
+  interpretadores de comandos não recebem arquivos soltos.
+- O número só aparece quando o Windows sabe de que app é a notificação, e esse app está no Dock.
 - A ilha faz parte da barra de menus: com a barra desligada nas opções, não há ilha, e nenhum
   dos avisos dela. Sem ilha, só o volume e o brilho têm indicador. Ela some quando um app fica em
   tela cheia e na tela bloqueada.
@@ -289,6 +317,12 @@ pessoais. O MacUI as mostra na ilha e as apaga da própria memória quando o avi
 nada em arquivos nem em registros e não envia nada para fora do computador. Para não mostrar o
 texto na tela (numa apresentação, por exemplo), use *Ilha: esconder o conteúdo das
 notificações*. Desligada a opção, a leitura para.
+
+No Dock, as prévias das janelas são imagens ao vivo desenhadas pelo próprio Windows: o MacUI
+não lê, não copia e não guarda o que elas mostram. Os arquivos soltos no Dock só são entregues
+ao app escolhido ou à Lixeira do Windows. Com as notificações aceitas, o número sobre cada
+ícone é contado sem ler o título nem o texto: só fica na memória de que app é cada uma. A ordem
+dos ícones fica guardada no computador, com a identidade dos apps.
 
 Nenhum outro dado sai do computador.
 
