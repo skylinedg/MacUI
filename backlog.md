@@ -738,9 +738,23 @@ O código fica em 42 partes por assunto, em `src/`, e `src/juntar.ps1` as junta 
 
 **Prioridade 2, esforço 3.** O instalador compila para ARM64, mas o mod nunca foi testado nele. Precisa de acesso a um aparelho.
 
-### Q-6. Catálogo do Windhawk
+### Q-6. Catálogo do Windhawk (estudado na 3.2, nada enviado)
 
-**Prioridade 3, esforço 3.** Estar no catálogo oficial traria atualização automática e dispensaria o instalador próprio. Os pedidos passam por [revisão](https://github.com/ramensoftware/windhawk/wiki/Mod-submission-review-process); o tamanho e a abrangência do mod podem pesar. Ler as regras atuais antes de investir.
+**Prioridade 3, esforço 3.** Estar no catálogo oficial traria atualização automática e dispensaria o instalador próprio. Regras lidas em 01/01/2027: o [processo de revisão](https://github.com/ramensoftware/windhawk/wiki/Mod-submission-review-process) (uma revisão por IA e depois uma humana), o [repositório de mods](https://github.com/ramensoftware/windhawk-mods) (um pull request com um arquivo `mods/<id>.wh.cpp`), o [script que valida o envio](https://github.com/ramensoftware/windhawk-mods/blob/main/.github/pr_validation.py), o [modelo do pull request](https://github.com/ramensoftware/windhawk-mods/blob/main/.github/pull_request_template.md) e a página sobre [mods em processo próprio](https://github.com/ramensoftware/windhawk/wiki/Mods-as-tools:-Running-mods-in-a-dedicated-process). As regras podem mudar: reler antes de enviar.
+
+**Já atende:**
+- um arquivo só, com licença MIT, versão em números e pontos, autor e GitHub (o autor do pull request tem de ser o mesmo do `@github`);
+- descrição de 147 caracteres (o limite é de 30 a 250), bloco README, opções em YAML e linhas de até 4096 caracteres;
+- não há limite de tamanho escrito (há mods no catálogo com vários megabytes; o MacUI tem cerca de 0,85 MB), e já existem lá mods de temas parecidos (Dock, ilha, Finder, widgets), o que não impede outro.
+
+**Falta ou pede decisão:**
+- `@id` e `@name` precisam de 6 caracteres ou mais, e `macui`/`MacUI` têm 5. Um nome novo (por exemplo `macui-desktop`, "MacUI for Windows 11") cria outro mod para o Windhawk: quem usa o `local@macui` não recebe a troca sozinho, e as opções não passam de um para o outro;
+- as opções de compilação além de `-l` (os `-Wl,--delayload`) vão para revisão manual, e `@include *` com um processo próprio (`-tool-mod`) provavelmente será questionado;
+- o aviso de versão nova pelo GitHub perde o sentido com a atualização do catálogo;
+- o modelo do pull request pergunta se houve ajuda de IA, e é preciso responder;
+- a revisão humana de cerca de 21 mil linhas injetadas em todos os processos tende a ser demorada e a pedir mudanças.
+
+**Conclusão:** é possível, mas não é só enviar. Vale a pena se a pessoa quiser acompanhar a revisão e aceitar o mod com outro nome; o ganho é a atualização automática e a instalação por um clique (o catálogo compila a partir do código, como o instalador já faz). Nada foi aberto nem enviado.
 
 ---
 
