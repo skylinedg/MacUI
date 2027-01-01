@@ -686,6 +686,144 @@ CASO(central_espera_interrompivel) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+// Som: o mixer por app
+
+// Com as funções de verdade do mod sobre sessões de mentira. O processo do teste faz o papel
+// do app: é o único cujo programa se pode perguntar ao Windows sem olhar nada da pessoa.
+CASO(som_mixer_junta_as_sessoes_de_um_app) {
+    const DWORD eu = GetCurrentProcessId();
+    auto& s = falso::S().sessoes;
+    s = {{eu, false, AudioSessionStateActive, .4f, false},
+         {eu, false, AudioSessionStateInactive, .7f, true},
+         {0, true, AudioSessionStateInactive, .9f, false},
+         {eu, false, AudioSessionStateExpired, 1, false},  // o app já fechou a sessão
+         {0, false, AudioSessionStateActive, 1, false}};   // sem processo que se identifique
+    SysState lido;
+    ReadAudioApps(lido);
+    IGUAL(lido.apps.size(), 2u);
+    CONFERE(!lido.apps[0].path.empty());
+    IGUAL((int)(lido.apps[0].volume * 100 + .5f), 70);  // a sessão mais alta
+    CONFERE(!lido.apps[0].muted);                      // uma ainda toca
+    CONFERE(lido.apps[1].path.empty() && lido.apps[1].aumid.empty());  // os sons do sistema
+
+    ApplyAppSound(AudioKey(lido.apps[0]), .25f, -1);
+    IGUAL((int)(s[0].volume * 100 + .5f), 25);
+    IGUAL((int)(s[1].volume * 100 + .5f), 25);
+    CONFERE(!s[0].mudo && s[1].mudo);  // o volume não mexe no mudo
+    IGUAL((int)(s[2].volume * 100 + .5f), 90);
+    IGUAL((int)(s[3].volume * 100 + .5f), 100);
+
+    ApplyAppSound(AudioKey(lido.apps[0]), -1, 1);
+    CONFERE(s[0].mudo && s[1].mudo && !s[2].mudo && !s[3].mudo);
+    IGUAL((int)(s[0].volume * 100 + .5f), 25);  // o mudo não mexe no volume
+
+    ApplyAppSound(L"", .5f, -1);  // os sons do sistema
+    IGUAL((int)(s[2].volume * 100 + .5f), 50);
+    IGUAL((int)(s[0].volume * 100 + .5f), 25);
+
+    // Sem saída de áudio, nada é lido.
+    falso::S().volume = -1;
+    SysState nada;
+    ReadAudioApps(nada);
+    CONFERE(nada.apps.empty());
+    s.clear();
+}
+
+static std::vector<std::tuple<std::wstring, float, int>> Pedidos() {
+    std::lock_guard l(ambiente::C().trava);
+    return ambiente::C().volumes;
+}
+
+CASO(som_pedidos_de_um_arraste) {
+    ComCentral ui;
+    Abrir(PAGE_SOUND);
+    Aguardar(3000, [] { return (Y.read & 1 << PART_SOUND) != 0; });
+    IGUAL(Y.apps.size(), 4u);
+    const std::wstring musica = AudioKey(Y.apps[1]);
+    IGUAL(musica, L"exemplo.musica");
+    for (int i = 1; i <= 30; i++)
+        SetAppSound(musica, i / 40.f, 0);
+    IGUAL((int)(Y.apps[1].volume * 100 + .5f), 75);  // a tela mostra na hora
+    Aguardar(3000, [] {
+        auto p = Pedidos();
+        return !p.empty() && std::get<1>(p.back()) == .75f;
+    });
+    auto p = Pedidos();
+    CONFERE(!p.empty() && p.size() <= 30);
+    CONFERE(!p.empty() && std::get<0>(p.back()) == musica && std::get<1>(p.back()) == .75f && std::get<2>(p.back()) == 0);
+    // Uma leitura pedida antes da mudança não a desfaz.
+    ambiente::C().atraso[PART_SOUND] = 500;
+    RefreshSystem(false);
+    ambiente::Esperar(100);
+    SetAppSound(musica, -1, 1);
+    CONFERE(Y.apps[1].muted);
+    bool voltou = false;
+    Aguardar(1500, [&] {
+        voltou |= !Y.apps.empty() && !Y.apps[1].muted;
+        return false;
+    });
+    CONFERE(!voltou);
+}
+
+// O centro de uma área clicável do painel, como o mouse a veria.
+static LPARAM NoPainel(const Rect& r) {
+    const float s = Q.p.at.scale;
+    return MAKELPARAM((int)(((r.left + r.right) / 2 + kMargin) * s), (int)(((r.top + r.bottom) / 2 + kMargin) * s));
+}
+
+CASO(som_painel_muda_so_o_app_clicado) {
+    ComCentral ui;
+    Abrir(PAGE_SOUND);
+    Aguardar(3000, [] { return (Y.read & 1 << PART_SOUND) != 0 && !Y.apps.empty(); });
+    ambiente::Esperar(50);
+    // Os ícones: um quadrado de 36 à esquerda. Em ordem de nome, com os sons do sistema por
+    // último.
+    std::vector<Rect> icones;
+    for (auto& r : Q.p.regs)
+        if (r.r.left == 12 && r.r.right == 48)
+            icones.push_back(r.r);
+    IGUAL(icones.size(), 4u);
+    if (icones.size() != 4)
+        return;
+    const LPARAM ultimo = NoPainel(icones[3]);
+    SendMessageW(Q.p.win.hwnd, WM_LBUTTONDOWN, MK_LBUTTON, ultimo);
+    SendMessageW(Q.p.win.hwnd, WM_LBUTTONUP, 0, ultimo);
+    Aguardar(3000, [] { return !Pedidos().empty(); });
+    auto p = Pedidos();
+    IGUAL(p.size(), 1u);
+    CONFERE(!p.empty() && std::get<0>(p[0]).empty() && std::get<1>(p[0]) < 0 && std::get<2>(p[0]) == 1);
+    CONFERE(falso::S().efeitos.empty());
+}
+
+CASO(som_lista_longa_rola_sem_mexer_no_volume) {
+    ComCentral ui;
+    Abrir(PAGE_SOUND);
+    Aguardar(3000, [] { return (Y.read & 1 << PART_SOUND) != 0; });
+    const float poucos = Q.p.h;
+    for (int i = 0; i < 6; i++)
+        Y.apps.push_back({L"", L"C:\\Exemplo\\Programa" + std::to_wstring(i) + L".exe", .5f, false});
+    ambiente::C().atraso[PART_SOUND] = 60000;  // a releitura não repõe a lista
+    Edited(1 << PART_SOUND);
+    PlaceControl();
+    Q.p.Paint();
+    CONFERE(Q.limit > 0);
+    IGUAL((int)(Q.p.h - poucos), (int)kAppRow);  // de 4 linhas para as 5 que cabem
+    const int volume = falso::S().volume;
+    Q.p.mx = Q.p.roll.view.left + 100;
+    Q.p.my = Q.p.roll.view.top + 20;
+    Q.p.wheel(-1);
+    CONFERE(Q.scroll > 0);
+    IGUAL(falso::S().volume, volume);
+    for (int i = 0; i < 40; i++)
+        Q.p.wheel(-1);
+    IGUAL(Q.scroll, Q.limit);
+    // Fora da lista, a roda continua no volume geral.
+    Q.p.my = 70;
+    Q.p.wheel(1);
+    CONFERE(falso::S().volume > volume);
+}
+
+////////////////////////////////////////////////////////////////////////////////
 // Clima: a previsão, a unidade e o sol
 
 // Uma resposta como a do serviço, com dados inventados, para quinta, 24/12/2026, em diante.

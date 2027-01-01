@@ -19,6 +19,15 @@ struct AudioOut {
     std::wstring id, name;
     bool current = false;
 };
+// Um app com o som aberto na saída atual, como no mixer de volume do Windows. Sem `path` nem
+// `aumid`, são os sons do sistema.
+struct AudioApp {
+    std::wstring aumid, path;
+    float volume = 1;
+    bool muted = false;
+};
+// O que identifica o app de uma sessão de som: o mesmo app, uma linha só.
+static std::wstring AudioKey(const AudioApp& a) { return Lower(a.aumid.empty() ? a.path : a.aumid); }
 struct BtDevice {
     std::wstring name;
     bool on = false;
@@ -35,6 +44,7 @@ struct SysState {
     bool quietOk = false, quiet = false;
     int bright = -1;
     std::vector<AudioOut> outs;
+    std::vector<AudioApp> apps;
     bool media = false, playing = false;
     bool session = false;  // há uma sessão de mídia, mesmo sem título
     std::wstring title, artist, source;  // source: o app dono da sessão
@@ -555,7 +565,75 @@ static void ReadBright(SysState& s) {
     s.bright = ReadBrightness(wmi);
 }
 
+// As sessões de som da saída padrão. Ficam de fora as encerradas e as de um processo que não dá
+// para identificar.
+static void ForAudioSessions(const std::function<void(const AudioApp&, ISimpleAudioVolume*)>& f) {
+    com_ptr<IMMDeviceEnumerator> e;
+    com_ptr<IMMDevice> d;
+    com_ptr<IAudioSessionManager2> manager;
+    com_ptr<IAudioSessionEnumerator> list;
+    int n = 0;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(e.put()))) ||
+        FAILED(e->GetDefaultAudioEndpoint(eRender, eMultimedia, d.put())) ||
+        FAILED(d->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, manager.put_void())) ||
+        FAILED(manager->GetSessionEnumerator(list.put())) || FAILED(list->GetCount(&n)))
+        return;
+    for (int i = 0; i < n; i++) {
+        com_ptr<IAudioSessionControl> c;
+        AudioSessionState state;
+        if (FAILED(list->GetSession(i, c.put())) || FAILED(c->GetState(&state)) || state == AudioSessionStateExpired)
+            continue;
+        auto control = c.try_as<IAudioSessionControl2>();
+        auto volume = c.try_as<ISimpleAudioVolume>();
+        if (!control || !volume)
+            continue;
+        AudioApp a;
+        if (control->IsSystemSoundsSession() != S_OK) {
+            DWORD pid = 0;
+            control->GetProcessId(&pid);
+            if (pid)
+                a.path = ProcessPath(pid, &a.aumid);
+            if (a.path.empty())
+                continue;
+        }
+        f(a, volume.get());
+    }
+}
+
+// Um app com várias sessões (um navegador, por exemplo) aparece uma vez, com o volume da mais
+// alta, e mudo só quando todas estão.
+static void ReadAudioApps(SysState& s) {
+    ForAudioSessions([&](const AudioApp& found, ISimpleAudioVolume* v) {
+        AudioApp a = found;
+        BOOL mute = FALSE;
+        if (FAILED(v->GetMasterVolume(&a.volume)) || FAILED(v->GetMute(&mute)))
+            return;
+        a.muted = mute;
+        for (auto& o : s.apps)
+            if (AudioKey(o) == AudioKey(a)) {
+                o.volume = std::max(o.volume, a.volume);
+                o.muted &= a.muted;
+                return;
+            }
+        s.apps.push_back(a);
+    });
+}
+
+// Muda o volume (`volume` de 0 a 1) ou o mudo (`mute` 0 ou 1) de todas as sessões de um app.
+// O que vier negativo fica como está.
+static void ApplyAppSound(const std::wstring& key, float volume, int mute) {
+    ForAudioSessions([&](const AudioApp& a, ISimpleAudioVolume* v) {
+        if (AudioKey(a) != key)
+            return;
+        if (volume >= 0)
+            v->SetMasterVolume(volume, nullptr);
+        if (mute >= 0)
+            v->SetMute(mute, nullptr);
+    });
+}
+
 static void ReadOutputs(SysState& s) {
+    ReadAudioApps(s);
     com_ptr<IMMDeviceEnumerator> e;
     com_ptr<IMMDeviceCollection> col;
     com_ptr<IMMDevice> def;

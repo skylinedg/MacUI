@@ -559,6 +559,7 @@ enviado. Nenhum outro dado sai do computador.
 #include <windowsx.h>
 
 #include <appmodel.h>
+#include <audiopolicy.h>
 #include <bluetoothapis.h>
 #include <cfgmgr32.h>
 #include <commctrl.h>
@@ -7903,6 +7904,15 @@ struct AudioOut {
     std::wstring id, name;
     bool current = false;
 };
+// Um app com o som aberto na saída atual, como no mixer de volume do Windows. Sem `path` nem
+// `aumid`, são os sons do sistema.
+struct AudioApp {
+    std::wstring aumid, path;
+    float volume = 1;
+    bool muted = false;
+};
+// O que identifica o app de uma sessão de som: o mesmo app, uma linha só.
+static std::wstring AudioKey(const AudioApp& a) { return Lower(a.aumid.empty() ? a.path : a.aumid); }
 struct BtDevice {
     std::wstring name;
     bool on = false;
@@ -7919,6 +7929,7 @@ struct SysState {
     bool quietOk = false, quiet = false;
     int bright = -1;
     std::vector<AudioOut> outs;
+    std::vector<AudioApp> apps;
     bool media = false, playing = false;
     bool session = false;  // há uma sessão de mídia, mesmo sem título
     std::wstring title, artist, source;  // source: o app dono da sessão
@@ -8439,7 +8450,75 @@ static void ReadBright(SysState& s) {
     s.bright = ReadBrightness(wmi);
 }
 
+// As sessões de som da saída padrão. Ficam de fora as encerradas e as de um processo que não dá
+// para identificar.
+static void ForAudioSessions(const std::function<void(const AudioApp&, ISimpleAudioVolume*)>& f) {
+    com_ptr<IMMDeviceEnumerator> e;
+    com_ptr<IMMDevice> d;
+    com_ptr<IAudioSessionManager2> manager;
+    com_ptr<IAudioSessionEnumerator> list;
+    int n = 0;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(e.put()))) ||
+        FAILED(e->GetDefaultAudioEndpoint(eRender, eMultimedia, d.put())) ||
+        FAILED(d->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, manager.put_void())) ||
+        FAILED(manager->GetSessionEnumerator(list.put())) || FAILED(list->GetCount(&n)))
+        return;
+    for (int i = 0; i < n; i++) {
+        com_ptr<IAudioSessionControl> c;
+        AudioSessionState state;
+        if (FAILED(list->GetSession(i, c.put())) || FAILED(c->GetState(&state)) || state == AudioSessionStateExpired)
+            continue;
+        auto control = c.try_as<IAudioSessionControl2>();
+        auto volume = c.try_as<ISimpleAudioVolume>();
+        if (!control || !volume)
+            continue;
+        AudioApp a;
+        if (control->IsSystemSoundsSession() != S_OK) {
+            DWORD pid = 0;
+            control->GetProcessId(&pid);
+            if (pid)
+                a.path = ProcessPath(pid, &a.aumid);
+            if (a.path.empty())
+                continue;
+        }
+        f(a, volume.get());
+    }
+}
+
+// Um app com várias sessões (um navegador, por exemplo) aparece uma vez, com o volume da mais
+// alta, e mudo só quando todas estão.
+static void ReadAudioApps(SysState& s) {
+    ForAudioSessions([&](const AudioApp& found, ISimpleAudioVolume* v) {
+        AudioApp a = found;
+        BOOL mute = FALSE;
+        if (FAILED(v->GetMasterVolume(&a.volume)) || FAILED(v->GetMute(&mute)))
+            return;
+        a.muted = mute;
+        for (auto& o : s.apps)
+            if (AudioKey(o) == AudioKey(a)) {
+                o.volume = std::max(o.volume, a.volume);
+                o.muted &= a.muted;
+                return;
+            }
+        s.apps.push_back(a);
+    });
+}
+
+// Muda o volume (`volume` de 0 a 1) ou o mudo (`mute` 0 ou 1) de todas as sessões de um app.
+// O que vier negativo fica como está.
+static void ApplyAppSound(const std::wstring& key, float volume, int mute) {
+    ForAudioSessions([&](const AudioApp& a, ISimpleAudioVolume* v) {
+        if (AudioKey(a) != key)
+            return;
+        if (volume >= 0)
+            v->SetMasterVolume(volume, nullptr);
+        if (mute >= 0)
+            v->SetMute(mute, nullptr);
+    });
+}
+
 static void ReadOutputs(SysState& s) {
+    ReadAudioApps(s);
     com_ptr<IMMDeviceEnumerator> e;
     com_ptr<IMMDeviceCollection> col;
     com_ptr<IMMDevice> def;
@@ -8778,6 +8857,8 @@ struct SystemCalls {
     bool (*handles)(const std::wstring& aumid, const std::wstring& ext);
     void (*activate)(const std::wstring& aumid, const std::vector<std::wstring>& files);
     void (*recycle)(const std::vector<std::wstring>& files);
+    // Volume e mudo de um app.
+    void (*appSound)(const std::wstring& key, float volume, int mute);
 };
 static void WatchRadio(bool on);
 static void WatchMedia(bool on);
@@ -8789,7 +8870,7 @@ static void RecycleDropped(const std::vector<std::wstring>& files);
 SystemCalls g_calls = {{ReadWifi, ReadNetworks, ReadBluetoothRadio, ReadDevices, ReadAirplane, ReadQuiet, ReadBright, ReadOutputs, ReadMedia},
                        SetWifi, SetBluetooth, SendMedia, WatchRadio, WatchMedia, WatchDevices, ReadBatteries, ReadLink, ReadOutput, ReadDrive,
                        ReadNotes, RemoveNote, WatchToasts, PersonPresent, ReadTrashBins, ReadAppSources, ReadApps, LoadAppIcon,
-                       PackagedHandles, ActivateFiles, RecycleDropped};
+                       PackagedHandles, ActivateFiles, RecycleDropped, ApplyAppSound};
 
 // A lixeira: o sistema de arquivos avisa quando algo entra ou sai da unidade do Windows, e o
 // ícone muda na hora. A verificação de tempos em tempos continua como era, para as outras
@@ -9371,6 +9452,39 @@ static void CheckUpdate() {
         });
 }
 
+// Volume e mudo de um app. Um arraste pede mais rápido do que o Windows responde: de cada app,
+// só o último pedido é aplicado.
+std::mutex g_appSoundLock;
+std::map<std::wstring, std::pair<float, int>> g_appSound;
+
+static void SetAppSound(const std::wstring& key, float volume, int mute) {
+    for (auto& a : Y.apps)
+        if (AudioKey(a) == key) {
+            if (volume >= 0)
+                a.volume = std::min(volume, 1.f);
+            if (mute >= 0)
+                a.muted = mute;
+        }
+    {
+        std::lock_guard l(g_appSoundLock);
+        auto& want = g_appSound.try_emplace(key, -1.f, -1).first->second;
+        if (volume >= 0)
+            want.first = std::min(volume, 1.f);
+        if (mute >= 0)
+            want.second = mute;
+    }
+    Edited(1 << PART_SOUND);  // uma leitura já pedida não desfaz a mudança
+    Job(LANE_SOUND, [] {
+        decltype(g_appSound) now;
+        {
+            std::lock_guard l(g_appSoundLock);
+            now.swap(g_appSound);
+        }
+        for (auto& [app, want] : now)
+            g_calls.appSound(app, want.first, want.second);
+    });
+}
+
 static void SetVolume(float v) {
     if (auto e = Endpoint()) {
         e->SetMasterVolumeLevelScalar(std::clamp(v, 0.f, 1.f), nullptr);
@@ -9392,6 +9506,7 @@ struct Control {
     ULONGLONG closedAt = 0;
     std::wstring closedOn;  // em que tela estava
     int month = 0;  // deslocamento em relação ao mês atual
+    float scroll = 0, limit = 0;  // a lista de apps da página de som, quando não cabe
 } Q;
 
 Panel g_osd, g_alert;
@@ -9481,6 +9596,11 @@ static int DaysIn(int y, int m) {
 static SIZE_T Rows(size_t n, size_t max) { return std::min(n, max); }
 
 static D2D1_SIZE_F WeatherSize();
+static void AppTile(Canvas& c, const AppPtr& a, Rect r);
+
+// A lista de apps da página de som: daí em diante, ela rola.
+constexpr float kAppRow = 44;
+constexpr size_t kAppRows = 5;
 
 static D2D1_SIZE_F PageSize() {
     switch (Q.page) {
@@ -9492,8 +9612,10 @@ static D2D1_SIZE_F PageSize() {
             size_t n = Y.btOn ? std::max<size_t>(1, Y.devices.size()) : 1;
             return {296, 56 + 26 + n * 36.f + 52};
         }
-        case PAGE_SOUND:
-            return {296, 56 + 38 + 26 + std::max<size_t>(1, Y.outs.size()) * 36.f + 52};
+        case PAGE_SOUND: {
+            size_t apps = Rows(Y.apps.size(), kAppRows);
+            return {296, 56 + 38 + 26 + std::max<size_t>(1, Y.outs.size()) * 36.f + (apps ? 26 + apps * kAppRow : 0) + 52};
+        }
         case PAGE_BATTERY:
             return {296, 56 + 92 + 52};
         case PAGE_CALENDAR:
@@ -9534,6 +9656,7 @@ static void ArmPanelTimer() {
 static void GoPage(int page) {
     Q.sub = page != PAGE_MAIN;
     Q.page = page;
+    Q.scroll = Q.limit = 0;
     PlaceControl();
     Q.p.Paint();
     ArmPanelTimer();
@@ -9571,6 +9694,7 @@ static void CopyPart(int part, SysState& from, SysState& to) {
             break;
         case PART_SOUND:
             to.outs = std::move(from.outs);
+            to.apps = std::move(from.apps);
             break;
         case PART_MEDIA:
             to.media = from.media;
@@ -9932,7 +10056,80 @@ static void PaintBluetooth(Canvas& c) {
     PageLink(c, Tr(L"Ajustes de Bluetooth…", L"Bluetooth Settings…"), L"ms-settings:bluetooth");
 }
 
+// O app de uma sessão de som, na lista de apps instalados ou pelo programa.
+static AppPtr AudioAppOf(const AudioApp& a) {
+    if (!a.aumid.empty())
+        if (auto app = FindAumid(a.aumid))
+            return app;
+    return a.path.empty() ? nullptr : AppFromExe(a.path);
+}
+
+// Uma linha por app com som: o ícone liga e desliga o mudo, e o controle muda só o volume dele.
+// Os sons do sistema ficam por último, os outros em ordem de nome.
+static void PaintAudioApps(Canvas& c, float top) {
+    struct Row {
+        std::wstring name;
+        AudioApp a;
+        AppPtr app;
+        bool system;
+    };
+    std::vector<Row> rows;
+    for (auto& a : Y.apps) {
+        Row r{L"", a, nullptr, a.path.empty() && a.aumid.empty()};
+        r.app = AudioAppOf(a);
+        if (r.app) {
+            r.name = r.app->name;
+        } else if (r.system) {
+            r.name = Tr(L"Sons do Sistema", L"System Sounds");
+        } else {
+            r.name = PathFindFileNameW((a.path.empty() ? a.aumid : a.path).c_str());
+            if (r.name.size() > 4 && Lower(r.name).ends_with(L".exe"))
+                r.name.resize(r.name.size() - 4);
+        }
+        rows.push_back(std::move(r));
+    }
+    std::stable_sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) {
+        if (a.system != b.system)
+            return b.system;
+        return CompareStringEx(LOCALE_NAME_USER_DEFAULT, LINGUISTIC_IGNORECASE, a.name.c_str(), -1, b.name.c_str(), -1, nullptr, nullptr, 0) == CSTR_LESS_THAN;
+    });
+    auto draw = [](Canvas& c, const std::vector<Row>& rows, float y) {
+        Panel& p = Q.p;
+        for (auto& r : rows) {
+            const std::wstring key = AudioKey(r.a);
+            Rect hit{12, y + 4, 48, y + 40}, icon{16, y + 8, 44, y + 36};
+            p.Light(hit, 9, true);
+            if (r.app) {
+                AppTile(c, r.app, icon);
+            } else {
+                c.Fill(icon, 7, T.off);
+                c.Icon(r.system ? L"\uE770" : L"\uECAA", icon, 15, T.text);
+            }
+            if (r.a.muted) {  // o selo de mudo, no canto do ícone
+                c.Dot(42, y + 34, 8.5f, T.dark ? C(0x3A3F4A) : C(0xFFFFFF));
+                c.Icon(L"\uE74F", {34, y + 26, 50, y + 42}, 10, T.text);
+            }
+            p.Add(hit, [key, mute = !r.a.muted] {
+                SetAppSound(key, -1, mute);
+                Q.p.Paint();
+            });
+            c.Text(r.name, {55, y + 2, p.w - 16, y + 22}, 12.5f, r.a.muted ? T.dim : T.text);
+            Slider(c, p, {55, y + 23, p.w - 16, y + 39}, r.a.muted ? 0 : r.a.volume, L"", [key](float v) { SetAppSound(key, v, v > 0 ? 0 : -1); });
+            y += kAppRow;
+        }
+    };
+    if (rows.size() <= kAppRows) {
+        draw(c, rows, top);
+        return;
+    }
+    Q.p.Roll({0, top, Q.p.w, top + kAppRows * kAppRow}, Q.scroll, Q.limit, [rows = std::move(rows), top, draw](Canvas& c, float, float) {
+        draw(c, rows, top - Q.scroll);
+        return rows.size() * kAppRow;
+    });
+}
+
 static void PaintSound(Canvas& c) {
+    Q.limit = 0;
     PageHead(c, Tr(L"Som", L"Sound"), -1, nullptr);
     Slider(c, Q.p, {16, 66, Q.p.w - 16, 88}, B.muted ? 0 : std::max(0, B.volume) / 100.f, VolumeGlyph(), SetVolume);
     float y = 98;
@@ -9953,6 +10150,12 @@ static void PaintSound(Canvas& c) {
             OnToggle();
         });
         y += 36;
+    }
+    if (!Y.apps.empty()) {
+        if (Y.outs.empty())
+            y += 36;  // a linha do aviso de que não há saída
+        c.Text(L"Apps", {16, y + 1, 200, y + 21}, 11.5f, T.dim, 600);
+        PaintAudioApps(c, y + 23);
     }
     PageLink(c, Tr(L"Ajustes de Som…", L"Sound Settings…"), L"ms-settings:sound");
 }
@@ -10091,6 +10294,7 @@ static void ToggleControl(int page, int from) {
     Q.from = from;
     Q.sub = false;
     Q.month = 0;
+    Q.scroll = Q.limit = 0;
     Q.p.paint = [](Canvas& c) {
         switch (Q.page) {
             case PAGE_WIFI:
@@ -10116,6 +10320,9 @@ static void ToggleControl(int page, int from) {
                 Q.month -= turn > 0 ? 1 : -1;
                 turn = 0;
             }
+        } else if (Q.page == PAGE_SOUND && Q.limit > 0 && Inside(Q.p.roll.view, Q.p.mx, Q.p.my)) {
+            Q.scroll = std::clamp(Q.scroll - d * kAppRow, 0.f, Q.limit);
+            Q.p.Scrolled();
         } else if (Q.page == PAGE_MAIN || Q.page == PAGE_SOUND)
             SetVolume(std::max(0, B.volume) / 100.f + d * .02f);
     };
@@ -13616,6 +13823,8 @@ static void OnStartData(int kind, LPARAM l) {
             std::unique_ptr<IconMsg> m((IconMsg*)l);
             if (m->size != kDockIconPx) {
                 m->app->small = m->icon;
+                if (Q.p.Open() && Q.page == PAGE_SOUND)  // o ícone de um app com som
+                    Q.p.Paint();
                 break;
             }
             m->app->dockIcon = m->icon ? App::NotAsked : App::NoIcon;

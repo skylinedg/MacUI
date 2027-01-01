@@ -56,6 +56,8 @@ struct Central {
     std::map<std::wstring, std::set<std::wstring>> tipos;  // o que cada app da Loja abre
     std::vector<std::pair<std::wstring, std::vector<std::wstring>>> abertos;  // app e arquivos
     std::vector<std::vector<std::wstring>> reciclados;
+    // O mixer: os pedidos de volume e de mudo por app.
+    std::vector<std::tuple<std::wstring, float, int>> volumes;
 };
 
 inline Central& C() {
@@ -116,6 +118,7 @@ inline void SistemaFalso() {
     C().tipos.clear();
     C().abertos.clear();
     C().reciclados.clear();
+    C().volumes.clear();
     g_calls = {{Ler<PART_WIFI>, Ler<PART_NETWORKS>, Ler<PART_BT>, Ler<PART_DEVICES>, Ler<PART_AIR>, Ler<PART_QUIET>, Ler<PART_BRIGHT>, Ler<PART_SOUND>,
                 Ler<PART_MEDIA>},
                [](bool on) { C().wifi = on; },
@@ -212,7 +215,11 @@ inline void SistemaFalso() {
                },
                [](const std::wstring& app, const std::wstring& tipo) { return C().tipos[app].contains(tipo); },
                [](const std::wstring& app, const std::vector<std::wstring>& arquivos) { C().abertos.push_back({app, arquivos}); },
-               [](const std::vector<std::wstring>& arquivos) { C().reciclados.push_back(arquivos); }};
+               [](const std::vector<std::wstring>& arquivos) { C().reciclados.push_back(arquivos); },
+               [](const std::wstring& app, float volume, int mudo) {
+                   std::lock_guard l(C().trava);
+                   C().volumes.push_back({app, volume, mudo});
+               }};
 }
 
 // Padrões do mod mais as opções dos testes.

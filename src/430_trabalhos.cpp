@@ -48,6 +48,8 @@ struct SystemCalls {
     bool (*handles)(const std::wstring& aumid, const std::wstring& ext);
     void (*activate)(const std::wstring& aumid, const std::vector<std::wstring>& files);
     void (*recycle)(const std::vector<std::wstring>& files);
+    // Volume e mudo de um app.
+    void (*appSound)(const std::wstring& key, float volume, int mute);
 };
 static void WatchRadio(bool on);
 static void WatchMedia(bool on);
@@ -59,7 +61,7 @@ static void RecycleDropped(const std::vector<std::wstring>& files);
 SystemCalls g_calls = {{ReadWifi, ReadNetworks, ReadBluetoothRadio, ReadDevices, ReadAirplane, ReadQuiet, ReadBright, ReadOutputs, ReadMedia},
                        SetWifi, SetBluetooth, SendMedia, WatchRadio, WatchMedia, WatchDevices, ReadBatteries, ReadLink, ReadOutput, ReadDrive,
                        ReadNotes, RemoveNote, WatchToasts, PersonPresent, ReadTrashBins, ReadAppSources, ReadApps, LoadAppIcon,
-                       PackagedHandles, ActivateFiles, RecycleDropped};
+                       PackagedHandles, ActivateFiles, RecycleDropped, ApplyAppSound};
 
 // A lixeira: o sistema de arquivos avisa quando algo entra ou sai da unidade do Windows, e o
 // ícone muda na hora. A verificação de tempos em tempos continua como era, para as outras
@@ -639,6 +641,39 @@ static void CheckUpdate() {
             AskLatest();
             g_checking = false;
         });
+}
+
+// Volume e mudo de um app. Um arraste pede mais rápido do que o Windows responde: de cada app,
+// só o último pedido é aplicado.
+std::mutex g_appSoundLock;
+std::map<std::wstring, std::pair<float, int>> g_appSound;
+
+static void SetAppSound(const std::wstring& key, float volume, int mute) {
+    for (auto& a : Y.apps)
+        if (AudioKey(a) == key) {
+            if (volume >= 0)
+                a.volume = std::min(volume, 1.f);
+            if (mute >= 0)
+                a.muted = mute;
+        }
+    {
+        std::lock_guard l(g_appSoundLock);
+        auto& want = g_appSound.try_emplace(key, -1.f, -1).first->second;
+        if (volume >= 0)
+            want.first = std::min(volume, 1.f);
+        if (mute >= 0)
+            want.second = mute;
+    }
+    Edited(1 << PART_SOUND);  // uma leitura já pedida não desfaz a mudança
+    Job(LANE_SOUND, [] {
+        decltype(g_appSound) now;
+        {
+            std::lock_guard l(g_appSoundLock);
+            now.swap(g_appSound);
+        }
+        for (auto& [app, want] : now)
+            g_calls.appSound(app, want.first, want.second);
+    });
 }
 
 static void SetVolume(float v) {

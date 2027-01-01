@@ -44,6 +44,15 @@ struct Sistema {
     std::map<HWND, RECT> barras;  // o espaço reservado agora, por janela
     std::vector<std::wstring> efeitos;  // o que o mod tentou fazer no computador
     std::wstring parametros;  // os do último programa que o mod mandou abrir
+    // O mixer: as sessões de som que a saída falsa diz ter.
+    struct Sessao {
+        DWORD pid = 0;
+        bool sistema = false;
+        AudioSessionState estado = AudioSessionStateActive;
+        float volume = 1;
+        bool mudo = false;
+    };
+    std::vector<Sessao> sessoes;
     std::set<HWND> semMiniatura;        // o Windows não dá miniatura destas janelas
     std::map<HWND, SIZE> tamanhoFonte;  // o tamanho que a miniatura diz ter; sem isto, o da janela
 };
@@ -375,8 +384,76 @@ struct VolumeFalso : winrt::implements<VolumeFalso, IAudioEndpointVolume> {
     HRESULT __stdcall GetVolumeRange(float*, float*, float*) noexcept override { return E_NOTIMPL; }
 };
 
+// Uma sessão de som de mentira, que lê e muda `S().sessoes`. À mão, porque são duas interfaces
+// e uma delas herda da outra.
+struct SessaoFalsa final : IAudioSessionControl2, ISimpleAudioVolume {
+    size_t i;
+    std::atomic<ULONG> usos{1};
+    explicit SessaoFalsa(size_t i) : i(i) {}
+    Sistema::Sessao& s() { return S().sessoes[i]; }
+    HRESULT __stdcall QueryInterface(REFIID iid, void** p) noexcept override {
+        *p = nullptr;
+        if (iid == __uuidof(IUnknown) || iid == __uuidof(IAudioSessionControl) || iid == __uuidof(IAudioSessionControl2))
+            *p = static_cast<IAudioSessionControl2*>(this);
+        else if (iid == __uuidof(ISimpleAudioVolume))
+            *p = static_cast<ISimpleAudioVolume*>(this);
+        else
+            return E_NOINTERFACE;
+        AddRef();
+        return S_OK;
+    }
+    ULONG __stdcall AddRef() noexcept override { return ++usos; }
+    ULONG __stdcall Release() noexcept override {
+        ULONG n = --usos;
+        if (!n)
+            delete this;
+        return n;
+    }
+    HRESULT __stdcall GetState(AudioSessionState* e) noexcept override { return *e = s().estado, S_OK; }
+    HRESULT __stdcall GetDisplayName(LPWSTR*) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall SetDisplayName(LPCWSTR, LPCGUID) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall GetIconPath(LPWSTR*) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall SetIconPath(LPCWSTR, LPCGUID) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall GetGroupingParam(GUID*) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall SetGroupingParam(LPCGUID, LPCGUID) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall RegisterAudioSessionNotification(IAudioSessionEvents*) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall UnregisterAudioSessionNotification(IAudioSessionEvents*) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall GetSessionIdentifier(LPWSTR*) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall GetSessionInstanceIdentifier(LPWSTR*) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall GetProcessId(DWORD* p) noexcept override { return *p = s().pid, S_OK; }
+    HRESULT __stdcall IsSystemSoundsSession() noexcept override { return s().sistema ? S_OK : S_FALSE; }
+    HRESULT __stdcall SetDuckingPreference(BOOL) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall SetMasterVolume(float v, LPCGUID) noexcept override { return s().volume = v, S_OK; }
+    HRESULT __stdcall GetMasterVolume(float* v) noexcept override { return *v = s().volume, S_OK; }
+    HRESULT __stdcall SetMute(BOOL m, LPCGUID) noexcept override { return s().mudo = !!m, S_OK; }
+    HRESULT __stdcall GetMute(BOOL* m) noexcept override { return *m = s().mudo, S_OK; }
+};
+
+struct SessoesFalsas : winrt::implements<SessoesFalsas, IAudioSessionEnumerator> {
+    HRESULT __stdcall GetCount(int* n) noexcept override { return *n = (int)S().sessoes.size(), S_OK; }
+    HRESULT __stdcall GetSession(int i, IAudioSessionControl** c) noexcept override {
+        *c = static_cast<IAudioSessionControl2*>(new SessaoFalsa((size_t)i));
+        return S_OK;
+    }
+};
+
+struct MixerFalso : winrt::implements<MixerFalso, IAudioSessionManager2> {
+    HRESULT __stdcall GetAudioSessionControl(LPCGUID, DWORD, IAudioSessionControl**) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall GetSimpleAudioVolume(LPCGUID, DWORD, ISimpleAudioVolume**) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall GetSessionEnumerator(IAudioSessionEnumerator** e) noexcept override {
+        *e = winrt::make<SessoesFalsas>().detach();
+        return S_OK;
+    }
+    HRESULT __stdcall RegisterSessionNotification(IAudioSessionNotification*) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall UnregisterSessionNotification(IAudioSessionNotification*) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall RegisterDuckNotification(LPCWSTR, IAudioVolumeDuckNotification*) noexcept override { return E_NOTIMPL; }
+    HRESULT __stdcall UnregisterDuckNotification(IAudioVolumeDuckNotification*) noexcept override { return E_NOTIMPL; }
+};
+
 struct SaidaFalsa : winrt::implements<SaidaFalsa, IMMDevice> {
     HRESULT __stdcall Activate(REFIID iid, DWORD, PROPVARIANT*, void** p) noexcept override {
+        if (iid == __uuidof(IAudioSessionManager2))
+            return winrt::make<MixerFalso>()->QueryInterface(iid, p);
         static auto& v = *new winrt::com_ptr<IAudioEndpointVolume>(winrt::make<VolumeFalso>());
         return v->QueryInterface(iid, p);
     }

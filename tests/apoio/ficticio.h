@@ -154,6 +154,11 @@ inline SysState Sistema() {
     y.quietOk = true;
     y.bright = 72;
     y.outs = {{L"1", Tr(L"Alto-falantes", L"Speakers"), true}, {L"2", Tr(L"Fones de Ouvido", L"Headphones"), false}, {L"3", L"Monitor", false}};
+    // Dois apps de demonstração, um programa que não está na lista, mudo, e os sons do sistema.
+    y.apps = {{L"Exemplo.Navegador", L"", .55f, false},
+              {L"Exemplo.Musica", L"", .8f, false},
+              {L"", Tr(L"C:\\Exemplo\\Jogo.exe", L"C:\\Exemplo\\Game.exe"), 1, true},
+              {L"", L"", .4f, false}};
     y.media = y.playing = y.session = true;
     y.title = Tr(L"Canção de Exemplo", L"Example Song");
     y.artist = Tr(L"Banda Fictícia", L"Fictional Band");

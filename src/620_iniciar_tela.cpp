@@ -730,6 +730,8 @@ static void OnStartData(int kind, LPARAM l) {
             std::unique_ptr<IconMsg> m((IconMsg*)l);
             if (m->size != kDockIconPx) {
                 m->app->small = m->icon;
+                if (Q.p.Open() && Q.page == PAGE_SOUND)  // o ícone de um app com som
+                    Q.p.Paint();
                 break;
             }
             m->app->dockIcon = m->icon ? App::NotAsked : App::NoIcon;

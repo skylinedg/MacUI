@@ -730,6 +730,13 @@ inline void Todas() {
     Central(L"central_wifi", PAGE_WIFI, B_NET);
     Central(L"central_bluetooth", PAGE_BLUETOOTH, B_BT);
     Central(L"central_som", PAGE_SOUND, B_VOLUME);
+    {  // mais apps do que cabem: a lista rola
+        const auto poucos = Y.apps;
+        for (auto* nome : {L"Exemplo.Videos", L"Exemplo.Mensagens", L"Exemplo.Gravador"})
+            Y.apps.push_back({nome, L"", .65f, false});
+        Central(L"central_som_muitos_apps", PAGE_SOUND, B_VOLUME);
+        Y.apps = poucos;
+    }
     Central(L"central_bateria", PAGE_BATTERY, B_BATTERY);
     Central(L"calendario", PAGE_CALENDAR, B_CLOCK);
     Central(L"calendario_fevereiro", PAGE_CALENDAR, B_CLOCK, 2);

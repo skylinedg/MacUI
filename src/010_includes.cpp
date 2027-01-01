@@ -11,6 +11,7 @@
 #include <windowsx.h>
 
 #include <appmodel.h>
+#include <audiopolicy.h>
 #include <bluetoothapis.h>
 #include <cfgmgr32.h>
 #include <commctrl.h>

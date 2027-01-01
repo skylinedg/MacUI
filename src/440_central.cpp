@@ -10,6 +10,7 @@ struct Control {
     ULONGLONG closedAt = 0;
     std::wstring closedOn;  // em que tela estava
     int month = 0;  // deslocamento em relação ao mês atual
+    float scroll = 0, limit = 0;  // a lista de apps da página de som, quando não cabe
 } Q;
 
 Panel g_osd, g_alert;
@@ -99,6 +100,11 @@ static int DaysIn(int y, int m) {
 static SIZE_T Rows(size_t n, size_t max) { return std::min(n, max); }
 
 static D2D1_SIZE_F WeatherSize();
+static void AppTile(Canvas& c, const AppPtr& a, Rect r);
+
+// A lista de apps da página de som: daí em diante, ela rola.
+constexpr float kAppRow = 44;
+constexpr size_t kAppRows = 5;
 
 static D2D1_SIZE_F PageSize() {
     switch (Q.page) {
@@ -110,8 +116,10 @@ static D2D1_SIZE_F PageSize() {
             size_t n = Y.btOn ? std::max<size_t>(1, Y.devices.size()) : 1;
             return {296, 56 + 26 + n * 36.f + 52};
         }
-        case PAGE_SOUND:
-            return {296, 56 + 38 + 26 + std::max<size_t>(1, Y.outs.size()) * 36.f + 52};
+        case PAGE_SOUND: {
+            size_t apps = Rows(Y.apps.size(), kAppRows);
+            return {296, 56 + 38 + 26 + std::max<size_t>(1, Y.outs.size()) * 36.f + (apps ? 26 + apps * kAppRow : 0) + 52};
+        }
         case PAGE_BATTERY:
             return {296, 56 + 92 + 52};
         case PAGE_CALENDAR:
@@ -152,6 +160,7 @@ static void ArmPanelTimer() {
 static void GoPage(int page) {
     Q.sub = page != PAGE_MAIN;
     Q.page = page;
+    Q.scroll = Q.limit = 0;
     PlaceControl();
     Q.p.Paint();
     ArmPanelTimer();
@@ -189,6 +198,7 @@ static void CopyPart(int part, SysState& from, SysState& to) {
             break;
         case PART_SOUND:
             to.outs = std::move(from.outs);
+            to.apps = std::move(from.apps);
             break;
         case PART_MEDIA:
             to.media = from.media;
@@ -550,7 +560,80 @@ static void PaintBluetooth(Canvas& c) {
     PageLink(c, Tr(L"Ajustes de Bluetooth…", L"Bluetooth Settings…"), L"ms-settings:bluetooth");
 }
 
+// O app de uma sessão de som, na lista de apps instalados ou pelo programa.
+static AppPtr AudioAppOf(const AudioApp& a) {
+    if (!a.aumid.empty())
+        if (auto app = FindAumid(a.aumid))
+            return app;
+    return a.path.empty() ? nullptr : AppFromExe(a.path);
+}
+
+// Uma linha por app com som: o ícone liga e desliga o mudo, e o controle muda só o volume dele.
+// Os sons do sistema ficam por último, os outros em ordem de nome.
+static void PaintAudioApps(Canvas& c, float top) {
+    struct Row {
+        std::wstring name;
+        AudioApp a;
+        AppPtr app;
+        bool system;
+    };
+    std::vector<Row> rows;
+    for (auto& a : Y.apps) {
+        Row r{L"", a, nullptr, a.path.empty() && a.aumid.empty()};
+        r.app = AudioAppOf(a);
+        if (r.app) {
+            r.name = r.app->name;
+        } else if (r.system) {
+            r.name = Tr(L"Sons do Sistema", L"System Sounds");
+        } else {
+            r.name = PathFindFileNameW((a.path.empty() ? a.aumid : a.path).c_str());
+            if (r.name.size() > 4 && Lower(r.name).ends_with(L".exe"))
+                r.name.resize(r.name.size() - 4);
+        }
+        rows.push_back(std::move(r));
+    }
+    std::stable_sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) {
+        if (a.system != b.system)
+            return b.system;
+        return CompareStringEx(LOCALE_NAME_USER_DEFAULT, LINGUISTIC_IGNORECASE, a.name.c_str(), -1, b.name.c_str(), -1, nullptr, nullptr, 0) == CSTR_LESS_THAN;
+    });
+    auto draw = [](Canvas& c, const std::vector<Row>& rows, float y) {
+        Panel& p = Q.p;
+        for (auto& r : rows) {
+            const std::wstring key = AudioKey(r.a);
+            Rect hit{12, y + 4, 48, y + 40}, icon{16, y + 8, 44, y + 36};
+            p.Light(hit, 9, true);
+            if (r.app) {
+                AppTile(c, r.app, icon);
+            } else {
+                c.Fill(icon, 7, T.off);
+                c.Icon(r.system ? L"\uE770" : L"\uECAA", icon, 15, T.text);
+            }
+            if (r.a.muted) {  // o selo de mudo, no canto do ícone
+                c.Dot(42, y + 34, 8.5f, T.dark ? C(0x3A3F4A) : C(0xFFFFFF));
+                c.Icon(L"\uE74F", {34, y + 26, 50, y + 42}, 10, T.text);
+            }
+            p.Add(hit, [key, mute = !r.a.muted] {
+                SetAppSound(key, -1, mute);
+                Q.p.Paint();
+            });
+            c.Text(r.name, {55, y + 2, p.w - 16, y + 22}, 12.5f, r.a.muted ? T.dim : T.text);
+            Slider(c, p, {55, y + 23, p.w - 16, y + 39}, r.a.muted ? 0 : r.a.volume, L"", [key](float v) { SetAppSound(key, v, v > 0 ? 0 : -1); });
+            y += kAppRow;
+        }
+    };
+    if (rows.size() <= kAppRows) {
+        draw(c, rows, top);
+        return;
+    }
+    Q.p.Roll({0, top, Q.p.w, top + kAppRows * kAppRow}, Q.scroll, Q.limit, [rows = std::move(rows), top, draw](Canvas& c, float, float) {
+        draw(c, rows, top - Q.scroll);
+        return rows.size() * kAppRow;
+    });
+}
+
 static void PaintSound(Canvas& c) {
+    Q.limit = 0;
     PageHead(c, Tr(L"Som", L"Sound"), -1, nullptr);
     Slider(c, Q.p, {16, 66, Q.p.w - 16, 88}, B.muted ? 0 : std::max(0, B.volume) / 100.f, VolumeGlyph(), SetVolume);
     float y = 98;
@@ -571,6 +654,12 @@ static void PaintSound(Canvas& c) {
             OnToggle();
         });
         y += 36;
+    }
+    if (!Y.apps.empty()) {
+        if (Y.outs.empty())
+            y += 36;  // a linha do aviso de que não há saída
+        c.Text(L"Apps", {16, y + 1, 200, y + 21}, 11.5f, T.dim, 600);
+        PaintAudioApps(c, y + 23);
     }
     PageLink(c, Tr(L"Ajustes de Som…", L"Sound Settings…"), L"ms-settings:sound");
 }
@@ -709,6 +798,7 @@ static void ToggleControl(int page, int from) {
     Q.from = from;
     Q.sub = false;
     Q.month = 0;
+    Q.scroll = Q.limit = 0;
     Q.p.paint = [](Canvas& c) {
         switch (Q.page) {
             case PAGE_WIFI:
@@ -734,6 +824,9 @@ static void ToggleControl(int page, int from) {
                 Q.month -= turn > 0 ? 1 : -1;
                 turn = 0;
             }
+        } else if (Q.page == PAGE_SOUND && Q.limit > 0 && Inside(Q.p.roll.view, Q.p.mx, Q.p.my)) {
+            Q.scroll = std::clamp(Q.scroll - d * kAppRow, 0.f, Q.limit);
+            Q.p.Scrolled();
         } else if (Q.page == PAGE_MAIN || Q.page == PAGE_SOUND)
             SetVolume(std::max(0, B.volume) / 100.f + d * .02f);
     };
