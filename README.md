@@ -9,7 +9,7 @@
 <p align="center">
   <img alt="Windows 11 22H2 ou mais recente" src="https://img.shields.io/badge/Windows%2011-22H2%2B-0078D4">
   <img alt="Windhawk 1.7 ou mais recente" src="https://img.shields.io/badge/Windhawk-1.7%2B-5C2D91">
-  <img alt="Versão 2.9" src="https://img.shields.io/badge/vers%C3%A3o-2.9-2ea44f">
+  <img alt="Versão 2.10" src="https://img.shields.io/badge/vers%C3%A3o-2.10-2ea44f">
   <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-lightgrey"></a>
 </p>
 
@@ -85,7 +85,8 @@ Vidro, ampliação, indicadores de apps abertos e menus de contexto.
 
 ### Menu Iniciar e busca
 
-Fixados, todos os apps, recentes e busca de apps, ajustes e arquivos.
+Fixados, todos os apps, recentes e busca de apps, ajustes e arquivos. A busca também faz
+contas e conversões.
 
 <img src="docs/busca.jpg" width="100%" alt="Busca no menu Iniciar, nos modos claro e escuro">
 
@@ -110,14 +111,14 @@ demonstração, sobre o papel de parede do Windows 11. O Explorador é uma captu
 | Barra de menus | App ativo, menus, Wi-Fi, Bluetooth, bateria, volume, busca, central, relógio e notificações |
 | Ilha dinâmica | Música em reprodução, com capa, onda e controles, o volume, os avisos de Bluetooth, carregador, bateria, USB, Wi-Fi e saída de som e, se você quiser, as notificações dos apps. Preta nos dois modos, como a da Apple |
 | Dock | Oculto até o mouse tocar a borda inferior da tela. Vidro, ampliação, indicadores e menus de contexto. Mostra os apps fixados na sua barra de tarefas e encolhe os ícones quando eles não cabem |
-| Menu Iniciar | Fixados, todos os apps, recentes e busca de apps, ajustes e arquivos. Nos recentes, o botão direito copia, recorta, compartilha, compacta em ZIP e mais |
+| Menu Iniciar | Fixados, todos os apps, recentes e busca de apps, ajustes e arquivos. A busca faz contas e conversões, perdoa erro de digitação, entende siglas e põe primeiro os apps mais usados. Nos recentes, o botão direito copia, recorta, compartilha, compacta em ZIP e mais |
 | Central de Controle | Wi-Fi, Bluetooth, modo avião, não perturbe, modo escuro, brilho, som e mídia |
 | Bluetooth | Ícone de cada dispositivo e um anel com a carga da bateria |
 | Janelas | Botões vermelho, amarelo e verde, com título centralizado |
 | Menus | Menus de contexto, das barras de menus e do sistema em vidro, com ícones |
 | Explorador | Barra única, quatro modos de exibição, abas, barra lateral, busca e pastas azuis |
 | Painéis do Windows | Notificações, calendário, Projetar (Win+P) e Transmitir (Win+K) com o vidro, os cantos e o azul do MacUI |
-| Extras | Widgets de clima e calendário, indicador de volume (com a ilha desligada) e "Sobre o Windows" |
+| Extras | Widgets de clima (com a previsão de alguns dias ao clicar) e calendário, indicador de volume (com a ilha desligada) e "Sobre o Windows" |
 
 A interface fica em português quando o Windows está em português e em inglês nos demais
 idiomas. As opções do mod no Windhawk também estão nos dois.
@@ -143,7 +144,19 @@ desligada separadamente.
 ## Bom saber
 
 - **Modo escuro:** Central de Controle > *Modo Escuro*. Em *Aparência*, dá para fixar um modo
-  ou alternar por horário.
+  ou alternar por horário. No horário, com o widget de clima ligado, a troca segue o nascer e o
+  pôr do sol de verdade, que vêm junto da previsão e valem por até uma semana sem internet. Sem
+  o widget, sem esses horários ou com uma cidade de outro fuso nas opções, é às 6h e às 18h.
+- **Contas e conversões:** digite no menu Iniciar ou na busca (Win+S) algo como `12*(3+4)`,
+  `200 + 10%` ou `10 km em milhas`; **Enter** copia o resultado. Vale para comprimento, peso,
+  temperatura, volume, área, velocidade, tempo e tamanho de arquivo. Moedas não: dependeriam de
+  um serviço na internet.
+- **Achar um app:** a busca aceita a sigla (as iniciais das palavras) e, quando nada combina,
+  perdoa uma letra errada (duas, em nomes compridos). Os apps que você mais abre pelo Iniciar e
+  pelo Dock aparecem primeiro.
+- **Clima:** clique no widget para ver a previsão dos próximos dias. A temperatura aparece em
+  Fahrenheit quando o país ou região do Windows usa essa escala.
+- **Calendário:** a semana começa no dia escolhido nas configurações de região do Windows.
 - **Ilha dinâmica:** mostra a música dos apps que aparecem nos controles de mídia do Windows.
   Pausada, ela fica mais 30 segundos e some. Nas opções, *Ilha dinâmica* a desliga (o
   indicador de volume volta a ser o de antes) e *Manter a ilha à vista em repouso* a deixa
@@ -248,8 +261,16 @@ substitui os dois.
 
 O widget de clima busca a previsão no open-meteo.com. Para saber onde você está, usa a
 localização do Windows, quando ela está ligada, ou o seu endereço de internet, consultado no
-bigdatacloud.net. Se você informar uma cidade nas opções, só o nome dela é enviado. *Buscar na Web*, no menu Iniciar, abre no navegador uma pesquisa do Google com o
-texto digitado, e só quando você escolhe essa opção.
+bigdatacloud.net. Se você informar uma cidade nas opções, só o nome dela é enviado. Do mesmo
+pedido vêm os próximos dias e o nascer e o pôr do sol; os horários do sol ficam guardados no
+computador, para o modo escuro. *Buscar na Web*, no menu Iniciar, abre no navegador uma
+pesquisa do Google com o texto digitado, e só quando você escolhe essa opção.
+
+Para pôr primeiro os apps que você mais usa, o MacUI conta quantas vezes cada um foi aberto
+pelo Iniciar e pelo Dock. Ficam guardados só no computador o identificador do app e a contagem:
+nunca o que você digita na busca, e nada disso é enviado. Se você desligar no Windows o
+rastreamento de abertura de apps (*Configurações > Privacidade e segurança > Geral*), o MacUI
+para de contar e apaga o que tinha. Contas e conversões são feitas no próprio computador.
 
 Uma vez por dia, o MacUI pergunta ao GitHub (`api.github.com`) qual é o número da versão mais
 recente. Nada vai junto além da própria consulta; como em qualquer site, o GitHub vê o seu

@@ -12,6 +12,8 @@ Levantado em 24/12/2026 sobre a versão 2.4.3 (commit `ecb05d0`), com leitura do
 
 **Feito na 2.9 (etapa 7, fluidez, e o lote "Consumo"):** D-1, D-2, D-5, D-8 e D-10. D-6, D-7 e D-9 foram medidos e não valem o que custariam; os números estão nas fichas. Falta conferir em uma tela de verdade o que só ela mostra.
 
+**Feito na 2.10 (etapa 8a, uso diário):** F-8, F-9, F-10 e F-11. Falta o que só o computador prova (veja as fichas, depois da tabela de funcionalidades).
+
 **Destaque: ilha dinâmica (I-1 a I-4).** É viável: os testes confirmaram que o processo da interface consegue ler notificações, dispositivos Bluetooth e mídia.
 
 ## Como ler
@@ -32,8 +34,8 @@ Códigos: **I** ilha, **D** desempenho, **F** funcionalidade, **C** correção e
 
 | | Esforço baixo (1 a 3) | Esforço alto (4 a 5) |
 | --- | --- | --- |
-| **Prioridade alta (4 a 5)** | **Fazer primeiro**<br>I-2 Ilha: dispositivos, energia e rede<br>F-2 Reordenar o Dock arrastando<br>F-8 Busca mais esperta<br>F-9 Clima em °F e previsão | **Planejar**<br>I-1 Ilha: base, animações, mídia e volume<br>I-3 Ilha: notificações<br>F-1 Prévias das janelas no Dock<br>F-6 Vários monitores<br>F-14 Visualização rápida com Espaço |
-| **Prioridade baixa (1 a 3)** | **Encaixar quando der**<br>F-3 Soltar arquivos no Dock<br>F-5 Contadores no Dock<br>F-10 Modo escuro pelo pôr do sol<br>F-11 Primeiro dia da semana<br>F-12 Indicador de brilho<br>F-13 Volume por app<br>F-15 Cantos ativos<br>F-16 Cor de destaque<br>F-17 Mais idiomas<br>F-18 Senha do Wi-Fi no painel<br>C-5 Alto contraste<br>Q-4 Dividir o código-fonte<br>Q-5 Testar em ARM64<br>Q-6 Catálogo do Windhawk | **Adiar ou repensar**<br>D-6 Explorador sem verificação periódica<br>D-7 Botões externos mais leves<br>D-9 Cache das pastas azuis<br>I-4 Ilha: atividades extras<br>F-4 Listas de atalhos no Dock<br>F-7 Menus reais do app na barra<br>F-20 Visão geral das janelas<br>C-4 Leitor de tela e teclado |
+| **Prioridade alta (4 a 5)** | **Fazer primeiro**<br>I-2 Ilha: dispositivos, energia e rede<br>F-2 Reordenar o Dock arrastando | **Planejar**<br>I-1 Ilha: base, animações, mídia e volume<br>I-3 Ilha: notificações<br>F-1 Prévias das janelas no Dock<br>F-6 Vários monitores<br>F-14 Visualização rápida com Espaço |
+| **Prioridade baixa (1 a 3)** | **Encaixar quando der**<br>F-3 Soltar arquivos no Dock<br>F-5 Contadores no Dock<br>F-12 Indicador de brilho<br>F-13 Volume por app<br>F-15 Cantos ativos<br>F-16 Cor de destaque<br>F-17 Mais idiomas<br>F-18 Senha do Wi-Fi no painel<br>C-5 Alto contraste<br>Q-4 Dividir o código-fonte<br>Q-5 Testar em ARM64<br>Q-6 Catálogo do Windhawk | **Adiar ou repensar**<br>D-6 Explorador sem verificação periódica<br>D-7 Botões externos mais leves<br>D-9 Cache das pastas azuis<br>I-4 Ilha: atividades extras<br>F-4 Listas de atalhos no Dock<br>F-7 Menus reais do app na barra<br>F-20 Visão geral das janelas<br>C-4 Leitor de tela e teclado |
 
 ## Ordem sugerida
 
@@ -45,7 +47,7 @@ A ilha depende de duas peças que também melhoram o resto do mod: animação fe
 | 2. Ilha, primeira entrega (feita) | D-3 (feito na 2.5), I-1 (feito na 2.6), I-2 (feito na 2.7) | Já entrega mídia, volume, Bluetooth, bateria e rede com animação |
 | 3. Ilha com notificações | I-3 (Q-3 já feito) | Parte com mais risco técnico, isolada das outras |
 | 4. Fluidez (feita) | D-1, D-2 e D-5 (feitos na 2.9), D-4 (feito na 2.5) | Leva a técnica de animação da ilha ao Dock e aos painéis |
-| 5. Uso diário | F-2, F-8, F-9, F-19 (feito na 2.5), F-1 | Ganhos visíveis em telas que já existem |
+| 5. Uso diário | F-2, F-8 e F-9 (feitos na 2.10), F-19 (feito na 2.5), F-1 | Ganhos visíveis em telas que já existem |
 | 6. Depois | F-6, F-14 e o quadrante "Encaixar quando der" | F-6 muda a estrutura; convém fazer com os testes de Q-3 prontos |
 
 ## O que foi medido
@@ -175,6 +177,21 @@ Essa tabela tem 20 apps de verdade no Dock, e por isso a memória é maior que n
 | Com ele aberto, pico na primeira rolagem | 103 a 121 MB | 174 a 196 MB |
 
 A folha da rolagem custa memória do desenho: sem devolver, ela ficava em 155 a 210 MB mesmo com o Iniciar fechado. Por isso o mod devolve os caches do Direct2D e do driver quando o último painel some (19 ms na primeira vez, 2 a 5 ms depois). Medido com a tela apagada, o que pode segurar memória a mais; vale repetir com ela acesa.
+
+### Antes e depois da 2.10
+
+Medido em 01/01/2027, como na 2.9: sem instalar, em áreas de trabalho isoladas, 32 bits, duas voltas de 60 s alternando as versões, com 20 apps no Dock. A busca, a previsão e os calendários só trabalham quando são abertos.
+
+| Parada, por minuto (duas voltas) | 2.9, oculta | 2.10, oculta | 2.9, compacta | 2.10, compacta |
+| --- | --- | --- | --- | --- |
+| Temporizadores que acordam a interface | 13 | 13 | 13 | 13 |
+| Trocas de contexto da thread da interface | 83 e 79 | 93 e 76 | 102 e 81 | 91 e 75 |
+| CPU do processo | 16 e 31 ms | 78 e 16 ms | 16 e 0 ms | 0 e 0 ms |
+| Ciclos do processo | 196 e 54 milhões | 178 e 52 milhões | 83 e 74 milhões | 72 e 73 milhões |
+| Memória privada | 46,7 e 43,9 MB | 46,6 e 46,0 MB | 45,3 e 45,0 MB | 45,6 e 45,9 MB |
+| Threads | 23 e 23 | 24 e 24 | 23 e 23 | 24 e 24 |
+
+Nenhum temporizador nem consulta nova. O relógio de CPU anda em passos de 16 ms, e a diferença entre as voltas da mesma versão é maior que a diferença entre as versões. A thread a mais das duas voltas é da fila de trabalho do Windows: listando por módulo, o mod tem 9 nas duas versões, e numa terceira medição a ordem se inverteu (23 na 2.9, 22 na 2.10). A memória ficou até cerca de 1 MB maior em média.
 
 ### Teste de viabilidade da ilha
 
@@ -425,10 +442,10 @@ O instalador apagava as versões anteriores e ignorava a falha. Quem as segura �
 | F-5 Contadores no Dock | 3 | 3 | Número de notificações sobre o ícone. Depende de I-3 |
 | F-6 Vários monitores | 4 | 5 | Barra em todas as telas e Dock na tela do mouse. O estado é global e único (`B`, `D`, `g_mon`), e `CreateUi` (linha 6893) só usa o monitor principal |
 | F-7 Menus reais do app | 3 | 5 | Mostrar os menus do próprio app na barra, quando ele usar menus nativos. Muitos apps atuais não usam, então o alcance é limitado |
-| F-8 Busca mais esperta | 4 | 2 | Contas e conversões, tolerância a erro de digitação, siglas e apps mais usados primeiro. Hoje só acha o trecho exato (`Score`, linha 5864) |
-| F-9 Clima | 4 | 2 | Fahrenheit conforme a região: hoje é sempre Celsius, mesmo em inglês (linha 3772). E uma previsão de alguns dias ao clicar |
-| F-10 Pôr do sol | 3 | 1 | O modo escuro automático usa 6h e 18h fixos (`DayTime`, linha 1297). Usar o horário real, que o serviço de clima informa |
-| F-11 Primeiro dia da semana | 3 | 1 | O calendário sempre começa no domingo (linhas 2418 e 5296). Seguir a região do Windows |
+| F-8 Busca mais esperta | 4 | 2 | **Feito na 2.10** (ficha abaixo) |
+| F-9 Clima | 4 | 2 | **Feito na 2.10** (ficha abaixo) |
+| F-10 Pôr do sol | 3 | 1 | **Feito na 2.10** (ficha abaixo) |
+| F-11 Primeiro dia da semana | 3 | 1 | **Feito na 2.10** (ficha abaixo) |
 | F-12 Indicador de brilho | 3 | 2 | **Feito na 2.7**, desligado por padrão (`brightnessIndicator`): o Windows mostra o próprio indicador nas teclas de brilho e não há como escondê-lo sem injetar no ShellHost. Usa o mesmo indicador do volume, na ilha ou, sem ela, o antigo. A fonte é o aviso do brilho guardado no plano de energia (`GUID_DEVICE_POWER_POLICY_VIDEO_BRIGHTNESS`), que confere com o valor do WMI; escurecer sozinho não o muda, e a troca de fonte é ignorada por 3 s. Falta conferir com as teclas de verdade |
 | F-13 Volume por app | 3 | 3 | Um controle por app na página de som |
 | F-14 Visualização rápida | 4 | 4 | Espaço sobre um arquivo no Explorador abre uma prévia. Começar por imagem, texto e PDF |
@@ -438,6 +455,32 @@ O instalador apagava as versões anteriores e ignorava a falha. Quem as segura �
 | F-18 Senha do Wi-Fi | 3 | 3 | Rede nova abre o painel do Windows (`Join`, linha 4356). Pedir a senha no próprio painel |
 | F-19 Aviso de versão nova | 4 | 2 | **Feito na 2.5.** Uma consulta por dia ao GitHub; havendo versão mais nova, o menu do logo oferece a página dela. Se o GitHub recusar, o que inclui o limite de uso por endereço de internet, tenta de novo em uma hora. Nada é baixado nem executado. Com opção para desligar e registro na privacidade |
 | F-20 Visão geral das janelas | 2 | 5 | Todas as janelas lado a lado. O Win+Tab já cobre boa parte |
+
+### F-8. Busca mais esperta (feito na 2.10)
+
+- **Contas:** `+ - * / ^ %` e parênteses, com um leitor próprio (nada é avaliado como código). Os números seguem a região: onde o decimal é a vírgula, o ponto separa milhares ou, quando não forma grupos de três, vale como decimal (o do teclado numérico). Texto com mais de 120 caracteres, mais de 32 níveis, divisão por zero ou resultado que não cabe em um número ficam sem resultado. **Enter** ou o clique copiam o valor, sem separador de milhares.
+- **Conversões:** comprimento, massa, temperatura, volume, área, velocidade, tempo e dados (de 1024 em 1024), em português e em inglês. O galão é o americano. Moedas ficaram de fora: pediriam um serviço novo na internet.
+- **Siglas:** as iniciais das palavras, com ou sem as preposições, inclusive as maiúsculas de "PowerPoint".
+- **Erros de digitação:** só quando nada combina no começo de uma palavra ou pela sigla. Um erro de 4 a 7 letras, dois a partir de 8; a primeira letra precisa estar certa (ou invertida com a segunda). Palavras de até 3 letras não são adivinhadas.
+- **Mais usados:** a ordem é primeiro o quanto o nome combina, depois apps antes de ajustes e, só então, o uso; um app muito usado não passa por cima de um nome que combina melhor. Conta o que é aberto pelo Iniciar e pelo Dock. Fica no armazenamento do mod, só o identificador do app e a contagem (até 60 apps; passando de 40, tudo cai pela metade). Com o rastreamento de apps desligado no Windows (`Start_TrackProgs`), nada é contado e o que havia é apagado.
+
+**Falta conferir no computador:** colar o resultado copiado em outro programa (nos testes, a área de transferência é falsa).
+
+### F-9. Clima (feito na 2.10)
+
+O mesmo pedido ao open-meteo.com traz agora o tempo atual, sete dias e o nascer e o pôr do sol; nenhum serviço novo. Um clique no widget abre a previsão ao lado dele (até seis dias, de hoje em diante), com o link para o app Clima. A temperatura sai em Fahrenheit quando o país ou região do Windows (`GetUserDefaultGeoName`) é um dos que usam essa escala; sem opção nova.
+
+**Falta conferir no computador:** a resposta de verdade do serviço (os testes usam uma resposta inventada no mesmo formato), o clique no widget e o fechamento do painel ao clicar fora.
+
+### F-10. Modo escuro pelo pôr do sol (feito na 2.10)
+
+A opção *Aparência: clara de dia e escura à noite* segue o nascer e o pôr do sol da previsão. Continua às 6h e 18h quando o widget de clima está desligado (para não fazer um pedido novo à internet), quando não há horários guardados para o dia e quando a cidade das opções está em outro fuso. Os horários dos sete dias ficam guardados, para a partida já começar no tema certo: sem internet, valem por até uma semana.
+
+**Falta conferir no computador:** a troca na hora do pôr do sol.
+
+### F-11. Primeiro dia da semana (feito na 2.10)
+
+O calendário do widget e o da Central começam no dia escolhido na região do Windows (`LOCALE_IFIRSTDAYOFWEEK`); o realce do fim de semana continua no sábado e no domingo.
 
 ## Correções e acessibilidade
 
