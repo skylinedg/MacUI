@@ -15,8 +15,9 @@ static void SizeSpot() {
 static int LinesFor(size_t n, int per) { return ((int)n + per - 1) / per; }
 
 static float StartHeight(float& below) {
-    float mh = (g_mon.bottom - g_mon.top) / g_scale, above = (B.win.hwnd ? S.barHeight : 0) + 10.f;
-    below = S.dock ? (DockHeight() + DockMargin()) / g_scale + 12 : 14;
+    const Screen at = N.p.Open() ? N.p.at : g_at;
+    float mh = (at.mon.bottom - at.mon.top) / at.scale, above = (BarOn(at) ? S.barHeight : 0) + 10.f;
+    below = S.dock && SameScreen(at, D.at) ? (DockHeight() + DockMargin()) / at.scale + 12 : 14;
     float h = 104 + LinesFor(N.pins.size(), 6) * kCellH + 16 + 58;
     if (!N.recent.empty())
         h += 32 + LinesFor(N.recent.size(), 2) * 50.f;
@@ -28,7 +29,7 @@ static void SizeStart() {
         return;
     float below, h = StartHeight(below);
     if (h != N.p.h)
-        N.p.Place(kStartW, h, N.p.x, g_mon.bottom - (int)((below + h) * g_scale));
+        N.p.Place(kStartW, h, N.p.x, N.p.at.mon.bottom - (int)((below + h) * N.p.at.scale));
 }
 
 static void AppMenu(AppPtr a) {
@@ -193,7 +194,7 @@ static void ShareFile(const std::wstring& path) {
             DestroyWindow(owner);
         }
         // A tela se abre sobre uma janela nossa; esta fica invisível no centro.
-        owner = CreateWindowExW(WS_EX_TOOLWINDOW, L"STATIC", L"", WS_POPUP, (g_mon.left + g_mon.right) / 2, (g_mon.top + g_mon.bottom) / 2, 1, 1, nullptr, nullptr, g_inst, nullptr);
+        owner = CreateWindowExW(WS_EX_TOOLWINDOW, L"STATIC", L"", WS_POPUP, (g_at.mon.left + g_at.mon.right) / 2, (g_at.mon.top + g_at.mon.bottom) / 2, 1, 1, nullptr, nullptr, g_inst, nullptr);
         ShowWindow(owner, SW_SHOW);
         SetForegroundWindow(owner);
         auto interop = winrt::get_activation_factory<dt::DataTransferManager, IShareInterop>();
@@ -310,7 +311,7 @@ static void PowerMenu(float x, float y) {
                {Tr(L"Desligar…", L"Shut Down…"), L"", [] { ConfirmPower(false); }},
                {},
                {Tr(L"Encerrar Sessão…", L"Sign Out…"), L"", ConfirmSignOut}},
-              N.p.x + (int)(x * g_scale), N.p.y + (int)(y * g_scale), 2001, true);
+              N.p.x + (int)(x * N.p.at.scale), N.p.y + (int)(y * N.p.at.scale), 2001, true);
 }
 
 static void Header(Canvas& c, float y, PCWSTR text) {
@@ -458,7 +459,7 @@ static void PaintStart(Canvas& c) {
     c.Text(N.user, {face.right + 10, foot, u.right, H - 1}, 13.5f, T.text, 500);
     p.Add(u, [] {
         OpenPopup({{Tr(L"Ajustes da Conta…", L"Account Settings…"), L"", [] { Launch(L"ms-settings:yourinfo"); }}, {}, {Tr(L"Bloquear", L"Lock"), L"Win+L", [] { CloseStart(); LockWorkStation(); }}, {Tr(L"Encerrar Sessão…", L"Sign Out…"), L"", ConfirmSignOut}},
-                  N.p.x + (int)(110 * g_scale), N.p.y + (int)((N.p.h - 52) * g_scale), 2003, true);
+                  N.p.x + (int)(110 * N.p.at.scale), N.p.y + (int)((N.p.h - 52) * N.p.at.scale), 2003, true);
     });
     const struct {
         PCWSTR glyph;
@@ -482,9 +483,9 @@ static bool StartScrollFrame() {
     N.scrolledAt = now;
     float next = N.scroll + (N.target - N.scroll) * (1 - expf(-dt * 25));
     // Em pixels inteiros: a folha movida e um desenho novo caem no mesmo lugar.
-    next = roundf(next * g_scale) / g_scale;
+    next = roundf(next * N.p.at.scale) / N.p.at.scale;
     if (next == N.scroll)
-        next += (N.target > N.scroll ? 1 : -1) / g_scale;
+        next += (N.target > N.scroll ? 1 : -1) / N.p.at.scale;
     N.scroll = fabsf(N.target - next) < 1 || (N.target - next) * (N.target - N.scroll) < 0 ? N.target : next;
     N.p.Scrolled();
     return N.scroll != N.target;
@@ -658,11 +659,11 @@ static void ReloadApps() {
 
 static void ToggleStart(bool spotlight) {
     if (N.p.Open()) {
-        bool same = N.spot == spotlight;
+        bool same = N.spot == spotlight && SameScreen(N.p.at, g_at);  // em outra tela, vem para esta
         CloseStart();
         if (same)
             return;
-    } else if (GetTickCount64() - N.closedAt < 220) {
+    } else if (N.closedOn == g_at.name && GetTickCount64() - N.closedAt < 220) {
         return;  // o mesmo clique acabou de fechar o menu
     }
     ClosePopup();
@@ -687,14 +688,15 @@ static void ToggleStart(bool spotlight) {
         if (N.p.Open() && GetForegroundWindow() != N.p.win.hwnd)
             CloseStart();
     };
-    float mw = (g_mon.right - g_mon.left) / g_scale, mh = (g_mon.bottom - g_mon.top) / g_scale;
+    const Screen at = g_at;
+    float mw = (at.mon.right - at.mon.left) / at.scale, mh = (at.mon.bottom - at.mon.top) / at.scale;
     if (spotlight) {
         N.p.radius = 18;
-        N.p.Show(kSpotW, 58, g_mon.left + (int)((mw - kSpotW) / 2 * g_scale), g_mon.top + (int)(mh * .2f * g_scale), true);
+        N.p.Show(kSpotW, 58, at.mon.left + (int)((mw - kSpotW) / 2 * at.scale), at.mon.top + (int)(mh * .2f * at.scale), true);
     } else {
         N.p.radius = 24;
         float below, h = StartHeight(below);
-        N.p.Show(kStartW, h, g_mon.left + (int)((mw - kStartW) / 2 * g_scale), g_mon.bottom - (int)((below + h) * g_scale), true);
+        N.p.Show(kStartW, h, at.mon.left + (int)((mw - kStartW) / 2 * at.scale), at.mon.bottom - (int)((below + h) * at.scale), true);
     }
     SetTimer(N.p.win.hwnd, 1, GetCaretBlinkTime() == INFINITE ? 530 : GetCaretBlinkTime(), nullptr);
     UpdateDockVisibility();

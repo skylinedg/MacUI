@@ -22,6 +22,51 @@ static void WatchMoves(HWND h) {
 
 HWND g_lastForeground;
 
+// Tela cheia: a janela cobre o monitor inteiro e não é só uma maximizada.
+static bool Covers(HWND h, const RECT& mon) {
+    RECT r;
+    if (!h || IsDesktop(h) || !IsWindowVisible(h) || IsIconic(h) || IsCloaked(h) || !GetWindowRect(h, &r))
+        return false;
+    LONG st = GetWindowLongW(h, GWL_STYLE), ex = GetWindowLongW(h, GWL_EXSTYLE);
+    std::wstring c = ClassOf(h);
+    return r.left <= mon.left && r.top <= mon.top && r.right >= mon.right && r.bottom >= mon.bottom &&
+           !(IsZoomed(h) && (st & WS_CAPTION) == WS_CAPTION) && !(ex & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) &&
+           c != L"Windows.UI.Core.CoreWindow" && c != L"XamlExplorerHostIslandWindow";
+}
+
+// `h`: a janela em foco, se não for nossa. Em cada tela, some o que há do MacUI sob um app em
+// tela cheia. Com mais de um monitor, ele continua valendo enquanto a pessoa usa outra tela.
+static void CheckFullscreen(HWND h) {
+    RECT r{};
+    const bool app = h && !IsDesktop(h) && GetWindowRect(h, &r);
+    const size_t on = app ? ScreenIndexAt({(r.left + r.right) / 2, (r.top + r.bottom) / 2}) : g_screens.size();
+    std::map<std::wstring, HWND> covering;
+    g_focusFull = false;
+    for (size_t i = 0; i < g_screens.size(); i++) {
+        const Screen& s = g_screens[i];
+        if (Covers(h, s.mon)) {
+            covering[s.name] = h;
+            g_focusFull = true;
+        } else if (g_screens.size() > 1 && i != on) {
+            if (auto was = g_covering.find(s.name); was != g_covering.end() && Covers(was->second, s.mon))
+                covering[s.name] = was->second;
+        }
+    }
+    if (covering == g_covering)
+        return;
+    const bool stopped = AllCovered(), primary = g_fullscreen;
+    g_covering = std::move(covering);
+    g_fullscreen = Covered(g_screens[0]);
+    if (stopped && !AllCovered())  // parado enquanto nenhuma barra estava à mostra
+        UpdateStatus();
+    for (BarWin* b : Bars())
+        ShowWindow(b->win.hwnd, Covered(b->at) ? SW_HIDE : SW_SHOWNOACTIVATE);
+    if (g_fullscreen != primary) {
+        NoticeVisibility();
+        IslandUpdate(false);
+    }
+}
+
 static void UpdateForeground() {
     HWND h = GetForegroundWindow();
     g_lastForeground = h;
@@ -59,25 +104,7 @@ static void UpdateForeground() {
         PaintBar();
     }
 
-    // Tela cheia: a janela cobre o monitor inteiro e não é só uma maximizada.
-    bool full = false;
-    RECT r;
-    if (h && !ours && !IsDesktop(h) && IsWindowVisible(h) && !IsCloaked(h) && GetWindowRect(h, &r)) {
-        LONG st = GetWindowLongW(h, GWL_STYLE), ex = GetWindowLongW(h, GWL_EXSTYLE);
-        std::wstring c = ClassOf(h);
-        bool covers = r.left <= g_mon.left && r.top <= g_mon.top && r.right >= g_mon.right && r.bottom >= g_mon.bottom;
-        full = covers && !(IsZoomed(h) && (st & WS_CAPTION) == WS_CAPTION) && !(ex & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) &&
-               c != L"Windows.UI.Core.CoreWindow" && c != L"XamlExplorerHostIslandWindow";
-    }
-    if (full != g_fullscreen) {
-        g_fullscreen = full;
-        if (!full)  // parado enquanto a barra estava oculta
-            UpdateStatus();
-        if (B.win.hwnd)
-            ShowWindow(B.win.hwnd, full ? SW_HIDE : SW_SHOWNOACTIVATE);
-        NoticeVisibility();
-        IslandUpdate(false);
-    }
+    CheckFullscreen(ours ? nullptr : h);
     UpdateDockVisibility();
 }
 
@@ -125,24 +152,29 @@ static void DestroyUi() {
     W2.Destroy();
     DestroyDock();
     DestroyIsland();
-    B.win.Destroy();
+    for (BarWin* b : Bars())
+        DestroyBar(*b);
+    g_otherBars.clear();
     B = Bar();
     G.reset();
 }
 
 static void CreateUi() {
-    MONITORINFO mi{sizeof mi};
-    HMONITOR mon = MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY);
-    GetMonitorInfoW(mon, &mi);
-    g_mon = mi.rcMonitor;
-    g_scale = GetDpiForSystem() / 96.f;
-    if (HWND t = TaskbarWindow())  // o DPI do sistema não muda até o próximo logon
-        g_scale = GetDpiForWindow(t) / 96.f;
+    g_screens = ListScreens(TaskbarWindow());
+    g_mon = g_screens[0].mon;
+    g_scale = g_screens[0].scale;
+    g_at = g_screens[0];
+    D.at = DockScreen();
     LoadTheme();
     G = std::make_unique<Gfx>();
     G->Init(S.font, true);
-    if (S.menuBar)
-        CreateBar();
+    if (S.menuBar) {
+        CreateBar(B, g_screens[0]);
+        for (size_t i = 1; S.barAllScreens && i < g_screens.size(); i++) {
+            g_otherBars.push_back(std::make_unique<BarWin>());
+            CreateBar(*g_otherBars.back(), g_screens[i]);
+        }
+    }
     if (S.weather)
         CreateWidget(W1, 0);
     if (S.calendar)
@@ -176,10 +208,9 @@ static void ApplyTheme() {
     if (!G || T.dark == SystemDark())
         return;
     LoadTheme();
-    if (B.win.hwnd) {
-        B.win.SetTint(T.bar);
-        PaintBar();
-    }
+    for (BarWin* b : Bars())
+        b->win.SetTint(T.bar);
+    PaintBar();
     for (GlassWin* g : {&W1, &W2})
         if (g->hwnd)
             g->SetTint(T.widget);
@@ -240,9 +271,11 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     if (TaskbarHiddenByUs())
                         if (HWND t = TaskbarWindow(); t && IsWindowVisible(t))
                             ShowTaskbars(false);
-                    if (GetForegroundWindow() != g_lastForeground)  // o aviso se perdeu
+                    // O aviso se perdeu, ou o app em tela cheia de outra tela saiu dela sem estar
+                    // em foco (o Windows só avisa dos movimentos da janela em foco).
+                    if (GetForegroundWindow() != g_lastForeground || (g_screens.size() > 1 && !g_covering.empty()))
                         UpdateForeground();
-                    if (tick % 6 == 0 && !g_fullscreen) {
+                    if (tick % 6 == 0 && !AllCovered()) {
                         BadgeRefresh();  // lida no app, a notificação sai do número
                         UpdateStatus();
                         if (g_working && !K.watching)  // o Windows ainda não tinha respondido
@@ -298,6 +331,9 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                         Wh_Log(L"A lista de apps demora: o Dock entra sem ela");
                         AppsReady();
                     }
+                    break;
+                case TIMER_EDGE:
+                    EdgeTimer();
                     break;
                 case TIMER_PEEK:
                     PeekTimer();

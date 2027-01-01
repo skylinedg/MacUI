@@ -8,6 +8,7 @@ struct Control {
     HHOOK mouse{};
     int closedFrom = -1;
     ULONGLONG closedAt = 0;
+    std::wstring closedOn;  // em que tela estava
     int month = 0;  // deslocamento em relação ao mês atual
 } Q;
 
@@ -57,6 +58,7 @@ static void OnCommandDone(unsigned parts) {
 }
 
 static int ControlFrom() { return Q.p.Open() ? Q.from : -1; }
+static bool ControlOn(const Screen& s) { return Q.p.Open() && SameScreen(Q.p.at, s); }
 
 static void CloseControl() {
     if (!Q.p.Open())
@@ -66,6 +68,7 @@ static void CloseControl() {
     Q.mouse = nullptr;
     Q.closedFrom = Q.from;
     Q.closedAt = GetTickCount64();
+    Q.closedOn = Q.p.at.name;
     KillTimer(g_ctl, TIMER_SYS);
     Q.p.Close();
     Q.from = -1;
@@ -78,9 +81,9 @@ static LRESULT CALLBACK ControlMouseHook(int code, WPARAM w, LPARAM l) {
         POINT pt = ((MSLLHOOKSTRUCT*)l)->pt;
         RECT b = Q.p.Bounds();
         bool icon = false;  // o ícone que abriu o painel cuida do próprio clique
-        if (B.win.hwnd && WindowFromPoint(pt) == B.win.hwnd)
+        if (const BarWin* bar = BarOn(Q.p.at); bar && WindowFromPoint(pt) == bar->win.hwnd)
             for (int i : {B_NET, B_BT, B_BATTERY, B_VOLUME, B_CONTROL, B_CLOCK})
-                icon |= Inside(B.hit[i], (pt.x - g_mon.left) / g_scale, 1);
+                icon |= Inside(bar->hit[i], (pt.x - bar->at.mon.left) / bar->at.scale, 1);
         icon |= Q.from == FROM_WEATHER && W1.hwnd && WindowFromPoint(pt) == W1.hwnd;  // o widget também
         if (!PtInRect(&b, pt) && !icon && !(P.win.hwnd && PtInRect(&P.rc, pt)))
             RunLater(CloseControl);
@@ -121,12 +124,15 @@ static D2D1_SIZE_F PageSize() {
 
 static void PlaceControl() {
     auto s = PageSize();
-    float x = Q.from >= 0 && B.win.hwnd ? (B.hit[Q.from].left + B.hit[Q.from].right) / 2 : (g_mon.right - g_mon.left) / g_scale;
-    x = std::min(x - s.width / 2, (g_mon.right - g_mon.left) / g_scale - s.width - 10);
-    int px = g_mon.left + (int)(x * g_scale), py = g_mon.top + (int)(((B.win.hwnd ? S.barHeight : 0) + 8) * g_scale);
+    const Screen at = Q.p.Open() ? Q.p.at : g_at;
+    const BarWin* bar = BarOn(at);
+    const float monW = (at.mon.right - at.mon.left) / at.scale;
+    float x = Q.from >= 0 && bar ? (bar->hit[Q.from].left + bar->hit[Q.from].right) / 2 : monW;
+    x = std::min(x - s.width / 2, monW - s.width - 10);
+    int px = at.mon.left + (int)(x * at.scale), py = at.mon.top + (int)(((bar ? S.barHeight : 0) + 8) * at.scale);
     if (Q.from == FROM_WEATHER) {  // ao lado do widget, alinhado ao topo dele
-        px = g_mon.right - (int)((kWidget + 18) * g_scale) - (int)((s.width + 10) * g_scale);
-        py = g_mon.top + (int)((S.barHeight + 20) * g_scale);
+        px = at.mon.right - (int)((kWidget + 18) * at.scale) - (int)((s.width + 10) * at.scale);
+        py = at.mon.top + (int)((S.barHeight + 20) * at.scale);
     }
     if (Q.p.Open() && (Q.p.w != s.width || Q.p.h != s.height || Q.p.x != px))
         Q.p.Place(s.width, s.height, px, py);
@@ -689,7 +695,9 @@ static void PaintCalendar(Canvas& c) {
 }
 
 static void ToggleControl(int page, int from) {
-    if (Q.p.Open() ? Q.from == from : Q.closedFrom == from && GetTickCount64() - Q.closedAt < 300) {
+    if (Q.p.Open() && !SameScreen(Q.p.at, g_at))  // aberto em outra tela: vem para esta
+        CloseControl();
+    else if (Q.p.Open() ? Q.from == from : Q.closedFrom == from && Q.closedOn == g_at.name && GetTickCount64() - Q.closedAt < 300) {
         CloseControl();
         return;
     }

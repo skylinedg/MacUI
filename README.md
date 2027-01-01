@@ -110,9 +110,9 @@ demonstração, sobre o papel de parede do Windows 11. O Explorador é uma captu
 
 | Parte | Como fica |
 | --- | --- |
-| Barra de menus | App ativo, menus, Wi-Fi, Bluetooth, bateria, volume, busca, central, relógio e notificações |
+| Barra de menus | App ativo, menus, Wi-Fi, Bluetooth, bateria, volume, busca, central, relógio e notificações. Uma em cada monitor |
 | Ilha dinâmica | Música em reprodução, com capa, onda e controles, o volume, os avisos de Bluetooth, carregador, bateria, USB, Wi-Fi e saída de som e, se você quiser, as notificações dos apps. Preta nos dois modos, como a da Apple |
-| Dock | Oculto até o mouse tocar a borda inferior da tela. Vidro, ampliação, indicadores e menus de contexto. Mostra os apps fixados na sua barra de tarefas e encolhe os ícones quando eles não cabem. Arraste para reordenar ou remover, pare o mouse num app aberto para ver as janelas dele e solte arquivos num app ou na Lixeira |
+| Dock | Oculto até o mouse tocar a borda inferior da tela. Vidro, ampliação, indicadores e menus de contexto. Mostra os apps fixados na sua barra de tarefas e encolhe os ícones quando eles não cabem. Arraste para reordenar ou remover, pare o mouse num app aberto para ver as janelas dele e solte arquivos num app ou na Lixeira. Com vários monitores, vai para a tela do mouse |
 | Menu Iniciar | Fixados, todos os apps, recentes e busca de apps, ajustes e arquivos. A busca faz contas e conversões, perdoa erro de digitação, entende siglas e põe primeiro os apps mais usados. Nos recentes, o botão direito copia, recorta, compartilha, compacta em ZIP e mais |
 | Central de Controle | Wi-Fi, Bluetooth, modo avião, não perturbe, modo escuro, brilho, som e mídia |
 | Bluetooth | Ícone de cada dispositivo e um anel com a carga da bateria |
@@ -176,6 +176,10 @@ desligada separadamente.
   o muda. Ela vem desligada porque o Windows também mostra o indicador dele para as teclas de
   brilho, e o MacUI não consegue escondê-lo. Mudanças automáticas (sensor, economia de energia,
   troca de tomada para bateria) não abrem aviso.
+- **Vários monitores:** há uma barra em cada tela, e os menus, a Central e o Iniciar abrem na
+  tela em que você está. O Dock é um só: para levá-lo a outra tela, deixe o mouse um instante na
+  borda de baixo dela. Nas opções, dá para deixar a barra só na principal ou o Dock parado nela.
+  Um app em tela cheia esconde a barra e o Dock apenas na tela dele.
 - **Bandeja do sistema:** logo do Windows > *Mostrar Barra de Tarefas*.
 - **Dock:** leve o mouse até a borda inferior da tela para exibi-lo. Em *Comportamento do
   Dock*, ele pode ficar sempre visível.
@@ -246,7 +250,7 @@ janelas voltam ao que eram. O Windhawk continua instalado; se não quiser mais, 
 - Menus que o próprio app desenha, como os do Chrome e do Office, não mudam.
 - Os menus Arquivo, Editar e Visualizar da barra enviam os atalhos comuns (Ctrl+S, Ctrl+C
   etc.) ao app ativo. Não leem os menus próprios de cada app.
-- A barra de menus, a ilha e o Dock aparecem somente no monitor principal.
+- Com vários monitores, a ilha, os widgets e o indicador de volume ficam na tela principal.
 - As prévias são as miniaturas do próprio Windows. Sem uma (alguns apps minimizados), aparece o
   ícone do app.
 - Arquivos arrastados de um programa aberto como administrador não chegam ao Dock, e a prévia

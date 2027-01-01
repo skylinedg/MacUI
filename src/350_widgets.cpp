@@ -415,6 +415,7 @@ static LRESULT WidgetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             SetCursor(LoadCursorW(nullptr, IDC_HAND));
             return TRUE;
         case WM_LBUTTONUP:
+            g_at = g_screens[0];  // os widgets ficam na tela principal
             if (h == W1.hwnd)
                 ToggleControl(PAGE_WEATHER, FROM_WEATHER);
             else

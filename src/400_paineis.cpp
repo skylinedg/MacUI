@@ -20,8 +20,7 @@ struct PanelLayer {
     wuc::SpriteVisual vis{nullptr};
     Surface surf;
 
-    void Show(GlassWin& win, bool above, const Rect& r, const Rect& clip, float radius, D2D1_COLOR_F color) {
-        float s = g_scale;
+    void Show(GlassWin& win, float s, bool above, const Rect& r, const Rect& clip, float radius, D2D1_COLOR_F color) {
         int x0 = (int)floorf(r.left * s), y0 = (int)floorf(r.top * s), x1 = (int)ceilf(r.right * s), y1 = (int)ceilf(r.bottom * s);
         surf.Draw(x1 - x0, y1 - y0, s, [&](Canvas& c) {
             D2D1_MATRIX_3X2_F t;
@@ -95,6 +94,8 @@ struct Panel {
     mutable std::vector<Watch> watched;  // o que o desenho perguntou sobre o mouse
     float w = 0, h = 0, radius = 20;
     int x = 0, y = 0;  // canto do vidro, em pixels de tela
+    Screen at;         // a tela em que o painel está
+    bool primaryOnly = false;  // abre sempre na principal, onde quer que a pessoa esteja
     std::vector<Region> regs;
     Region down;
     bool pressed = false, dragging = false;
@@ -120,7 +121,7 @@ struct Panel {
     // Um realce simples sob o mouse, sem redesenhar nada: vale no lugar de pintar o fundo.
     void Light(Rect r, float rad, bool pressable = false) { lamps.push_back({r, clip, rad, pressable, roll.drawing}); }
     bool Down(const Rect& r) const { return pressed && Hover(r); }
-    RECT Bounds() const { return {x, y, x + (int)ceilf(w * g_scale), y + (int)ceilf(h * g_scale)}; }
+    RECT Bounds() const { return {x, y, x + (int)ceilf(w * at.scale), y + (int)ceilf(h * at.scale)}; }
 
     void Add(Rect r, std::function<void()> click, std::function<void(float)> drag = {}, std::function<void()> menu = {}) {
         r = {std::max(r.left, clip.left), std::max(r.top, clip.top), std::min(r.right, clip.right), std::min(r.bottom, clip.bottom)};
@@ -148,7 +149,7 @@ struct Panel {
             roll.thumb.Hide();
             return;
         }
-        float s = g_scale, view = roll.view.bottom - roll.view.top;
+        float s = at.scale, view = roll.view.bottom - roll.view.top;
         roll.margin = view / 2;
         int x0 = (int)floorf(roll.view.left * s), x1 = (int)ceilf(roll.view.right * s);
         int top = ClipRow(roll.view.top), bottom = ClipRow(roll.view.bottom);
@@ -185,8 +186,8 @@ struct Panel {
             roll.port.Children().InsertAtTop(roll.sheet);
             win.root.Children().InsertAbove(roll.port, win.content);
         }
-        auto at = win.content.Offset();
-        roll.port.Offset({at.x + x0, at.y + top, 0});
+        auto from_ = win.content.Offset();
+        roll.port.Offset({from_.x + x0, from_.y + top, 0});
         roll.port.Size({(float)(x1 - x0), (float)(bottom - top)});
         roll.cut.Size(roll.port.Size());
         roll.sheet.Size({(float)roll.surf.w, (float)roll.surf.h});
@@ -194,17 +195,17 @@ struct Panel {
         MoveSheet(top);
     }
     // A linha de pixels onde um recorte sem suavização começa ou acaba, como no Direct2D.
-    static int ClipRow(float y) { return (int)ceilf(y * g_scale - .5f); }
+    int ClipRow(float y) const { return (int)ceilf(y * at.scale - .5f); }
     // Põe a folha e a barra de rolagem onde a lista está.
     void MoveSheet(int top) {
-        float s = g_scale, view = roll.view.bottom - roll.view.top, limit = *roll.limit, scroll = *roll.scroll;
+        float s = at.scale, view = roll.view.bottom - roll.view.top, limit = *roll.limit, scroll = *roll.scroll;
         roll.sheet.Offset({0, roll.y0 - top - roundf(slid * s), 0});
         if (limit <= 0) {
             roll.thumb.Hide();
             return;
         }
         float bh = std::max(36.f, view * view / (limit + view)), by = roll.view.top + 3 + (view - 6 - bh) * scroll / limit;
-        roll.thumb.Show(win, true, {w - 9, by, w - 5, by + bh}, {0, 0, w, h}, 2, C(T.dark ? 0xFFFFFF : 0x000000, .28f));
+        roll.thumb.Show(win, s, true, {w - 9, by, w - 5, by + bh}, {0, 0, w, h}, 2, C(T.dark ? 0xFFFFFF : 0x000000, .28f));
     }
     // A lista andou: move a folha, e só redesenha quando ela acaba ou o realce muda de item.
     void Scrolled() {
@@ -219,18 +220,18 @@ struct Panel {
         Moved(true);
     }
     void Glow() {
-        const Lamp* at = nullptr;
+        const Lamp* lit = nullptr;
         for (auto& l : lamps)
             if (Under(l.r, l.clip, l.rolls))
-                at = &l;
-        if (!at) {
+                lit = &l;
+        if (!lit) {
             lamp.Hide();
             return;
         }
-        Rect r = at->r;
-        if (at->rolls)
+        Rect r = lit->r;
+        if (lit->rolls)
             r.top -= slid, r.bottom -= slid;
-        lamp.Show(win, false, r, at->rolls ? roll.view : at->clip, at->radius, pressed && at->pressable ? T.off : T.hover);
+        lamp.Show(win, at.scale, false, r, lit->rolls ? roll.view : lit->clip, lit->radius, pressed && lit->pressable ? T.off : T.hover);
     }
     // O mouse ou a lista andaram: redesenha só se o desenho depende do ponto novo; senão,
     // move o realce.
@@ -263,16 +264,16 @@ struct Panel {
         RECT b = Bounds();
         win.Paint(b.right - b.left, b.bottom - b.top, [&](Canvas& c) {
             paint(c);
-            float o = .5f / g_scale;
-            c.Stroke({o, o, w - o, h - o}, radius - o, T.edge, 1 / g_scale);
+            float o = .5f / at.scale;
+            c.Stroke({o, o, w - o, h - o}, radius - o, T.edge, 1 / at.scale);
             if (T.dark)
-                c.Stroke({-o, -o, w + o, h + o}, radius + o, C(0x000000, .35f), 1 / g_scale);
-        });
+                c.Stroke({-o, -o, w + o, h + o}, radius + o, C(0x000000, .35f), 1 / at.scale);
+        }, at.scale);
         PaintRoll();
         hot = Hit();
         Glow();
         if (caretAt.r.right > caretAt.r.left) {
-            caret.Show(win, true, caretAt.r, caretAt.clip, 0, C(kAccent));
+            caret.Show(win, at.scale, true, caretAt.r, caretAt.clip, 0, C(kAccent));
             Blink(caretAt.on);
         } else {
             caret.Hide();
@@ -284,21 +285,22 @@ struct Panel {
         x = nx;
         y = ny;
         RECT b = Bounds();
-        int m = (int)(kMargin * g_scale), pw = b.right - b.left, ph = b.bottom - b.top;
+        int m = (int)(kMargin * at.scale), pw = b.right - b.left, ph = b.bottom - b.top;
         SetWindowPos(win.hwnd, nullptr, x - m, y - m, pw + 2 * m, ph + 2 * m, SWP_NOZORDER | SWP_NOACTIVATE);
-        win.SetGlass((float)m, (float)m, (float)pw, (float)ph, radius * g_scale);
+        win.SetGlass((float)m, (float)m, (float)pw, (float)ph, radius * at.scale);
         win.content.Offset({(float)m, (float)m, 0});
         Shade(pw, ph, m);
     }
     // A sombra é uma imagem em nove partes, como a do Dock: os cantos são desenhados uma vez
     // e o meio se estica, para a altura mudar sem redesenhar as 17 camadas.
     void Shade(int pw, int ph, int m) {
-        float rad = radius * g_scale;
+        const float s = at.scale;
+        float rad = radius * s;
         // Onde as bordas passam a ser retas.
-        int side = (int)ceilf(m + rad) + 2, top = (int)ceilf(m + 8 * g_scale + rad) + 2, bottom = (int)ceilf(m - 6 * g_scale + rad) + 2;
+        int side = (int)ceilf(m + rad) + 2, top = (int)ceilf(m + 8 * s + rad) + 2, bottom = (int)ceilf(m - 6 * s + rad) + 2;
         int sw = 2 * side + 8, sh = top + bottom + 8;
         bool nine = pw + 2 * m >= sw && ph + 2 * m >= sh;  // um painel minúsculo é desenhado inteiro
-        float key = nine ? (radius * 1000 + g_scale) * (T.dark ? -1 : 1) : 0;
+        float key = nine ? (radius * 1000 + s) * (T.dark ? -1 : 1) : 0;
         shadow.Size({(float)pw + 2 * m, (float)ph + 2 * m});
         if (nine && key == shadowFor)
             return;
@@ -306,8 +308,8 @@ struct Panel {
         int iw = nine ? sw : pw + 2 * m, ih = nine ? sh : ph + 2 * m;
         shadowSurf.Draw(iw, ih, 1, [&](Canvas& c) {
             for (int i = 16; i >= 0; i--) {
-                float e = i * 2.1f * g_scale;
-                c.Fill({m - e, m - e + 8 * g_scale, iw - m + e, ih - m + e + 6 * g_scale}, rad + e, C(0x020A18, T.dark ? .018f : .0115f));
+                float e = i * 2.1f * s;
+                c.Fill({m - e, m - e + 8 * s, iw - m + e, ih - m + e + 6 * s}, rad + e, C(0x020A18, T.dark ? .018f : .0115f));
             }
         });
         auto image = G->comp.CreateSurfaceBrush(shadowSurf.s);
@@ -404,8 +406,8 @@ static LRESULT PanelProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (!p || p->win.hwnd != h)
         return DefWindowProcW(h, m, w, l);
     auto locate = [&](LPARAM pos) {
-        p->mx = GET_X_LPARAM(pos) / g_scale - kMargin;
-        p->my = GET_Y_LPARAM(pos) / g_scale - kMargin;
+        p->mx = GET_X_LPARAM(pos) / p->at.scale - kMargin;
+        p->my = GET_Y_LPARAM(pos) / p->at.scale - kMargin;
     };
     auto drag = [&] {
         auto f = p->down.drag;
@@ -513,6 +515,7 @@ void Panel::Show(float nw, float nh, int nx, int ny, bool focus) {
     win.Attach(h_);
     win.SetTint(T.panel);
     SetWindowLongPtrW(h_, GWLP_USERDATA, (LONG_PTR)this);
+    at = primaryOnly ? g_screens[0] : g_at;
     Forget();
     shadow = G->comp.CreateSpriteVisual();
     win.root.Children().InsertAtBottom(shadow);
@@ -528,7 +531,7 @@ void Panel::Show(float nw, float nh, int nx, int ny, bool focus) {
         z.InsertKeyFrame(0, {.965f, .965f, 1});
         z.InsertKeyFrame(1, {1, 1, 1}, ease);
         z.Duration(std::chrono::milliseconds(190));
-        win.root.CenterPoint({(w / 2 + kMargin) * g_scale, (h / 2 + kMargin) * g_scale, 0});
+        win.root.CenterPoint({(w / 2 + kMargin) * at.scale, (h / 2 + kMargin) * at.scale, 0});
         win.root.StartAnimation(L"Opacity", a);
         win.root.StartAnimation(L"Scale", z);
     }

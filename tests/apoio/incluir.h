@@ -44,6 +44,7 @@
 #include <shlobj.h>
 #include <sddl.h>
 #include <shcore.h>
+#include <shellscalingapi.h>
 #include <shlwapi.h>
 #include <shobjidl.h>
 #include <structuredquerycondition.h>

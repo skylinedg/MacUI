@@ -6,6 +6,9 @@ constexpr ULONG_PTR kKeyTag = 0x4D414355;
 DWORD g_keyThread;
 
 static void OnHotkey(int k) {
+    // Pelo teclado, o Iniciar, a busca e a Central abrem na tela do mouse.
+    if (k == KEY_START || k == KEY_SEARCH || k == KEY_CONTROL)
+        g_at = MouseScreen();
     switch (k) {
         case KEY_START:
             ToggleStart(false);
@@ -55,7 +58,7 @@ static LRESULT CALLBACK KeyHook(int code, WPARAM w, LPARAM l) {
             combo = held(VK_CONTROL) || held(VK_MENU) || held(VK_SHIFT);
         } else if (!down && win) {
             win = false;
-            bool solo = !combo && !swallowed && S.startMenu && !g_fullscreen;
+            bool solo = !combo && !swallowed && S.startMenu && !g_focusFull;
             if (solo || swallowed) {
                 // Uma tecla neutra antes de soltar impede o Iniciar original.
                 INPUT in[3]{};
@@ -84,7 +87,7 @@ static LRESULT CALLBACK KeyHook(int code, WPARAM w, LPARAM l) {
     } else if (down && vk == VK_ESCAPE && S.startMenu && held(VK_CONTROL) && !held(VK_SHIFT) && !held(VK_MENU)) {
         post(KEY_START);
         return 1;
-    } else if (S.osd && !g_fullscreen && (vk == VK_VOLUME_MUTE || vk == VK_VOLUME_UP || vk == VK_VOLUME_DOWN)) {
+    } else if (S.osd && !g_fullscreen && !g_focusFull && (vk == VK_VOLUME_MUTE || vk == VK_VOLUME_UP || vk == VK_VOLUME_DOWN)) {
         if (down)
             post(vk == VK_VOLUME_MUTE ? KEY_MUTE : vk == VK_VOLUME_UP ? KEY_VOLUP : KEY_VOLDOWN);
         return 1;

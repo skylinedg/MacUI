@@ -3916,7 +3916,7 @@ CASO(dock_previas_somem_quando_devem) {
     CONFERE(PararSobre(L"exemplo.notas"));
     falso::S().mouse = {10, 10};
     SendMessageW(D.hit, WM_MOUSELEAVE, 0, 0);
-    ambiente::Esperar(100);
+    // Sem esperar no meio: numa máquina ocupada, a espera passava da tolerância.
     NaPrevia(WM_MOUSEMOVE, g_peek.cards[0].picture);
     ambiente::Esperar(kPeekGrace + 150);
     CONFERE(PeekShowing());
@@ -4178,6 +4178,291 @@ CASO(dock_sem_numero_sem_aceitar) {
     }
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// Vários monitores (falsos): o principal é o dos testes, o outro fica à direita
+
+static void SegundaTela(float escala = 1.5f) {
+    falso::S().outras = {{RECT{1366, 0, 3926, 1600}, escala, L"TELA2"}};
+}
+
+// Quantas janelas desta classe a interface tem abertas.
+static BOOL CALLBACK ContarClasse(HWND h, LPARAM l) {
+    auto* c = (std::pair<PCWSTR, int>*)l;
+    c->second += ClassOf(h) == c->first;
+    return TRUE;
+}
+static int Abertas(PCWSTR classe) {
+    std::pair<PCWSTR, int> c{classe, 0};
+    EnumThreadWindows(GetCurrentThreadId(), ContarClasse, (LPARAM)&c);
+    return c.second;
+}
+static RECT Onde(HWND h) {
+    RECT r{};
+    GetWindowRect(h, &r);
+    return r;
+}
+static std::wstring Texto(const RECT& r) {
+    return std::to_wstring(r.left) + L" " + std::to_wstring(r.top) + L" " + std::to_wstring(r.right) + L" " + std::to_wstring(r.bottom);
+}
+// O espaço que a janela reservou na tela.
+static std::wstring Reservado(HWND h) {
+    auto i = falso::S().barras.find(h);
+    return i == falso::S().barras.end() ? L"nenhum" : Texto(i->second);
+}
+static void MudouAsTelas() { SendMessageW(g_ctl, WM_DISPLAYCHANGE, 32, MAKELPARAM(1366, 768)); }
+static bool Barras(size_t n) {
+    Aguardar(3000, [n] { return Bars().size() == n; });
+    return Bars().size() == n;
+}
+// Um clique no item `id` da barra de uma tela.
+static void NaBarra(BarWin& b, int id, UINT m) {
+    const int x = (int)((b.hit[id].left + b.hit[id].right) / 2 * b.at.scale), y = (int)(S.barHeight / 2 * b.at.scale);
+    falso::S().mouse = {b.at.mon.left + x, b.at.mon.top + y};
+    SendMessageW(b.win.hwnd, m, 0, MAKELPARAM(x, y));
+}
+
+CASO(telas_uma_barra_por_monitor) {
+    SegundaTela();
+    ComIlha ui;
+    IGUAL(g_screens.size(), (size_t)2);
+    CONFERE(Barras(2));
+    IGUAL(Abertas(L"MacUI.Bar"), 2);
+    BarWin& b = *g_otherBars[0];
+    IGUAL(Texto(Onde(B.win.hwnd)), std::wstring(L"0 0 1366 34"));
+    IGUAL(Texto(Onde(b.win.hwnd)), std::wstring(L"1366 0 3926 51"));
+    IGUAL(Reservado(B.win.hwnd), std::wstring(L"0 0 1366 34"));
+    IGUAL(Reservado(b.win.hwnd), std::wstring(L"1366 0 3926 51"));
+    // Cada barra se arruma na largura e na escala dela; a ilha só abre espaço na principal.
+    CONFERE(b.hit[B_CONTROL].right > 1366 && b.hit[B_CLOCK].right <= 2560 / 1.5f);
+    CONFERE(B.hit[B_CONTROL].right > 0 && B.hit[B_CLOCK].right <= 1366);
+    // Os widgets e a ilha ficam na principal.
+    CONFERE(Onde(W1.hwnd).right <= 1366 && Onde(I.win).left < 1366);
+}
+
+CASO(telas_ligar_desligar_e_trocar) {
+    falso::Definir("dockBehavior", "always");
+    LoadSettings();
+    {
+        ComIlha ui;
+        CONFERE(Barras(1));
+        IGUAL(falso::S().barras.size(), (size_t)2);  // a barra e o Dock
+        const HWND janelaDaBarra = B.win.hwnd;
+
+        SegundaTela();
+        MudouAsTelas();
+        CONFERE(Barras(2));
+        CONFERE(!IsWindow(janelaDaBarra));
+        IGUAL(falso::S().barras.size(), (size_t)3);
+        IGUAL(Abertas(L"MacUI.DockEdge"), 1);
+
+        // A escala da segunda tela muda sem mudar a resolução.
+        falso::S().outras[0].escala = 1;
+        SendMessageW(g_otherBars[0]->win.hwnd, WM_DPICHANGED, MAKEWPARAM(96, 96), 0);
+        Aguardar(3000, [] { return g_otherBars.size() == 1 && g_otherBars[0]->at.scale == 1; });
+        IGUAL(Texto(Onde(g_otherBars[0]->win.hwnd)), std::wstring(L"1366 0 3926 34"));
+
+        // Desligada.
+        falso::S().outras.clear();
+        MudouAsTelas();
+        CONFERE(Barras(1));
+        IGUAL(Abertas(L"MacUI.Bar"), 1);
+        IGUAL(Abertas(L"MacUI.Dock"), 1);
+        IGUAL(Abertas(L"MacUI.DockInput"), 1);
+        IGUAL(Abertas(L"MacUI.DockEdge"), 0);
+        IGUAL(falso::S().barras.size(), (size_t)2);
+
+        // Outra tela passa a ser a principal, em 150%, e a antiga fica à esquerda.
+        falso::S().tela = {0, 0, 2560, 1600};
+        falso::S().escala = 1.5f;
+        falso::S().outras = {{RECT{-1366, 0, 0, 768}, 1, L"TELA2"}};
+        MudouAsTelas();
+        CONFERE(Barras(2));
+        IGUAL(Reservado(B.win.hwnd), std::wstring(L"0 0 2560 51"));
+        IGUAL(Reservado(g_otherBars[0]->win.hwnd), std::wstring(L"-1366 0 0 34"));
+        IGUAL(falso::S().barras.size(), (size_t)3);
+        for (auto& [h, r] : falso::S().barras)
+            CONFERE(IsWindow(h));
+    }
+    // Nada sobra: nem janela, nem espaço reservado.
+    CONFERE(falso::S().barras.empty());
+    IGUAL(falso::S().barrasRegistradas, falso::S().barrasRemovidas);
+    for (PCWSTR c : {L"MacUI.Bar", L"MacUI.Dock", L"MacUI.DockInput", L"MacUI.DockEdge"})
+        IGUAL(Abertas(c), 0);
+}
+
+CASO(telas_barra_so_na_principal) {
+    falso::Definir("menuBarAllScreens", "false");
+    LoadSettings();
+    SegundaTela();
+    ComIlha ui;
+    CONFERE(Barras(1));
+    IGUAL(Abertas(L"MacUI.Bar"), 1);
+    IGUAL(falso::S().barras.size(), (size_t)2);  // a barra e o Dock, na principal
+}
+
+CASO(telas_menus_e_paineis_na_tela_certa) {
+    SegundaTela();
+    ComIlha ui;
+    CONFERE(Barras(2));
+    BarWin& b = *g_otherBars[0];
+    // O menu da maçã, na barra da segunda tela.
+    NaBarra(b, B_LOGO, WM_LBUTTONDOWN);
+    CONFERE(Aguardar(2000, [] { return P.win.hwnd != nullptr; }) < 2000);
+    IGUAL(P.at.name, std::wstring(L"TELA2"));
+    CONFERE(P.rc.left >= 1366 && P.rc.right <= 3926);
+    IGUAL((int)P.rc.top, (int)((S.barHeight + 3) * 1.5f));
+    // O mesmo menu na barra principal troca de tela, em vez de só fechar.
+    NaBarra(B, B_LOGO, WM_LBUTTONDOWN);
+    CONFERE(Aguardar(2000, [] { return P.win.hwnd && P.at.name == L"TELA1"; }) < 2000);
+    CONFERE(P.rc.right <= 1366);
+    ClosePopup();
+
+    // A Central abre sob o ícone da barra clicada.
+    NaBarra(b, B_CONTROL, WM_LBUTTONUP);
+    CONFERE(Q.p.Open());
+    IGUAL(Q.p.at.name, std::wstring(L"TELA2"));
+    CONFERE(Q.p.x >= 1366 && Q.p.x + (int)(Q.p.w * 1.5f) <= 3926);
+    IGUAL(Q.p.y, (int)((S.barHeight + 8) * 1.5f));
+    IGUAL((int)(Onde(Q.p.win.hwnd).right - Onde(Q.p.win.hwnd).left), (int)ceilf(Q.p.w * 1.5f) + 2 * (int)(kMargin * 1.5f));
+    // O mesmo ícone na outra barra traz a Central para lá.
+    NaBarra(B, B_CONTROL, WM_LBUTTONUP);
+    CONFERE(Q.p.Open() && Q.p.at.name == L"TELA1" && Q.p.x + (int)Q.p.w <= 1366);
+    NaBarra(B, B_CONTROL, WM_LBUTTONUP);
+    CONFERE(!Q.p.Open());
+
+    // Pelo teclado, o Iniciar e a busca abrem na tela do mouse.
+    for (int tecla : {KEY_START, KEY_SEARCH}) {
+        falso::S().mouse = {2500, 700};
+        OnHotkey(tecla);
+        CONFERE(StartOpen());
+        CONFERE(N.p.x >= 1366 && N.p.y >= 0 && N.p.y + (int)(N.p.h * 1.5f) <= 1600);
+        CloseStart();
+        N.closedAt = 0;
+    }
+    falso::S().mouse = {500, 300};
+    OnHotkey(KEY_START);
+    CONFERE(StartOpen() && N.p.x + (int)(N.p.w) <= 1366);
+    CloseStart();
+
+    // Um alerta e a janela "Sobre" abrem onde a pessoa está agindo.
+    g_at = b.at;
+    OpenAbout();
+    CONFERE(Onde(A.win.hwnd).left >= 1366);
+    A.win.Destroy();
+}
+
+CASO(telas_tela_cheia_em_cada_uma) {
+    SegundaTela();
+    ComIlha ui;
+    Janelas j;
+    CONFERE(Barras(2));
+    const HWND principal = B.win.hwnd, segunda = g_otherBars[0]->win.hwnd;
+    HWND video = j.Nova(L"Exemplo.Musica", L"Filme"), notas = j.Nova(L"Exemplo.Notas", L"Notas");
+    SetWindowLongPtrW(video, GWL_STYLE, (LONG_PTR)(WS_POPUP | WS_VISIBLE));  // sem borda, cabe em qualquer tamanho
+    auto focar = [](HWND h) {
+        falso::S().emFoco = h;
+        UpdateForeground();
+    };
+    // Tela cheia na segunda: só a barra dela sai.
+    SetWindowPos(video, nullptr, 1366, 0, 2560, 1600, SWP_NOZORDER | SWP_NOACTIVATE);
+    focar(video);
+    CONFERE(IsWindowVisible(principal) && !IsWindowVisible(segunda));
+    CONFERE(!g_fullscreen && g_focusFull);
+    // Trabalhando na principal, o filme continua em tela cheia.
+    focar(notas);
+    CONFERE(IsWindowVisible(principal) && !IsWindowVisible(segunda));
+    CONFERE(!g_fullscreen && !g_focusFull);
+    // O filme sai da tela cheia.
+    SetWindowPos(video, nullptr, 1500, 100, 800, 600, SWP_NOZORDER | SWP_NOACTIVATE);
+    UpdateForeground();
+    CONFERE(IsWindowVisible(segunda));
+    // Na principal, some o que é dela: barra e ilha.
+    SetWindowPos(video, nullptr, 0, 0, 1366, 768, SWP_NOZORDER | SWP_NOACTIVATE);
+    focar(video);
+    CONFERE(!IsWindowVisible(principal) && IsWindowVisible(segunda));
+    CONFERE(g_fullscreen);
+    // A interface refeita não volta por cima do filme.
+    focar(video);
+    Rebuild();
+    CONFERE(!IsWindowVisible(B.win.hwnd) && IsWindowVisible(g_otherBars[0]->win.hwnd));
+    // Uma janela comum na frente, na mesma tela: a barra volta, como com um monitor só.
+    focar(notas);
+    CONFERE(IsWindowVisible(B.win.hwnd) && !g_fullscreen);
+}
+
+// O mouse na beirada de baixo da outra tela.
+static HWND Beirada() {
+    CONFERE(g_edges.size() == 1);
+    return g_edges.empty() ? nullptr : g_edges[0].hwnd;
+}
+static void NaBeirada(HWND h) {
+    const RECT r = Onde(h);
+    falso::S().mouse = {(r.left + r.right) / 2, r.bottom - 1};
+    SendMessageW(h, WM_MOUSEMOVE, 0, MAKELPARAM((r.right - r.left) / 2, 0));
+}
+
+CASO(telas_dock_vai_para_a_tela_do_mouse) {
+    falso::Definir("dockBehavior", "always");
+    LoadSettings();
+    SegundaTela();
+    ComDock ui;
+    IGUAL(D.at.name, std::wstring(L"TELA1"));
+    IGUAL(Abertas(L"MacUI.DockEdge"), 1);
+    RECT r = Onde(Beirada());
+    IGUAL((int)r.bottom, 1600);
+    CONFERE(r.left >= 1366 && r.right <= 3926 && r.bottom - r.top == 3);
+    const HWND antes = D.win.hwnd;
+    CONFERE(falso::S().barras[D.hit].bottom == 768);
+
+    // Passar depressa, ou com um botão apertado, não leva o Dock.
+    NaBeirada(Beirada());
+    SendMessageW(Beirada(), WM_MOUSELEAVE, 0, 0);
+    ambiente::Esperar(kEdgeMs + 200);
+    CONFERE(D.win.hwnd == antes);
+    falso::S().teclas = {VK_LBUTTON};
+    NaBeirada(Beirada());
+    ambiente::Esperar(kEdgeMs + 200);
+    CONFERE(D.win.hwnd == antes);
+    falso::S().teclas.clear();
+    SendMessageW(Beirada(), WM_MOUSELEAVE, 0, 0);
+
+    // Parado, o Dock vai.
+    NaBeirada(Beirada());
+    CONFERE(Aguardar(3000, [] { return D.at.name == L"TELA2"; }) < 3000);
+    CONFERE(!IsWindow(antes) && D.inside);
+    r = Onde(D.hit);
+    CONFERE(r.left >= 1366 && r.right <= 3926 && r.bottom == 1600);
+    IGUAL((int)falso::S().barras[D.hit].left, 1366);
+    IGUAL((int)falso::S().barras[D.hit].bottom, 1600);
+    IGUAL(falso::S().barras.size(), (size_t)3);
+    IGUAL(Abertas(L"MacUI.Dock"), 1);
+    CONFERE(Onde(Beirada()).right <= 1366);
+
+    // A tela escolhida vale depois de refazer a interface, de desligar e de ligar de novo.
+    Rebuild();
+    IGUAL(D.at.name, std::wstring(L"TELA2"));
+    // No Iniciar da outra tela, não há Dock para deixar à mostra.
+    g_at = g_screens[0];
+    float abaixo = 0;
+    StartHeight(abaixo);
+    IGUAL(abaixo, 14.f);
+    falso::S().outras.clear();
+    MudouAsTelas();
+    CONFERE(Barras(1));
+    IGUAL(D.at.name, std::wstring(L"TELA1"));
+    IGUAL(Abertas(L"MacUI.DockEdge"), 0);
+    SegundaTela();
+    MudouAsTelas();
+    CONFERE(Barras(2));
+    IGUAL(D.at.name, std::wstring(L"TELA2"));
+
+    // Desligada a opção, ele fica na principal.
+    S.dockFollows = false;
+    Rebuild();
+    IGUAL(D.at.name, std::wstring(L"TELA1"));
+    IGUAL(Abertas(L"MacUI.DockEdge"), 0);
+}
+
 inline int Rodar(const wchar_t* mod) {
     g_mod = mod;
     ambiente::Opcoes(mod);
@@ -4216,6 +4501,13 @@ inline int Rodar(const wchar_t* mod) {
         g_islandAsked = false;
         g_islandRead.reset();
         g_locked = g_screenOff = g_fullscreen = false;
+        g_screens.assign(1, {});
+        g_at = {};
+        g_covering.clear();
+        g_focusFull = false;
+        g_dockScreen.clear();
+        Q.closedOn.clear();
+        N.closedOn.clear();
         g_appsPending = false;
         g_readings.clear();
         g_lists.clear();

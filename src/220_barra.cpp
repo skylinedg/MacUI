@@ -4,6 +4,7 @@
 // B_MORE reúne os menus que não cabem ao lado da ilha.
 enum BarId { B_LOGO, B_APP, B_FILE, B_EDIT, B_VIEW, B_GO, B_WINDOW, B_HELP, B_MORE, B_NET, B_BT, B_BATTERY, B_VOLUME, B_SEARCH, B_CONTROL, B_CLOCK, B_BELL, B_COUNT };
 
+static bool ControlOn(const Screen& s);
 enum Page { PAGE_MAIN, PAGE_WIFI, PAGE_BLUETOOTH, PAGE_SOUND, PAGE_BATTERY, PAGE_CALENDAR, PAGE_WEATHER };
 constexpr int FROM_WEATHER = -2;  // o painel da previsão não sai de um ícone da barra
 static void ToggleStart(bool spotlight);
@@ -11,13 +12,21 @@ static void ToggleControl(int page, int from);
 static int ControlFrom();
 static void CloseControl();
 static bool StartOpen();
+static bool StartOn(const Screen& s);
 static void Alert(const std::wstring& title, const std::wstring& text, const std::wstring& ok, std::function<void()> act, bool only = false);
 
-struct Bar {
+// A barra de uma tela: a janela e onde cada item ficou nela.
+struct BarWin {
     GlassWin win;
     Rect hit[B_COUNT]{};
     int hot = -1;
+    int menus = B_HELP - B_FILE + 1;  // quantos, a partir de Arquivo, cabem nesta largura
     bool appbar = false;
+    Screen at;
+};
+
+// `B` é a barra da tela principal e guarda o que os indicadores mostram, igual em todas.
+struct Bar : BarWin {
     std::wstring app = L"Windows";
     // Estado dos indicadores.
     int battery = -1;  // -1: sem bateria
@@ -27,6 +36,23 @@ struct Bar {
     std::wstring clock;
     int day = 0;
 } B;
+std::vector<std::unique_ptr<BarWin>> g_otherBars;  // as das outras telas
+
+static std::vector<BarWin*> Bars() {
+    std::vector<BarWin*> out;
+    if (B.win.hwnd)
+        out.push_back(&B);
+    for (auto& b : g_otherBars)
+        out.push_back(b.get());
+    return out;
+}
+
+static BarWin* BarOn(const Screen& s) {
+    for (BarWin* b : Bars())
+        if (SameScreen(b->at, s))
+            return b;
+    return nullptr;
+}
 
 // Data por extenso, com a inicial maiúscula. Segue a região do Windows quando ela está no
 // idioma da interface: senão, os nomes dos meses sairiam em outro. Em inglês, há duas ordens:
@@ -353,31 +379,31 @@ static std::wstring CutText(std::wstring text, float size, int weight, float max
     return text + L"…";
 }
 
-// Quantos menus, a partir de Arquivo, a barra mostra.
-int g_barMenus = B_HELP - B_FILE + 1;
-
-static void PaintBar() {
-    if (!B.win.hwnd)
+static void PaintBar(BarWin& v) {
+    if (!v.win.hwnd)
         return;
-    int pw = g_mon.right - g_mon.left, ph = (int)(S.barHeight * g_scale);
-    B.win.Paint(pw, ph, [&](Canvas& c) {
-        const float W = pw / g_scale, H = (float)S.barHeight, fs = 14.5f;
+    const float scale = v.at.scale;
+    int pw = v.at.mon.right - v.at.mon.left, ph = (int)(S.barHeight * scale);
+    // Um menu ou painel aberto realça só a barra da tela onde está.
+    const int open = SameScreen(P.at, v.at) ? P.id : -1, panel = ControlOn(v.at) ? ControlFrom() : -1;
+    v.win.Paint(pw, ph, [&](Canvas& c) {
+        const float W = pw / scale, H = (float)S.barHeight, fs = 14.5f;
         auto slot = [&](int id, float x0, float x1) {
-            B.hit[id] = {x0, 0, x1, H};
-            if (P.id == id || ControlFrom() == id || (B.hot == id && P.id < 0))
+            v.hit[id] = {x0, 0, x1, H};
+            if (open == id || panel == id || (v.hot == id && P.id < 0))
                 c.Fill({x0, 3.5f, x1, H - 3.5f}, 6, T.hover);
             return Rect{x0, 0, x1, H - 1};
         };
         // Logo
         Rect r = slot(B_LOGO, 13, 43);
-        if (P.id != B_LOGO && B.hot != B_LOGO)
+        if (open != B_LOGO && v.hot != B_LOGO)
             c.Fill({13, 3.5f, 43, H - 3.5f}, 6, C(0x1C3A5E, T.dark ? .3f : .08f));
         DrawPanes(c, {20, H / 2 - 8, 36, H / 2 + 8}, 1.4f, 2, .5f, [&](ID2D1Geometry* g, Rect, int) { c.dc->FillGeometry(g, c.Brush(T.text).get()); });
 
         // Com a ilha, o meio da barra fica para ela: os menus terminam antes e os ícones
         // começam depois. O lugar é o dela compacta, sempre, para a barra não mudar de
-        // desenho quando a música começa.
-        const bool isle = IslandOn();
+        // desenho quando a música começa. A ilha só existe na tela principal.
+        const bool isle = IslandOn() && &v == &B;
         const float leftEnd = isle ? W / 2 - kIslandCompact / 2 - 8 : 1e6f, rightStart = isle ? W / 2 + kIslandCompact / 2 + 8 : 0;
         float x = 47;
         auto word = [&](int id, const std::wstring& s, int weight) {
@@ -402,17 +428,17 @@ static void PaintBar() {
             }
             name = std::clamp(room, least, name);
         }
-        g_barMenus = shown;
+        v.menus = shown;
         word(B_APP, CutText(B.app, fs, 700, name - 20), 700);
         for (int i = 0; i < kMenus; i++) {
-            B.hit[B_FILE + i] = {};
+            v.hit[B_FILE + i] = {};
             if (i < shown)
                 word(B_FILE + i, MenuName(B_FILE + i), 400);
         }
-        B.hit[B_MORE] = {};
+        v.hit[B_MORE] = {};
         if (shown < kMenus) {
             Rect m = slot(B_MORE, x, x + more);
-            if (P.id >= B_FILE + shown && P.id <= B_HELP)  // um dos menus recolhidos está aberto
+            if (open >= B_FILE + shown && open <= B_HELP)  // um dos menus recolhidos está aberto
                 c.Fill({x, 3.5f, x + more, H - 3.5f}, 6, T.hover);
             c.Center(L"»", m, 17, T.text);
             x += more;
@@ -446,7 +472,7 @@ static void PaintBar() {
                     need -= width;
                 }
         }
-        B.hit[B_SEARCH] = B.hit[B_VOLUME] = B.hit[B_BT] = B.hit[B_NET] = {};
+        v.hit[B_SEARCH] = v.hit[B_VOLUME] = v.hit[B_BT] = v.hit[B_NET] = {};
         c.Icon(L"\uEA8F", place(B_BELL, 30), 16, T.text);
         c.Center(clock, place(B_CLOCK, cw), fs, T.text);
 
@@ -461,7 +487,7 @@ static void PaintBar() {
         PCWSTR vol = B.volume < 0 || B.muted ? L"\uE74F" : B.volume == 0 ? L"\uE992" : B.volume < 34 ? L"\uE993" : B.volume < 67 ? L"\uE994" : L"\uE995";
         if (hasVolume)
             c.Icon(vol, place(B_VOLUME, 36), 17, T.text);
-        B.hit[B_BATTERY] = {};
+        v.hit[B_BATTERY] = {};
         if (B.battery >= 0) {
             r = place(B_BATTERY, 40 + pwid);
             if (S.batteryPct)
@@ -478,26 +504,39 @@ static void PaintBar() {
             c.Icon(L"\uE702", place(B_BT, 30), 15, B.bt ? T.text : T.dim);
         if (hasNet)
             c.Icon(B.net == 1 ? L"\uE701" : B.net == 2 ? L"\uE839" : L"\uF384", place(B_NET, 34), 16.5f, B.net ? T.text : T.dim);
-    });
+    }, scale);
 }
 
-static void SetAppBarSpace(bool on) {
+static void PaintBar() {
+    for (BarWin* b : Bars())
+        PaintBar(*b);
+}
+
+// `wnd` vem à parte: ao destruir a janela, `v.win` já não a tem.
+static void SetAppBarSpace(BarWin& v, HWND wnd, bool on) {
     APPBARDATA d{sizeof d};
-    d.hWnd = B.win.hwnd;
+    d.hWnd = wnd;
     d.uCallbackMessage = WM_APP_APPBAR;
     if (!on) {
-        if (B.appbar)
+        if (v.appbar)
             SHAppBarMessage(ABM_REMOVE, &d);
-        B.appbar = false;
+        v.appbar = false;
         return;
     }
-    if (!B.appbar)
-        B.appbar = SHAppBarMessage(ABM_NEW, &d);
+    if (!v.appbar)
+        v.appbar = SHAppBarMessage(ABM_NEW, &d);
+    const int h = (int)(S.barHeight * v.at.scale);
     d.uEdge = ABE_TOP;
-    d.rc = {g_mon.left, g_mon.top, g_mon.right, g_mon.top + (int)(S.barHeight * g_scale)};
+    d.rc = {v.at.mon.left, v.at.mon.top, v.at.mon.right, v.at.mon.top + h};
     SHAppBarMessage(ABM_QUERYPOS, &d);
-    d.rc.bottom = d.rc.top + (int)(S.barHeight * g_scale);
+    d.rc.bottom = d.rc.top + h;
     SHAppBarMessage(ABM_SETPOS, &d);
+}
+
+// O espaço reservado sai antes da janela, enquanto o Windows ainda sabe de quem ele é.
+static void DestroyBar(BarWin& v) {
+    SetAppBarSpace(v, v.win.hwnd, false);
+    v.win.Destroy();
 }
 
 static bool TargetReady() {
@@ -652,7 +691,8 @@ static Menu BuildMenu(int id) {
             return {{Tr(L"Buscar", L"Search"), L"Win+S", [] { ToggleStart(true); }}, sep, Key(Tr(L"Ajuda do App", L"App Help"), L"F1", {VK_F1}), Go(Tr(L"Obter Ajuda do Windows", L"Get Windows Help"), L"ms-contact-support:")};
         case B_MORE: {
             Menu m;
-            for (int i = B_FILE + g_barMenus; i <= B_HELP; i++)
+            const BarWin* b = BarOn(g_at);
+            for (int i = b ? B_FILE + b->menus : B_HELP + 1; i <= B_HELP; i++)
                 m.push_back({MenuName(i), L"", [i] { OpenBarMenu(i); }});
             return m;
         }
@@ -660,50 +700,65 @@ static Menu BuildMenu(int id) {
     return {};
 }
 
+// Na barra da tela onde a pessoa está agindo.
 static void OpenBarMenu(int id) {
+    const BarWin* b = BarOn(g_at);
+    if (!b)
+        return;
     // Um menu recolhido abre no lugar do "»".
-    const Rect& at = B.hit[id].right > B.hit[id].left ? B.hit[id] : B.hit[B_MORE];
-    OpenPopup(BuildMenu(id), g_mon.left + (int)(at.left * g_scale), g_mon.top + (int)((S.barHeight + 3) * g_scale), id, false);
+    const Rect& at = b->hit[id].right > b->hit[id].left ? b->hit[id] : b->hit[B_MORE];
+    const Screen s = b->at;
+    OpenPopup(BuildMenu(id), s.mon.left + (int)(at.left * s.scale), s.mon.top + (int)((S.barHeight + 3) * s.scale), id, false);
 }
 
-static int BarHit(LPARAM l) {
-    float x = GET_X_LPARAM(l) / g_scale;
+static int BarHit(const BarWin& v, LPARAM l) {
+    float x = GET_X_LPARAM(l) / v.at.scale;
     for (int i = 0; i < B_COUNT; i++)
-        if (x >= B.hit[i].left && x < B.hit[i].right)
+        if (x >= v.hit[i].left && x < v.hit[i].right)
             return i;
     return -1;
 }
 
 static LRESULT BarProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    auto* v = (BarWin*)GetWindowLongPtrW(h, GWLP_USERDATA);
+    if (!v)
+        return DefWindowProcW(h, m, w, l);
     switch (m) {
         case WM_MOUSEACTIVATE:
             return MA_NOACTIVATE;
         case WM_MOUSEMOVE: {
             TRACKMOUSEEVENT t{sizeof t, TME_LEAVE, h, 0};
             TrackMouseEvent(&t);
-            int i = BarHit(l);
-            if (i != B.hot) {
-                B.hot = i;
+            int i = BarHit(*v, l);
+            if (i != v->hot) {
+                v->hot = i;
                 // Com um menu aberto, deslizar entre os títulos troca de menu.
-                if (P.id >= B_LOGO && P.id <= B_MORE && i >= B_LOGO && i <= B_MORE && i != P.id)
+                if (P.id >= B_LOGO && P.id <= B_MORE && i >= B_LOGO && i <= B_MORE && (i != P.id || !SameScreen(P.at, v->at))) {
+                    g_at = v->at;
                     OpenBarMenu(i);
-                else
-                    PaintBar();
+                } else {
+                    PaintBar(*v);
+                }
             }
             return 0;
         }
         case WM_MOUSELEAVE:
-            B.hot = -1;
-            PaintBar();
+            v->hot = -1;
+            PaintBar(*v);
             return 0;
         case WM_LBUTTONDOWN: {
-            int i = BarHit(l);
-            if (i >= B_LOGO && i <= B_MORE && P.id != i && !JustClosed(i))
-                RunLater([i] { OpenBarMenu(i); });
+            int i = BarHit(*v, l);
+            const bool elsewhere = !SameScreen(P.at, v->at);  // o menu aberto é o de outra tela
+            if (i >= B_LOGO && i <= B_MORE && (P.id != i || elsewhere) && (elsewhere || !JustClosed(i)))
+                RunLater([i, s = v->at] {
+                    g_at = s;
+                    OpenBarMenu(i);
+                });
             return 0;
         }
         case WM_LBUTTONUP:
-            switch (BarHit(l)) {
+            g_at = v->at;
+            switch (BarHit(*v, l)) {
                 case B_SEARCH:
                     ToggleStart(true);
                     break;
@@ -731,33 +786,38 @@ static LRESULT BarProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             return 0;
         case WM_MOUSEWHEEL: {
-            if (B.hot == B_VOLUME)
-                if (auto v = Endpoint()) {
+            if (v->hot == B_VOLUME)
+                if (auto out = Endpoint()) {
                     float f = 0;
-                    v->GetMasterVolumeLevelScalar(&f);
-                    v->SetMasterVolumeLevelScalar(std::clamp(f + GET_WHEEL_DELTA_WPARAM(w) / 120.f * .02f, 0.f, 1.f), nullptr);
+                    out->GetMasterVolumeLevelScalar(&f);
+                    out->SetMasterVolumeLevelScalar(std::clamp(f + GET_WHEEL_DELTA_WPARAM(w) / 120.f * .02f, 0.f, 1.f), nullptr);
                     UpdateVolume();
                 }
             return 0;
         }
         case WM_APP_APPBAR:
             if (w == ABN_POSCHANGED)
-                SetAppBarSpace(true);
+                SetAppBarSpace(*v, h, true);
+            return 0;
+        case WM_DPICHANGED:
+            DpiChanged(v->at, w);
             return 0;
         case WM_DESTROY:
-            SetAppBarSpace(false);
+            SetAppBarSpace(*v, h, false);
             break;
     }
     return DefWindowProcW(h, m, w, l);
 }
 
-static void CreateBar() {
-    RECT r{g_mon.left, g_mon.top, g_mon.right, g_mon.top + (int)(S.barHeight * g_scale)};
+static void CreateBar(BarWin& v, const Screen& s) {
+    v.at = s;
+    RECT r{s.mon.left, s.mon.top, s.mon.right, s.mon.top + (int)(S.barHeight * s.scale)};
     HWND wnd = MakeWindow(L"MacUI.Bar", SafeProc<BarProc>, kOverlayEx, WS_POPUP, r);
-    B.win.Attach(wnd);
-    B.win.SetTint(T.bar);
-    B.win.SetGlass(0, 0, (float)(r.right - r.left), (float)(r.bottom - r.top), 0);
-    SetAppBarSpace(true);
-    PaintBar();
-    ShowWindow(wnd, SW_SHOWNOACTIVATE);
+    v.win.Attach(wnd);
+    SetWindowLongPtrW(wnd, GWLP_USERDATA, (LONG_PTR)&v);
+    v.win.SetTint(T.bar);
+    v.win.SetGlass(0, 0, (float)(r.right - r.left), (float)(r.bottom - r.top), 0);
+    SetAppBarSpace(v, wnd, true);
+    PaintBar(v);
+    ShowWindow(wnd, Covered(s) ? SW_HIDE : SW_SHOWNOACTIVATE);
 }

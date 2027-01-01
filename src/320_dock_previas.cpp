@@ -46,7 +46,7 @@ static void PeekPaint() {
                                    Tr(L" no menu do ícone (botão direito)", L" more in the icon menu (right-click)");
             c.Center(t, {0, g_peek.h - kPeekEdge - kPeekMore, g_peek.w, g_peek.h - kPeekEdge}, 12, T.dim);
         }
-    });
+    }, D.at.scale);
 }
 
 // Desfaz a janela e as miniaturas, sem mexer no Dock.
@@ -88,7 +88,7 @@ static LRESULT CALLBACK PeekKeyHook(int code, WPARAM w, LPARAM l) {
 }
 
 static int PeekHit(LPARAM l, bool& close) {
-    const float x = GET_X_LPARAM(l) / g_scale, y = GET_Y_LPARAM(l) / g_scale;
+    const float x = GET_X_LPARAM(l) / D.at.scale, y = GET_Y_LPARAM(l) / D.at.scale;
     auto in = [&](const Rect& r) { return x >= r.left && x < r.right && y >= r.top && y < r.bottom; };
     for (int i = 0; i < (int)g_peek.cards.size(); i++)
         if (in(g_peek.cards[i].card)) {
@@ -190,9 +190,9 @@ static void PeekShow(const std::wstring& key, float anchor) {
     if (wins.empty() || !D.win.hwnd)
         return PeekClose();
     const int n = (int)wins.size();
-    const float monW = (g_mon.right - g_mon.left) / g_scale, barH = B.win.hwnd ? (float)S.barHeight : 0;
+    const float monW = (D.at.mon.right - D.at.mon.left) / D.at.scale, barH = BarOn(D.at) ? (float)S.barHeight : 0;
     // O fundo da prévia fica acima do ícone mais ampliado, em qualquer ponto do Dock.
-    const float bottom = (g_mon.bottom - g_mon.top - DockMargin() - DockPadY() - IconPx() * S.magnification / 100) / g_scale - 10;
+    const float bottom = (D.at.mon.bottom - D.at.mon.top - DockMargin() - DockPadY() - IconPx() * S.magnification / 100) / D.at.scale - 10;
     const float roomW = monW - 16, roomH = bottom - barH - 8;
     float k = 1, cardW, cardH;
     int cols, rows;
@@ -215,10 +215,10 @@ static void PeekShow(const std::wstring& key, float anchor) {
     g_peek.more = n - shown;
     g_peek.w = cols * (cardW + kPeekGap) - kPeekGap + 2 * kPeekEdge;
     g_peek.h = rows * (cardH + kPeekGap) - kPeekGap + 2 * kPeekEdge + (g_peek.more ? kPeekMore : 0);
-    const int pw = (int)ceilf(g_peek.w * g_scale), ph = (int)ceilf(g_peek.h * g_scale), edge = (int)(8 * g_scale);
-    const int left = (int)g_mon.left + edge, top = (int)g_mon.top + (int)(barH * g_scale);
-    const int x = std::clamp((int)g_mon.left + (int)anchor - pw / 2, left, std::max(left, (int)g_mon.right - pw - edge));
-    const int y = std::max(top, (int)g_mon.top + (int)(bottom * g_scale) - ph);
+    const int pw = (int)ceilf(g_peek.w * D.at.scale), ph = (int)ceilf(g_peek.h * D.at.scale), edge = (int)(8 * D.at.scale);
+    const int left = (int)D.at.mon.left + edge, top = (int)D.at.mon.top + (int)(barH * D.at.scale);
+    const int x = std::clamp((int)D.at.mon.left + (int)anchor - pw / 2, left, std::max(left, (int)D.at.mon.right - pw - edge));
+    const int y = std::max(top, (int)D.at.mon.top + (int)(bottom * D.at.scale) - ph);
     g_peek.rc = {x, y, x + pw, y + ph};
     HWND wnd = MakeWindow(L"MacUI.Preview", SafeProc<PeekProc>, kOverlayEx, WS_POPUP, g_peek.rc);
     DWORD round = 2 /*DWMWCP_ROUND*/;
@@ -238,14 +238,14 @@ static void PeekShow(const std::wstring& key, float anchor) {
         c.picture = area;
         SIZE src{};
         if (SUCCEEDED(DwmRegisterThumbnail(wnd, c.window, &c.thumb)) && SUCCEEDED(DwmQueryThumbnailSourceSize(c.thumb, &src)) &&
-            src.cx > 0 && src.cy > 0 && !(c.minimized && src.cy < 60 * g_scale)) {  // minimizada, sem nada guardado
+            src.cx > 0 && src.cy > 0 && !(c.minimized && src.cy < 60 * D.at.scale)) {  // minimizada, sem nada guardado
             const float aw = area.right - area.left, ah = area.bottom - area.top;
             const float z = std::min(aw / src.cx, ah / src.cy), tw = src.cx * z, th = src.cy * z;
             c.picture = {area.left + (aw - tw) / 2, area.top + (ah - th) / 2, area.left + (aw + tw) / 2, area.top + (ah + th) / 2};
             DWM_THUMBNAIL_PROPERTIES props{};
             props.dwFlags = DWM_TNP_RECTDESTINATION | DWM_TNP_VISIBLE | DWM_TNP_OPACITY | DWM_TNP_SOURCECLIENTAREAONLY;
-            props.rcDestination = {(LONG)lroundf(c.picture.left * g_scale), (LONG)lroundf(c.picture.top * g_scale),
-                                   (LONG)lroundf(c.picture.right * g_scale), (LONG)lroundf(c.picture.bottom * g_scale)};
+            props.rcDestination = {(LONG)lroundf(c.picture.left * D.at.scale), (LONG)lroundf(c.picture.top * D.at.scale),
+                                   (LONG)lroundf(c.picture.right * D.at.scale), (LONG)lroundf(c.picture.bottom * D.at.scale)};
             props.opacity = 255;
             props.fVisible = TRUE;
             props.fSourceClientAreaOnly = FALSE;

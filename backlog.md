@@ -458,7 +458,7 @@ O instalador apagava as versões anteriores e ignorava a falha. Quem as segura �
 | F-3 Soltar arquivos | 3 | 3 | **Feito na 2.11** (ficha abaixo) |
 | F-4 Listas de atalhos | 3 | 4 | Arquivos recentes e tarefas do app no menu do Dock. Não há uma forma documentada de ler a lista de outro app |
 | F-5 Contadores no Dock | 3 | 3 | **Feito na 2.11** (ficha abaixo) |
-| F-6 Vários monitores | 4 | 5 | Barra em todas as telas e Dock na tela do mouse. O estado é global e único (`B`, `D`, `g_mon`), e `CreateUi` (linha 6893) só usa o monitor principal |
+| F-6 Vários monitores | 4 | 5 | **Feito na 3.0** (ficha abaixo) |
 | F-7 Menus reais do app | 3 | 5 | Mostrar os menus do próprio app na barra, quando ele usar menus nativos. Muitos apps atuais não usam, então o alcance é limitado |
 | F-8 Busca mais esperta | 4 | 2 | **Feito na 2.10** (ficha abaixo) |
 | F-9 Clima | 4 | 2 | **Feito na 2.10** (ficha abaixo) |
@@ -527,6 +527,23 @@ O número de notificações na central, sobre o ícone do app (até *99+*). Só 
 
 **Falta conferir no computador:**
 - [ ] A contagem com notificações de verdade, e se a identidade de cada app bate com o ícone (um aviso sem identidade não conta).
+
+### F-6. Vários monitores (feito na 3.0)
+
+- **Barra:** uma em cada tela, com a escala dela (`menuBarAllScreens`, ligada). Só a principal abre espaço para a ilha.
+- **Dock:** um só. Parado um quarto de segundo na borda de baixo de outra tela, o mouse o leva até ela (`dockFollowsMouse`, ligada). Com um botão apertado ele não vai. A tela escolhida continua valendo depois de desligar e religar o monitor.
+- **Onde abre:** menus, Central, Iniciar, busca, alertas e *Sobre*, na tela em que a pessoa clicou; pelo teclado, na tela do mouse. Widgets, ilha e indicador de volume ficam na principal.
+- **Tela cheia:** por tela. Um filme em uma tela continua sem barra enquanto a pessoa trabalha em outra.
+- **Ligar, desligar, trocar:** a interface é refeita (`WM_DISPLAYCHANGE`, ou `WM_DPICHANGED` quando só a escala muda).
+- **Corrigido junto, achado na leitura do código:** ao refazer a interface, a barra pedia a remoção do espaço reservado sem dizer de que janela. O sistema falso dos testes agora só remove o espaço de quem o reservou, como o Windows.
+
+Provado com monitores falsos (casos `telas_*`, o teste de uso, que liga e desliga uma segunda tela, e a imagem `duas_telas`, com escalas diferentes): nenhuma janela nem espaço reservado sobra. Com um monitor só, as imagens de referência não mudaram.
+
+**Falta conferir no computador, com dois monitores de verdade:**
+- [ ] Barra e espaço reservado em cada tela, com escalas diferentes; janelas maximizadas nas duas.
+- [ ] Ligar, desligar, trocar a principal e suspender com o monitor externo.
+- [ ] Levar o Dock de uma tela a outra, inclusive com telas em alturas diferentes (a borda de baixo de uma pode encostar no meio da outra).
+- [ ] Tela cheia de um vídeo e de um jogo na segunda tela.
 
 ### F-8. Busca mais esperta (feito na 2.10)
 

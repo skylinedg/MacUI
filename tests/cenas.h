@@ -541,6 +541,51 @@ inline void NovidadesDoDock() {
     RefreshDock();
 }
 
+// Dois monitores com escalas diferentes, lado a lado: uma barra em cada um, um menu aberto na
+// segunda e o Dock nela, como quando o mouse o leva para lá.
+inline void DuasTelas() {
+    FecharTudo();
+    const LONG w = g_mon.right, h = g_mon.bottom;
+    const float escala = g_scale > 1.2f ? 1.f : 1.5f;
+    const RECT outra{w, 0, w + 1920, 1080};
+    falso::S().outras = {{outra, escala, L"TELA2"}};
+    falso::S().mouse = {w + 960, 540};
+    g_dockScreen = L"TELA2";
+    SendMessageW(g_ctl, WM_DISPLAYCHANGE, 32, MAKELPARAM(w, h));
+    casos::Aguardar(5000, [] { return Bars().size() == 2 && D.at.name == L"TELA2"; });
+    Barra(Tr(L"Navegador", L"Browser"));
+    ambiente::Esperar(100);
+    casos::NaBarra(*g_otherBars[0], B_LOGO, WM_LBUTTONDOWN);
+    casos::Aguardar(2000, [] { return P.win.hwnd != nullptr; });
+    ambiente::Esperar(30);
+
+    compositor::Quadro q;
+    q.tela = imagem::Imagem(outra.right, std::max(h, outra.bottom));
+    const imagem::Imagem segundo = compositor::Fundo(1920, 1080, g_escuro);
+    auto colar = [&](const imagem::Imagem& im, int x) {
+        for (int y = 0; y < im.h; y++)
+            memcpy(q.tela.em(x, y), im.em(0, y), (size_t)im.w * 4);
+    };
+    for (int y = 0; y < q.tela.h; y++)  // fora das telas
+        for (int x = 0; x < q.tela.w; x++)
+            *(UINT32*)q.tela.em(x, y) = 0xFF202020;
+    colar(g_fundo, 0);
+    colar(segundo, w);
+    q.desfoque = 27 * g_scale;
+    q.Janela(W1);
+    q.Janela(W2);
+    q.Janela(B.win);
+    q.desfoque = 27 * escala;
+    q.Janela(g_otherBars[0]->win);
+    q.Janela(D.win);
+    q.Janela(P.win, 8 * escala);
+    for (int y = 0; y < q.tela.h; y++)  // a divisa
+        for (int x = w - 2; x < w + 2; x++)
+            *(UINT32*)q.tela.em(x, y) = 0xFF000000;
+    imagem::Gravar(q.tela, g_saida + L"\\duas_telas.png");
+    ClosePopup();
+}
+
 inline void Todas() {
     Y = ficticio::Sistema();
     HWND app = ambiente::JanelaDeExemplo(Tr(L"Planilha de exemplo", L"Example sheet"));
@@ -726,6 +771,7 @@ inline void Todas() {
     Ilha();
     Notificacoes();
     NovidadesDoDock();
+    DuasTelas();  // por último: muda os monitores
 }
 
 // `tela`: "1366x768@96"

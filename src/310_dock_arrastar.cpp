@@ -31,9 +31,9 @@ static void PaintGhost(POINT p) {
     auto& g = g_drag.ghost;
     const bool say = g_drag.out && g_drag.removable;
     const std::wstring label = Tr(L"Remover", L"Remove");
-    const float icon = IconPx() * 1.15f / g_scale, lw = TextWidth(label, 13.5f) + 24, lh = 28;
+    const float icon = IconPx() * 1.15f / D.at.scale, lw = TextWidth(label, 13.5f) + 24, lh = 28;
     const float w = std::max(icon, lw), h = lh + 6 + icon;
-    const int pw = (int)ceilf(w * g_scale), ph = (int)ceilf(h * g_scale);
+    const int pw = (int)ceilf(w * D.at.scale), ph = (int)ceilf(h * D.at.scale);
     g.Paint(pw, ph, [&](Canvas& c) {
         if (say) {
             Rect r{(w - lw) / 2 + .5f, .5f, (w + lw) / 2 - .5f, lh - .5f};
@@ -47,8 +47,8 @@ static void PaintGhost(POINT p) {
                            *D2D1::Matrix3x2F::ReinterpretBaseType(&old));
         PaintDockIcon(c, *g_drag.item);
         c.dc->SetTransform(old);
-    });
-    SetWindowPos(g.hwnd, HWND_TOPMOST, p.x - pw / 2, p.y - (int)((lh + 6 + icon / 2) * g_scale), pw, ph, SWP_NOACTIVATE);
+    }, D.at.scale);
+    SetWindowPos(g.hwnd, HWND_TOPMOST, p.x - pw / 2, p.y - (int)((lh + 6 + icon / 2) * D.at.scale), pw, ph, SWP_NOACTIVATE);
 }
 
 static LRESULT CALLBACK DragKeyHook(int code, WPARAM w, LPARAM l) {
@@ -82,12 +82,12 @@ static void DockDragMove(POINT p) {
     if (!g_drag.item || (g_drag.item->kind != Kind::App && g_drag.item->kind != Kind::Start))
         return;
     if (!g_drag.on) {
-        UINT dpi = (UINT)(96 * g_scale + .5f);
+        UINT dpi = (UINT)(96 * D.at.scale + .5f);
         if (abs(p.x - g_drag.from.x) <= GetSystemMetricsForDpi(SM_CXDRAG, dpi) && abs(p.y - g_drag.from.y) <= GetSystemMetricsForDpi(SM_CYDRAG, dpi))
             return;
         DockDragStart();
     }
-    const bool out = p.y < g_mon.bottom - (int)(DockMargin() + DockHeight() + IconPx() * 1.2f);
+    const bool out = p.y < D.at.mon.bottom - (int)(DockMargin() + DockHeight() + IconPx() * 1.2f);
     const bool changed = out != g_drag.out;
     g_drag.out = out;
     if (!out) {
@@ -100,8 +100,8 @@ static void DockDragMove(POINT p) {
             }
         // As casas têm todas o mesmo tamanho, então a conta não muda enquanto os ícones andam.
         const float icon = IconPx(), cell = icon * 1.35f, n = (float)next.size() + 1 + rest.size();
-        const float total = (n - 1) * icon + 2 * g_scale + (n - 1) * icon * .35f;
-        const float x = (float)(p.x - g_mon.left) - (D.W - total) / 2 + icon * .175f;
+        const float total = (n - 1) * icon + 2 * D.at.scale + (n - 1) * icon * .35f;
+        const float x = (float)(p.x - D.at.mon.left) - (D.W - total) / 2 + icon * .175f;
         // Um fixado não passa para o meio dos apps abertos.
         const int last = g_drag.item->pinned ? pinned : (int)next.size();
         next.insert(next.begin() + std::clamp((int)floorf(x / cell), 0, last), g_drag.item);

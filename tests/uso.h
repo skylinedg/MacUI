@@ -517,9 +517,23 @@ inline int Rodar(const wchar_t* mod) {
     Recursos base{};
     for (int r = 1; r <= 8; r++) {
         Rodada();
-        if (r == 2) {
-            PostMessageW(g_ctl, WM_DISPLAYCHANGE, 32, MAKELPARAM(1366, 768));
+        if (r == 2) {  // um segundo monitor é ligado, usado e desligado
+            On("telas", [] {
+                falso::S().outras = {{RECT{1366, 0, 3926, 1600}, 1.5f, L"TELA2"}};
+                PostMessageW(g_ctl, WM_DISPLAYCHANGE, 32, MAKELPARAM(1366, 768));
+            });
             Sleep(1500);
+            On("telas", [] {
+                Confere(Bars().size() == 2 && g_edges.size() == 1, "a segunda tela não ganhou barra e beirada do Dock");
+                g_at = g_otherBars.empty() ? g_screens[0] : g_otherBars[0]->at;
+                OpenBarMenu(B_LOGO);
+            });
+            On("telas", [] {
+                falso::S().outras.clear();
+                PostMessageW(g_ctl, WM_DISPLAYCHANGE, 32, MAKELPARAM(1366, 768));
+            });
+            Sleep(1500);
+            On("telas", [] { Confere(Bars().size() == 1 && g_edges.empty() && !P.win.hwnd && falso::S().barras.size() <= 2, "sobrou algo da segunda tela"); });
         }
         if (r == 3) {
             WhTool_ModSettingsChanged();

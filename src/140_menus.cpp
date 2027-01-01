@@ -18,6 +18,7 @@ struct Popup {
     HHOOK mouse{}, key{};
     ULONGLONG closedAt = 0;
     int closedId = -1;
+    Screen at;  // a tela em que o menu está
 } P;
 
 std::vector<std::function<void()>> g_queue;
@@ -52,7 +53,7 @@ static void ClosePopup() {
 }
 
 static void PaintPopup() {
-    float w = (P.rc.right - P.rc.left) / g_scale;
+    float w = (P.rc.right - P.rc.left) / P.at.scale;
     P.win.Paint(P.rc.right - P.rc.left, P.rc.bottom - P.rc.top, [&](Canvas& c) {
         float y = kMenuPad;
         for (int i = 0; i < (int)P.items.size(); i++) {
@@ -73,11 +74,11 @@ static void PaintPopup() {
                 c.Text(m.accel, {20, y, w - kMenuPad - 11, y + kMenuRow - 1}, 12.5f, hot ? C(0xFFFFFF, .85f) : T.dim, 400, DWRITE_TEXT_ALIGNMENT_TRAILING);
             y += kMenuRow;
         }
-    });
+    }, P.at.scale);
 }
 
 static int PopupHit(int py) {
-    float y = kMenuPad, v = py / g_scale;
+    float y = kMenuPad, v = py / P.at.scale;
     for (int i = 0; i < (int)P.items.size(); i++) {
         float h = P.items[i].Sep() ? kMenuSep : kMenuRow;
         if (v >= y && v < y + h)
@@ -182,13 +183,16 @@ static void OpenPopup(Menu items, int x, int y, int id, bool above) {
         float tw = TextWidth(m.text, 13.5f) + 60 + (m.accel.empty() ? 0 : TextWidth(m.accel, 12.5f) + 24);
         w = std::max(w, std::min(tw, 380.f));
     }
-    int pw = (int)ceilf(w * g_scale), ph = (int)ceilf(h * g_scale), m = (int)(6 * g_scale);
+    // O menu abre na tela do ponto, na escala dela; o que ele abrir, também.
+    P.at = g_at = ScreenAt({x, y});
+    const RECT mon = P.at.mon;
+    int pw = (int)ceilf(w * P.at.scale), ph = (int)ceilf(h * P.at.scale), m = (int)(6 * P.at.scale);
     if (above) {
         x -= pw / 2;
         y -= ph;
     }
-    x = std::clamp(x, (int)g_mon.left + m, std::max((int)g_mon.left + m, (int)g_mon.right - pw - m));
-    y = std::clamp(y, (int)g_mon.top, std::max((int)g_mon.top, (int)g_mon.bottom - ph));
+    x = std::clamp(x, (int)mon.left + m, std::max((int)mon.left + m, (int)mon.right - pw - m));
+    y = std::clamp(y, (int)mon.top, std::max((int)mon.top, (int)mon.bottom - ph));
     P.rc = {x, y, x + pw, y + ph};
     P.items = std::move(items);
     P.id = id;
@@ -443,8 +447,9 @@ static void OpenAbout() {
         return;
     }
     LoadAboutInfo();
-    int w = (int)(kAboutW * g_scale), h = (int)(kAboutH * g_scale);
-    int x = (g_mon.left + g_mon.right - w) / 2, y = g_mon.top + (int)((g_mon.bottom - g_mon.top - h) * .4f);
+    const RECT mon = g_at.mon;
+    int w = (int)(kAboutW * g_at.scale), h = (int)(kAboutH * g_at.scale);
+    int x = (mon.left + mon.right - w) / 2, y = mon.top + (int)((mon.bottom - mon.top - h) * .4f);
     HWND wnd = MakeWindow(L"MacUI.About", SafeProc<AboutProc>, WS_EX_NOREDIRECTIONBITMAP | WS_EX_APPWINDOW,
                           WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, {x, y, x + w, y + h});
     SetWindowTextW(wnd, Tr(L"Sobre o Windows", L"About Windows"));

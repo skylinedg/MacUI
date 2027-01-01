@@ -293,7 +293,7 @@ static DropPlan PlanDrop(const DockItem* it, DWORD allowed) {
 
 // Acompanha o arraste: amplia o ícone sob o mouse e diz o que soltar faria.
 static DropPlan DropOver(POINTL pt, DWORD allowed) {
-    D.mouseX = (float)(pt.x - g_mon.left);
+    D.mouseX = (float)(pt.x - D.at.mon.left);
     DockLayout();
     ItemPtr it = D.hot >= 0 && D.hot < (int)D.items.size() ? D.items[D.hot] : nullptr;
     DropPlan p = PlanDrop(it.get(), allowed);
@@ -385,6 +385,7 @@ struct DockDropTarget : winrt::implements<DockDropTarget, IDropTarget> {
                 POINT p{pt.x, pt.y};
                 image->Drop(d, &p, *effect);
             }
+            g_at = D.at;  // um aviso sobre o que foi solto abre na tela do Dock
             *effect = g_drop.files.empty() ? DROPEFFECT_NONE : DropHere(pt, *effect);
         } catch (...) {
             *effect = DROPEFFECT_NONE;
@@ -405,13 +406,15 @@ static LRESULT DockProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     auto locate = [&](POINT p) {
         TRACKMOUSEEVENT t{sizeof t, TME_LEAVE, h, 0};
         TrackMouseEvent(&t);
-        D.mouseX = (float)(p.x - g_mon.left);
+        D.mouseX = (float)(p.x - D.at.mon.left);
         if (!D.inside) {
             D.inside = true;
             UpdateDockVisibility();
         }
         DockLayout();
     };
+    if (m == WM_LBUTTONDOWN || m == WM_LBUTTONUP || m == WM_RBUTTONUP || m == WM_MBUTTONUP)
+        g_at = D.at;  // o que o Dock abrir aparece na tela dele
     switch (m) {
         case WM_MOUSEACTIVATE:
             return MA_NOACTIVATE;
@@ -489,6 +492,9 @@ static LRESULT DockProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             return 0;
         case WM_APP_APPBAR:
+            return 0;
+        case WM_DPICHANGED:
+            DpiChanged(D.at, w);
             return 0;
     }
     return DefWindowProcW(h, m, w, l);

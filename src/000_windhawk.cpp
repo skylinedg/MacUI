@@ -8,7 +8,7 @@
 // @github          https://github.com/skylinedg
 // @license         MIT
 // @include         *
-// @compilerOptions -lole32 -loleaut32 -lruntimeobject -lcoremessaging -ldwmapi -ld3d11 -ld2d1 -ldwrite -lgdi32 -lshell32 -lshlwapi -lpropsys -liphlpapi -lbthprops -lcfgmgr32 -lpowrprof -lwlanapi -lwtsapi32 -ldxgi -lsecur32 -lshcore -lcomctl32 -luxtheme -luuid -ldelayimp -Wl,--delayload=ole32.dll -Wl,--delayload=oleaut32.dll -Wl,--delayload=coremessaging.dll -Wl,--delayload=d3d11.dll -Wl,--delayload=dxgi.dll -Wl,--delayload=d2d1.dll -Wl,--delayload=dwrite.dll -Wl,--delayload=shell32.dll -Wl,--delayload=shlwapi.dll -Wl,--delayload=propsys.dll -Wl,--delayload=iphlpapi.dll -Wl,--delayload=bthprops.cpl -Wl,--delayload=cfgmgr32.dll -Wl,--delayload=powrprof.dll -Wl,--delayload=wlanapi.dll -Wl,--delayload=wtsapi32.dll -Wl,--delayload=secur32.dll -Wl,--delayload=api-ms-win-shcore-stream-winrt-l1-1-0.dll -Wl,--delayload=dwmapi.dll -Wl,--delayload=uxtheme.dll
+// @compilerOptions -lole32 -loleaut32 -lruntimeobject -lcoremessaging -ldwmapi -ld3d11 -ld2d1 -ldwrite -lgdi32 -lshell32 -lshlwapi -lpropsys -liphlpapi -lbthprops -lcfgmgr32 -lpowrprof -lwlanapi -lwtsapi32 -ldxgi -lsecur32 -lshcore -lcomctl32 -luxtheme -luuid -ldelayimp -Wl,--delayload=ole32.dll -Wl,--delayload=oleaut32.dll -Wl,--delayload=coremessaging.dll -Wl,--delayload=d3d11.dll -Wl,--delayload=dxgi.dll -Wl,--delayload=d2d1.dll -Wl,--delayload=dwrite.dll -Wl,--delayload=shell32.dll -Wl,--delayload=shlwapi.dll -Wl,--delayload=propsys.dll -Wl,--delayload=iphlpapi.dll -Wl,--delayload=bthprops.cpl -Wl,--delayload=cfgmgr32.dll -Wl,--delayload=powrprof.dll -Wl,--delayload=wlanapi.dll -Wl,--delayload=wtsapi32.dll -Wl,--delayload=secur32.dll -Wl,--delayload=api-ms-win-shcore-stream-winrt-l1-1-0.dll -Wl,--delayload=dwmapi.dll -Wl,--delayload=uxtheme.dll -Wl,--delayload=shcore.dll
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -270,6 +270,11 @@ computador.
 - menuBar: true
   $name: Menu bar
   $name:pt-BR: Barra de menus
+- menuBarAllScreens: true
+  $name: Menu bar on all screens
+  $name:pt-BR: Barra de menus em todas as telas
+  $description: With more than one monitor. Turned off, only the main screen has a bar
+  $description:pt-BR: Com mais de um monitor. Desligada, só a tela principal tem barra
 - menuBarHeight: 34
   $name: Menu bar height
   $name:pt-BR: Altura da barra de menus
@@ -389,6 +394,15 @@ computador.
   - autohide: Oculto, aparece com o mouse na borda inferior da tela
   - smart: Ocultar quando uma janela ocupar o lugar dele
   - always: Sempre visível, sem cobrir janelas maximizadas
+- dockFollowsMouse: true
+  $name: Move the Dock to the screen with the mouse
+  $name:pt-BR: Levar o Dock para a tela do mouse
+  $description: >-
+    With more than one monitor, rest the mouse at the bottom edge of another screen to bring the
+    Dock there. Turned off, the Dock stays on the main screen
+  $description:pt-BR: >-
+    Com mais de um monitor, pare o mouse na borda de baixo de outra tela para levar o Dock até
+    ela. Desligada, o Dock fica na tela principal
 - dockSize: 40
   $name: Dock icon size
   $name:pt-BR: Tamanho dos ícones do Dock

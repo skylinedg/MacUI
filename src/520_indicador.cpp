@@ -96,6 +96,7 @@ static void ShowOsd(bool bright) {
         g_osd.Paint();
     } else {
         float w = 272;
+        g_osd.primaryOnly = true;  // como o indicador do Windows
         g_osd.Show(w, 50, g_mon.right - (int)((w + 14) * g_scale), g_mon.top + (int)(((B.win.hwnd ? S.barHeight : 0) + 12) * g_scale), false);
         SetWindowLongW(g_osd.win.hwnd, GWL_EXSTYLE, GetWindowLongW(g_osd.win.hwnd, GWL_EXSTYLE) | WS_EX_TRANSPARENT | WS_EX_LAYERED);
     }
@@ -141,7 +142,8 @@ static void Alert(const std::wstring& title, const std::wstring& text, const std
             RunLater([done, k] { done(k == VK_RETURN); });
     };
     float h = 156 + th + bh;
-    g_alert.Show(w, h, (g_mon.left + g_mon.right - (int)(w * g_scale)) / 2, g_mon.top + (int)((g_mon.bottom - g_mon.top - h * g_scale) * .36f), true);
+    const Screen at = g_at;
+    g_alert.Show(w, h, (at.mon.left + at.mon.right - (int)(w * at.scale)) / 2, at.mon.top + (int)((at.mon.bottom - at.mon.top - h * at.scale) * .36f), true);
 }
 
 static void RecycleRefused() {

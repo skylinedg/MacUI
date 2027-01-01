@@ -50,6 +50,7 @@ struct Dock {
     double slideAt = 0, magAt = 0;  // quando ela começou; quando foi o último quadro da ampliação
     bool sliding = false, magging = false;
     float left = 0, width = 0;
+    Screen at;      // a tela em que o Dock está
     float fit = 1;  // encolhe os ícones quando eles não cabem na largura da tela
     int W = 0, H = 0;
     RECT hitRect{};
@@ -131,10 +132,10 @@ static void DrawBadge(Canvas& c, int n) {
     c.Center(t, {r.left, r.top, r.right, r.bottom - 2}, 27, C(0xFFFFFF), 600);
 }
 
-static float IconPx() { return S.iconSize * g_scale * D.fit; }
+static float IconPx() { return S.iconSize * D.at.scale * D.fit; }
 static float DockPadY() { return IconPx() * .29f; }
 static float DockHeight() { return IconPx() + DockPadY() * 2; }
-static float DockMargin() { return 10 * g_scale; }
+static float DockMargin() { return 10 * D.at.scale; }
 
 constexpr int kDockIconPx = 256, kStartIconPx = 128;
 static void AskIcon(const AppPtr& a, int size);
@@ -160,7 +161,7 @@ static void DrawItem(DockItem& it) {
     if (it.kind == Kind::Sep) {
         it.surf.Draw(4, (int)DockHeight(), 1, [&](Canvas& c) {
             float h = DockHeight();
-            c.dc->FillRectangle({1, h * .2f, 1 + std::max(1.f, g_scale), h * .8f}, c.Brush(C(0x0A2A5A, .35f)).get());
+            c.dc->FillRectangle({1, h * .2f, 1 + std::max(1.f, D.at.scale), h * .8f}, c.Brush(C(0x0A2A5A, .35f)).get());
         });
         it.vis.Size({4, DockHeight()});
     } else {
@@ -352,7 +353,7 @@ static void PaintTip() {
     if (D.tipFor != i || D.tipText != text) {
         D.tipFor = i;
         D.tipText = text;
-        D.tipSurf.Draw((int)ceilf(tw * g_scale), (int)ceilf(th * g_scale), g_scale, [&](Canvas& c) {
+        D.tipSurf.Draw((int)ceilf(tw * D.at.scale), (int)ceilf(th * D.at.scale), D.at.scale, [&](Canvas& c) {
             c.Fill({.5f, .5f, tw - .5f, th - .5f}, 7, T.dark ? C(0x2E323A, .96f) : C(0xF7F9FC, .96f));
             c.Stroke({.5f, .5f, tw - .5f, th - .5f}, 7, C(0x000000, .12f));
             c.Center(text, {0, 0, tw, th - 1}, 13.5f, T.text);
@@ -361,14 +362,17 @@ static void PaintTip() {
         D.tip.Brush(G->comp.CreateSurfaceBrush(D.tipSurf.s));
         D.tip.IsVisible(true);
     }
-    float top = D.H - DockMargin() - DockPadY() - it.w - (th + 10) * g_scale;
+    float top = D.H - DockMargin() - DockPadY() - it.w - (th + 10) * D.at.scale;
     D.tip.Offset({roundf(std::clamp(it.x + it.w / 2 - D.tipSurf.w / 2.f, 4.f, std::max(4.f, D.W - D.tipSurf.w - 4.f))), roundf(top), 0});
 }
+
+static void PlaceEdges();
+static void ShowEdges();
 
 static void DockLayout() {
     if (!D.win.hwnd || D.items.empty())
         return;
-    const float icon = IconPx(), gap = icon * .35f, padX = icon * .3f, sepW = 2 * g_scale;
+    const float icon = IconPx(), gap = icon * .35f, padX = icon * .3f, sepW = 2 * D.at.scale;
     const float range = 2.4f * (icon + gap), k = (S.magnification / 100.f - 1) * D.mag;
     const size_t n = D.items.size();
     std::vector<float> base(n), w(n);
@@ -407,8 +411,8 @@ static void DockLayout() {
     D.width = big + padX * 2;
     float r = icon * .46f;
     D.win.SetGlass(D.left, bottom - H, D.width, H, r);
-    D.shadow.Offset({D.left - 40 * g_scale, bottom - H - 40 * g_scale, 0});
-    D.shadow.Size({D.width + 80 * g_scale, H + 80 * g_scale});
+    D.shadow.Offset({D.left - 40 * D.at.scale, bottom - H - 40 * D.at.scale, 0});
+    D.shadow.Size({D.width + 80 * D.at.scale, H + 80 * D.at.scale});
     D.border.Offset({D.left, bottom - H, 0});
     D.border.Size({D.width, H});
 
@@ -446,22 +450,23 @@ static void DockLayout() {
 
     // Janela que recebe o mouse: acompanha o Dock e cresce com a ampliação.
     RECT hr;
-    int top = g_mon.bottom - D.H;
+    int top = D.at.mon.bottom - D.H;
     if (D.slide > .5f) {
-        hr = {g_mon.left + (int)D.left, g_mon.bottom - (int)ceilf(2 * g_scale), g_mon.left + (int)(D.left + D.width), g_mon.bottom};
+        hr = {D.at.mon.left + (int)D.left, D.at.mon.bottom - (int)ceilf(2 * D.at.scale), D.at.mon.left + (int)(D.left + D.width), D.at.mon.bottom};
     } else {
         float y = bottom - std::max(H, D.inside ? padY + tallest : 0.f);
-        hr = {g_mon.left + (int)D.left, top + (int)y, g_mon.left + (int)(D.left + D.width), D.inside ? g_mon.bottom : top + (int)bottom};
+        hr = {D.at.mon.left + (int)D.left, top + (int)y, D.at.mon.left + (int)(D.left + D.width), D.inside ? D.at.mon.bottom : top + (int)bottom};
     }
     if (!EqualRect(&hr, &D.hitRect)) {
         D.hitRect = hr;
         SetWindowPos(D.hit, nullptr, hr.left, hr.top, hr.right - hr.left, hr.bottom - hr.top, SWP_NOZORDER | SWP_NOACTIVATE);
     }
+    PlaceEdges();
 }
 
 static bool ForegroundCoversDock() {
     HWND h = GetForegroundWindow();
-    RECT r, dock{g_mon.left + (int)D.left, g_mon.bottom - (int)(DockHeight() + DockMargin()), g_mon.left + (int)(D.left + D.width), g_mon.bottom}, both;
+    RECT r, dock{D.at.mon.left + (int)D.left, D.at.mon.bottom - (int)(DockHeight() + DockMargin()), D.at.mon.left + (int)(D.left + D.width), D.at.mon.bottom}, both;
     if (!h || IsDesktop(h) || IsIconic(h) || !IsWindowVisible(h) || FAILED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof r)))
         return false;
     DWORD pid;
@@ -480,16 +485,20 @@ static void UpdateDockVisibility() {
         return;
     // Com o nosso Iniciar aberto, o Dock fica à mostra logo abaixo dele. Os painéis do
     // próprio Windows abrem no lugar do Dock, então ele sai da frente.
-    bool hide = g_fullscreen || g_flyoutOpen;
-    if (g_drag.on && g_fullscreen)
+    const bool full = Covered(D.at);
+    bool hide = full || g_flyoutOpen;
+    if (g_drag.on && full)
         DockDragCancel();
     if (PeekShowing() && (hide || P.win.hwnd || PanelsOpen()))
         PeekClose();
-    if (!hide && !StartOpen() && !D.inside && !P.win.hwnd && !PeekShowing() && !g_drag.on)
+    // Um menu ou o Iniciar de outra tela não seguram o Dock.
+    const bool menu = P.win.hwnd && SameScreen(P.at, D.at);
+    if (!hide && !StartOn(D.at) && !D.inside && !menu && !PeekShowing() && !g_drag.on)
         hide = S.dockMode == L"autohide" || (S.dockMode == L"smart" && ForegroundCoversDock());
     SlideTo(hide ? 1.f : 0.f);
     Magnify();
-    ShowWindow(D.hit, g_fullscreen ? SW_HIDE : SW_SHOWNOACTIVATE);
+    ShowWindow(D.hit, full ? SW_HIDE : SW_SHOWNOACTIVATE);
+    ShowEdges();
 }
 
 static void Bounce(DockItem& it) {
@@ -718,7 +727,7 @@ static void SetDockSpace() {
     APPBARDATA d{sizeof d};
     d.hWnd = D.hit;
     d.uEdge = ABE_BOTTOM;
-    d.rc = {g_mon.left, g_mon.bottom - (int)(DockHeight() + DockMargin() * 1.5f), g_mon.right, g_mon.bottom};
+    d.rc = {D.at.mon.left, D.at.mon.bottom - (int)(DockHeight() + DockMargin() * 1.5f), D.at.mon.right, D.at.mon.bottom};
     SHAppBarMessage(ABM_SETPOS, &d);
 }
 
@@ -934,5 +943,5 @@ static void DockMenu(ItemPtr it) {
     }
     if (m.empty())
         return;
-    OpenPopup(m, g_mon.left + (int)(it->x + it->w / 2), g_mon.bottom - (int)(DockMargin() + DockHeight() + 8 * g_scale), 1000 + D.hot, true);
+    OpenPopup(m, D.at.mon.left + (int)(it->x + it->w / 2), D.at.mon.bottom - (int)(DockMargin() + DockHeight() + 8 * D.at.scale), 1000 + D.hot, true);
 }

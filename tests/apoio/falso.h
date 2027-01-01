@@ -10,11 +10,19 @@
 
 namespace falso {
 
+// Um monitor além do principal.
+struct Tela {
+    RECT r;
+    float escala;
+    std::wstring nome;
+};
+
 // Tudo o que os testes podem ajustar.
 struct Sistema {
     SYSTEMTIME agora{2026, 12, 4, 24, 14, 7, 0, 0};  // quinta-feira, 24/12/2026, 14:07
     RECT tela{0, 0, 1366, 768};
     float escala = 1;
+    std::vector<Tela> outras;  // os outros monitores
     int bateria = 84;  // -1: computador sem bateria
     bool naTomada = false;
     int volume = 58;  // -1: sem saída de som
@@ -33,6 +41,7 @@ struct Sistema {
     POINT mouse{};
     std::set<int> teclas;  // as que estão pressionadas
     int barrasRegistradas = 0, barrasRemovidas = 0, entradas = 0;
+    std::map<HWND, RECT> barras;  // o espaço reservado agora, por janela
     std::vector<std::wstring> efeitos;  // o que o mod tentou fazer no computador
     std::wstring parametros;  // os do último programa que o mod mandou abrir
     std::set<HWND> semMiniatura;        // o Windows não dá miniatura destas janelas
@@ -438,10 +447,29 @@ inline DWORD WINAPI GetTimeZoneInformation_(LPTIME_ZONE_INFORMATION z) {
 ////////////////////////////////////////////////////////////////////////////////
 // Tela, foco, teclado e mouse
 
-inline BOOL WINAPI GetMonitorInfoW_(HMONITOR, LPMONITORINFO i) {
-    i->rcMonitor = i->rcWork = S().tela;
-    i->dwFlags = MONITORINFOF_PRIMARY;
+// Os monitores falsos são os HMONITOR 1, 2, …; um de verdade passa pelo principal.
+inline const Tela* Outra(HMONITOR m) {
+    const uintptr_t i = (uintptr_t)m;
+    return i >= 2 && i - 2 < S().outras.size() ? &S().outras[i - 2] : nullptr;
+}
+inline BOOL WINAPI GetMonitorInfoW_(HMONITOR m, LPMONITORINFO i) {
+    const Tela* t = Outra(m);
+    i->rcMonitor = i->rcWork = t ? t->r : S().tela;
+    i->dwFlags = t ? 0 : MONITORINFOF_PRIMARY;
+    if (i->cbSize >= sizeof(MONITORINFOEXW))
+        lstrcpynW(((MONITORINFOEXW*)i)->szDevice, t ? t->nome.c_str() : L"TELA1", CCHDEVICENAME);
     return TRUE;
+}
+inline BOOL WINAPI EnumDisplayMonitors_(HDC, LPCRECT, MONITORENUMPROC f, LPARAM l) {
+    for (uintptr_t i = 1; i <= S().outras.size() + 1; i++)
+        if (!f((HMONITOR)i, nullptr, nullptr, l))
+            break;
+    return TRUE;
+}
+inline HRESULT WINAPI GetDpiForMonitor_(HMONITOR m, MONITOR_DPI_TYPE, UINT* x, UINT* y) {
+    const Tela* t = Outra(m);
+    *x = *y = (UINT)(96 * (t ? t->escala : S().escala) + .5f);
+    return S_OK;
 }
 inline UINT WINAPI GetDpiForSystem_() { return (UINT)(96 * S().escala + .5f); }
 inline UINT WINAPI GetDpiForWindow_(HWND) { return GetDpiForSystem_(); }
@@ -571,11 +599,16 @@ inline HRESULT WINAPI SHQueryRecycleBinW_(LPCWSTR, LPSHQUERYRBINFO r) {
 ////////////////////////////////////////////////////////////////////////////////
 // Ações que não podem acontecer durante um teste
 
-inline UINT_PTR WINAPI SHAppBarMessage_(DWORD m, PAPPBARDATA) {
-    if (m == ABM_NEW)
+// Como o Windows, só remove o espaço de uma janela que o reservou.
+inline UINT_PTR WINAPI SHAppBarMessage_(DWORD m, PAPPBARDATA d) {
+    if (m == ABM_NEW) {
+        S().barras[d->hWnd] = {};
         return ++S().barrasRegistradas, TRUE;
-    if (m == ABM_REMOVE)
+    }
+    if (m == ABM_REMOVE && S().barras.erase(d->hWnd))
         S().barrasRemovidas++;
+    if (m == ABM_SETPOS && S().barras.contains(d->hWnd))
+        S().barras[d->hWnd] = d->rc;
     return m == ABM_GETSTATE ? ABS_ALWAYSONTOP : TRUE;
 }
 inline BOOL WINAPI ShellExecuteExW_(SHELLEXECUTEINFOW* x) {
@@ -641,6 +674,8 @@ extern "C" BOOLEAN WINAPI GetUserNameExW_(int, LPWSTR b, PULONG n) {
 #define GetUserDefaultGeoName falso::GetUserDefaultGeoName_
 #define GetTimeZoneInformation falso::GetTimeZoneInformation_
 #define GetMonitorInfoW falso::GetMonitorInfoW_
+#define EnumDisplayMonitors falso::EnumDisplayMonitors_
+#define GetDpiForMonitor falso::GetDpiForMonitor_
 #define GetDpiForSystem falso::GetDpiForSystem_
 #define GetDpiForWindow falso::GetDpiForWindow_
 #define GetWindowThreadProcessId falso::GetWindowThreadProcessId_

@@ -39,6 +39,7 @@ struct Start {
     std::shared_ptr<IconImage> face;
     std::wstring user;
     ULONGLONG closedAt = 0;
+    std::wstring closedOn;  // em que tela estava
 } N;
 
 std::atomic<int> g_searchGen;
@@ -59,6 +60,7 @@ constexpr float kStartW = 668, kStartMin = 560, kStartMax = 860, kCell = 104, kC
 static bool StartOpen() { return N.p.Open(); }
 static bool PanelsOpen() { return StartOpen() || Q.p.Open() || g_alert.Open(); }
 static HWND StartWindow() { return N.p.win.hwnd; }
+static bool StartOn(const Screen& s) { return StartOpen() && SameScreen(N.p.at, s); }
 static void LaunchApp(const AppPtr& a, PCWSTR verb = nullptr);
 
 // Os widgets saem de cena enquanto um painel ocupa o lugar deles.
@@ -179,6 +181,7 @@ static void CloseStart() {
         return;
     g_searchGen++;
     ClosePopup();
+    N.closedOn = N.p.at.name;
     N.p.Close();
     N.closedAt = GetTickCount64();
     PaintBar();

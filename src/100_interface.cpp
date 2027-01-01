@@ -11,6 +11,7 @@ struct Settings {
     std::wstring notes;  // "invite", "on" ou "off"
     int invite;          // o que a pessoa fez com o convite (não é uma opção)
     bool runningApps, taskbarPins, previews, badges, weather, calendar;
+    bool barAllScreens, dockFollows;  // com mais de um monitor
     int barHeight, iconSize, magnification;
     std::vector<std::wstring> dockApps;
 } S;
@@ -29,7 +30,7 @@ enum { WM_APP_STOP = WM_APP + 1, WM_APP_REBUILD, WM_APP_APPBAR, WM_APP_RUN, WM_A
 enum { TIMER_STATUS = 1, TIMER_WINDOWS, TIMER_SLIDE, TIMER_GUARD, TIMER_REBUILD, TIMER_OSD, TIMER_SYS, TIMER_CLOCK, TIMER_NET, TIMER_RECHECK,
        TIMER_ISLAND, TIMER_ISLAND_HOVER, TIMER_ISLAND_SHAPE, TIMER_NOTICE,
        TIMER_NOTE, TIMER_NOTE_AGAIN, TIMER_NOTE_WIPE, TIMER_INVITE, TIMER_APPS, TIMER_BIN,
-       TIMER_PEEK, TIMER_PEEK_CLOSE, TIMER_PEEK_ASK, TIMER_BADGE };
+       TIMER_PEEK, TIMER_PEEK_CLOSE, TIMER_PEEK_ASK, TIMER_BADGE, TIMER_EDGE };
 
 // O temporizador lento só garante o que os avisos e os ganchos não cobrem: um aviso
 // perdido, a barra de tarefas que volta sem avisar, a Lixeira e o modo por horário. A 5 s,
@@ -40,7 +41,7 @@ constexpr UINT kGuardMs = 5000;
 HANDLE g_thread;
 HWND g_ctl;              // janela de controle, oculta
 HWND g_fg;               // última janela em primeiro plano que não é nossa
-RECT g_mon;              // monitor principal, em pixels
+RECT g_mon;              // monitor principal, em pixels (os outros: veja g_screens)
 float g_scale = 1;       // DPI do monitor principal / 96
 UINT g_msgTaskbarCreated;
 bool g_showTaskbar;      // o usuário pediu para ver a barra de tarefas
@@ -86,9 +87,11 @@ static void LoadSettings() {
     S.brightnessIndicator = Wh_GetIntSetting(L"brightnessIndicator");
     S.hideTaskbar = Wh_GetIntSetting(L"hideTaskbar");
     S.menuBar = Wh_GetIntSetting(L"menuBar");
+    S.barAllScreens = Wh_GetIntSetting(L"menuBarAllScreens");
     S.batteryPct = Wh_GetIntSetting(L"batteryPercentage");
     S.updateCheck = Wh_GetIntSetting(L"updateCheck");
     S.dock = Wh_GetIntSetting(L"dock");
+    S.dockFollows = Wh_GetIntSetting(L"dockFollowsMouse");
     S.indicators = Wh_GetIntSetting(L"dockIndicators");
     S.runningApps = Wh_GetIntSetting(L"dockRunningApps");
     S.taskbarPins = Wh_GetIntSetting(L"dockTaskbarPins");
