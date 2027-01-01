@@ -463,7 +463,7 @@ registros e nunca são enviadas. Nenhum outro dado sai do computador.
 #include <dispatcherqueue.h>
 #include <dwmapi.h>
 #include <dwrite.h>
-#include <dxgi1_2.h>
+#include <dxgi1_3.h>
 #include <endpointvolume.h>
 #include <iphlpapi.h>
 #include <mmdeviceapi.h>
@@ -5998,6 +5998,16 @@ struct Panel {
 
 std::vector<GlassWin> g_fading;
 
+// Depois de um painel sair, o Direct2D e o driver ainda guardam o que usaram para desenhá-lo:
+// dezenas de MB depois de rolar o Iniciar. Devolver custa pouco e o próximo painel recria.
+static void ReleaseGraphics() {
+    if (!G || !G->dev)
+        return;
+    G->dev->ClearResources(0);
+    if (auto d = G->d3d.try_as<IDXGIDevice3>())
+        d->Trim();
+}
+
 static void CALLBACK EndFade(HWND h, UINT, UINT_PTR id, DWORD) {
     KillTimer(h, id);
     for (size_t i = 0; i < g_fading.size(); i++)
@@ -6005,6 +6015,8 @@ static void CALLBACK EndFade(HWND h, UINT, UINT_PTR id, DWORD) {
             GlassWin w = g_fading[i];
             g_fading.erase(g_fading.begin() + i);
             w.Destroy();
+            if (g_fading.empty())
+                ReleaseGraphics();
             return;
         }
 }
