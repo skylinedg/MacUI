@@ -106,6 +106,7 @@ static void UpdateForeground() {
 
     CheckFullscreen(ours ? nullptr : h);
     UpdateDockVisibility();
+    ShowCorners();
 }
 
 static void CALLBACK WinEvent(HWINEVENTHOOK, DWORD ev, HWND h, LONG obj, LONG child, DWORD, DWORD) {
@@ -143,6 +144,7 @@ static void CALLBACK WinEvent(HWINEVENTHOOK, DWORD ev, HWND h, LONG obj, LONG ch
 static void DestroyUi() {
     ClosePopup();
     ClosePanels();
+    DestroyCorners();
     if (g_weatherStop) {
         SetEvent(g_weatherStop);  // a thread fecha o evento ao terminar
         g_weatherStop = nullptr;
@@ -195,6 +197,7 @@ static void CreateUi() {
         CreateDock();
         CheckTrash(true);  // o Dock novo ainda não sabe se há itens
     }
+    CreateCorners();
     LoadStartPins();
     UpdateStatus();
     CreateIsland();  // depois da barra, para ficar por cima dela
@@ -334,6 +337,9 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     break;
                 case TIMER_EDGE:
                     EdgeTimer();
+                    break;
+                case TIMER_CORNER:
+                    CornerTimer();
                     break;
                 case TIMER_PEEK:
                     PeekTimer();

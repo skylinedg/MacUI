@@ -8,6 +8,9 @@ static bool ControlOn(const Screen& s);
 enum Page { PAGE_MAIN, PAGE_WIFI, PAGE_BLUETOOTH, PAGE_SOUND, PAGE_BATTERY, PAGE_CALENDAR, PAGE_WEATHER };
 constexpr int FROM_WEATHER = -2;  // o painel da previsão não sai de um ícone da barra
 static void ToggleStart(bool spotlight);
+static void BarCorner(const Screen& s, POINT p);  // os cantos de cima da tela são da barra
+static void CornerLeft();
+static void CornerClick();
 static void ToggleControl(int page, int from);
 static int ControlFrom();
 static void CloseControl();
@@ -729,6 +732,7 @@ static LRESULT BarProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_MOUSEMOVE: {
             TRACKMOUSEEVENT t{sizeof t, TME_LEAVE, h, 0};
             TrackMouseEvent(&t);
+            BarCorner(v->at, {GET_X_LPARAM(l), GET_Y_LPARAM(l)});
             int i = BarHit(*v, l);
             if (i != v->hot) {
                 v->hot = i;
@@ -743,10 +747,12 @@ static LRESULT BarProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         case WM_MOUSELEAVE:
+            CornerLeft();
             v->hot = -1;
             PaintBar(*v);
             return 0;
         case WM_LBUTTONDOWN: {
+            CornerClick();
             int i = BarHit(*v, l);
             const bool elsewhere = !SameScreen(P.at, v->at);  // o menu aberto é o de outra tela
             if (i >= B_LOGO && i <= B_MORE && (P.id != i || elsewhere) && (elsewhere || !JustClosed(i)))

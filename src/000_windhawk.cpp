@@ -469,6 +469,96 @@ enviado. Nenhum outro dado sai do computador.
     Aparecem antes dos apps fixados na barra de tarefas. Nomes prontos: start, explorer,
     edge, word, excel, copilot, store, settings, terminal, photos. Também aceita o caminho
     de um programa ou um AppUserModelID. Apps não instalados são ignorados
+- cornerTopLeft: none
+  $name: Top left corner
+  $name:pt-BR: Canto superior esquerdo
+  $description: >-
+    What happens when the mouse rests in this corner of a screen. Nothing happens over a
+    full-screen app or while a mouse button is held down
+  $description:pt-BR: >-
+    O que acontece quando o mouse para neste canto de uma tela. Nada acontece sobre um app em
+    tela cheia nem com um botão do mouse apertado
+  $options:
+  - none: Nothing
+  - start: Start menu
+  - search: Search
+  - control: Control Center
+  - notifications: Notifications
+  - desktop: Show the desktop
+  - taskview: Task View
+  - lock: Lock the screen
+  $options:pt-BR:
+  - none: Nada
+  - start: Menu Iniciar
+  - search: Busca
+  - control: Central de Controle
+  - notifications: Notificações
+  - desktop: Mostrar a área de trabalho
+  - taskview: Visão de Tarefas
+  - lock: Bloquear a tela
+- cornerTopRight: none
+  $name: Top right corner
+  $name:pt-BR: Canto superior direito
+  $options:
+  - none: Nothing
+  - start: Start menu
+  - search: Search
+  - control: Control Center
+  - notifications: Notifications
+  - desktop: Show the desktop
+  - taskview: Task View
+  - lock: Lock the screen
+  $options:pt-BR:
+  - none: Nada
+  - start: Menu Iniciar
+  - search: Busca
+  - control: Central de Controle
+  - notifications: Notificações
+  - desktop: Mostrar a área de trabalho
+  - taskview: Visão de Tarefas
+  - lock: Bloquear a tela
+- cornerBottomLeft: none
+  $name: Bottom left corner
+  $name:pt-BR: Canto inferior esquerdo
+  $options:
+  - none: Nothing
+  - start: Start menu
+  - search: Search
+  - control: Control Center
+  - notifications: Notifications
+  - desktop: Show the desktop
+  - taskview: Task View
+  - lock: Lock the screen
+  $options:pt-BR:
+  - none: Nada
+  - start: Menu Iniciar
+  - search: Busca
+  - control: Central de Controle
+  - notifications: Notificações
+  - desktop: Mostrar a área de trabalho
+  - taskview: Visão de Tarefas
+  - lock: Bloquear a tela
+- cornerBottomRight: none
+  $name: Bottom right corner
+  $name:pt-BR: Canto inferior direito
+  $options:
+  - none: Nothing
+  - start: Start menu
+  - search: Search
+  - control: Control Center
+  - notifications: Notifications
+  - desktop: Show the desktop
+  - taskview: Task View
+  - lock: Lock the screen
+  $options:pt-BR:
+  - none: Nada
+  - start: Menu Iniciar
+  - search: Busca
+  - control: Central de Controle
+  - notifications: Notificações
+  - desktop: Mostrar a área de trabalho
+  - taskview: Visão de Tarefas
+  - lock: Bloquear a tela
 - widgetWeather: true
   $name: Weather widget
   $name:pt-BR: Widget de clima

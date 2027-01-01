@@ -824,6 +824,177 @@ CASO(som_lista_longa_rola_sem_mexer_no_volume) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+// Cantos ativos
+
+static int Vezes(const wchar_t* efeito) {
+    return (int)std::count(falso::S().efeitos.begin(), falso::S().efeitos.end(), efeito);
+}
+
+// O mouse num canto da tela principal: 0 em cima à esquerda, 1 à direita, 2 embaixo à
+// esquerda, 3 à direita. Na barra, se houver, ou na janela do canto.
+static void AoCanto(int canto) {
+    const RECT r = CornerRect(g_screens[0], canto);
+    falso::S().mouse = {canto & 1 ? r.right - 1 : r.left, canto & 2 ? r.bottom - 1 : r.top};
+    if (canto < 2 && B.win.hwnd) {
+        SendMessageW(B.win.hwnd, WM_MOUSEMOVE, 0, MAKELPARAM(falso::S().mouse.x - g_screens[0].mon.left, 0));
+        return;
+    }
+    for (auto& c : g_cornerWins)
+        if (c.corner == canto && SameScreen(c.at, g_screens[0]))
+            SendMessageW(c.hwnd, WM_MOUSEMOVE, 0, 0);
+}
+
+// E de volta ao meio da tela.
+static void ForaDoCanto() {
+    falso::S().mouse = {g_screens[0].mon.left + 500, g_screens[0].mon.top + 400};
+    for (auto& c : g_cornerWins)
+        SendMessageW(c.hwnd, WM_MOUSELEAVE, 0, 0);
+    if (B.win.hwnd)
+        SendMessageW(B.win.hwnd, WM_MOUSELEAVE, 0, 0);
+}
+
+static void Cantos(const char* se, const char* sd, const char* ie, const char* id) {
+    falso::Definir("cornerTopLeft", se);
+    falso::Definir("cornerTopRight", sd);
+    falso::Definir("cornerBottomLeft", ie);
+    falso::Definir("cornerBottomRight", id);
+    LoadSettings();
+    g_corner = {};  // o canto em que o caso anterior parou
+}
+
+CASO(cantos_vem_desligados) {
+    for (auto& c : S.corner)
+        IGUAL(c, L"");
+    Cantos("none", "hibernar", "", "none");  // um valor que não existe também não faz nada
+    for (auto& c : S.corner)
+        IGUAL(c, L"");
+    ComCentral ui;
+    CONFERE(g_cornerWins.empty());
+    AoCanto(0);
+    CONFERE(!g_corner.waiting);
+}
+
+CASO(cantos_agem_uma_vez_por_visita) {
+    Cantos("none", "none", "desktop", "lock");
+    ComCentral ui;
+    IGUAL(g_cornerWins.size(), 2u);  // só os de baixo têm ação
+    for (auto& c : g_cornerWins) {
+        RECT r{}, quer = CornerRect(c.at, c.corner);
+        GetWindowRect(c.hwnd, &r);
+        CONFERE(EqualRect(&r, &quer));
+    }
+    AoCanto(3);
+    CONFERE(g_corner.waiting);
+    IGUAL(Vezes(L"bloquear"), 0);  // o mouse precisa esperar
+    Aguardar(3000, [] { return Vezes(L"bloquear") > 0; });
+    IGUAL(Vezes(L"bloquear"), 1);
+    // Parado no canto, ou de volta dele depois do desbloqueio, não age de novo.
+    AoCanto(3);
+    ambiente::Esperar(kCornerOutMs + kCornerMs + 100);
+    AoCanto(3);
+    ambiente::Esperar(kCornerMs + 100);
+    IGUAL(Vezes(L"bloquear"), 1);
+    // Nem depois de a interface ser refeita com ele ali.
+    DestroyCorners();
+    CreateCorners();
+    AoCanto(3);
+    ambiente::Esperar(kCornerMs + 100);
+    IGUAL(Vezes(L"bloquear"), 1);
+    ForaDoCanto();
+    AoCanto(3);
+    Aguardar(3000, [] { return Vezes(L"bloquear") > 1; });
+    IGUAL(Vezes(L"bloquear"), 2);
+    // O outro canto manda as teclas da área de trabalho.
+    ForaDoCanto();
+    const int antes = falso::S().entradas;
+    AoCanto(2);
+    Aguardar(3000, [&] { return falso::S().entradas > antes; });
+    IGUAL(falso::S().entradas - antes, 4);
+    // Um clique no canto não espera.
+    ForaDoCanto();
+    AoCanto(3);
+    SendMessageW(g_cornerWins.back().hwnd, WM_LBUTTONUP, 0, 0);
+    IGUAL(Vezes(L"bloquear"), 3);
+}
+
+CASO(cantos_nao_agem_por_engano) {
+    Cantos("none", "none", "none", "lock");
+    ComCentral ui;
+    auto tenta = [] {
+        ForaDoCanto();
+        AoCanto(3);
+        ambiente::Esperar(kCornerMs + 150);
+        return Vezes(L"bloquear");
+    };
+    falso::S().teclas.insert(VK_LBUTTON);  // arrastando alguma coisa
+    IGUAL(tenta(), 0);
+    falso::S().teclas.clear();
+    g_locked = true;
+    IGUAL(tenta(), 0);
+    g_locked = false;
+    // Saindo antes da hora.
+    ForaDoCanto();
+    AoCanto(3);
+    ForaDoCanto();
+    ambiente::Esperar(kCornerMs + 150);
+    IGUAL(Vezes(L"bloquear"), 0);
+    // Sob um app em tela cheia, a janela do canto some.
+    g_covering[g_screens[0].name] = g_ctl;
+    ShowCorners();
+    CONFERE(!IsWindowVisible(g_cornerWins[0].hwnd));
+    IGUAL(tenta(), 0);
+    g_covering.clear();
+    ShowCorners();
+    CONFERE(IsWindowVisible(g_cornerWins[0].hwnd));
+    IGUAL(tenta(), 1);
+}
+
+CASO(cantos_de_cima_sao_da_barra) {
+    Cantos("start", "control", "none", "none");
+    ComCentral ui;
+    CONFERE(g_cornerWins.empty());
+    AoCanto(0);
+    CONFERE(g_corner.waiting);
+    Aguardar(3000, [] { return N.p.Open(); });
+    CONFERE(N.p.Open() && !N.spot);
+    AoCanto(0);  // parado ali, não fecha o que abriu
+    ambiente::Esperar(kCornerMs + 150);
+    CONFERE(N.p.Open());
+    CloseStart();
+    // O meio da barra não é canto.
+    ForaDoCanto();
+    falso::S().mouse = {g_screens[0].mon.left + 300, g_screens[0].mon.top};
+    SendMessageW(B.win.hwnd, WM_MOUSEMOVE, 0, MAKELPARAM(300, 0));
+    CONFERE(!g_corner.waiting);
+    // Um clique ali é para o que está na barra.
+    ForaDoCanto();
+    AoCanto(1);
+    CONFERE(g_corner.waiting);
+    SendMessageW(B.win.hwnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(g_screens[0].mon.right - g_screens[0].mon.left - 1, 0));
+    ambiente::Esperar(kCornerMs + 150);
+    CONFERE(!Q.p.Open());
+    ForaDoCanto();
+    AoCanto(1);
+    Aguardar(3000, [] { return Q.p.Open(); });
+    CONFERE(Q.p.Open() && Q.page == PAGE_MAIN);
+}
+
+CASO(cantos_sem_barra_tem_os_quatro) {
+    falso::Definir("menuBar", "false");
+    Cantos("search", "notifications", "taskview", "lock");
+    ComCentral ui;
+    IGUAL(g_cornerWins.size(), 4u);
+    const int antes = falso::S().entradas;
+    AoCanto(1);
+    Aguardar(3000, [&] { return falso::S().entradas > antes; });
+    IGUAL(falso::S().entradas - antes, 4);  // Win+N
+    ForaDoCanto();
+    AoCanto(0);
+    Aguardar(3000, [] { return N.p.Open(); });
+    CONFERE(N.p.Open() && N.spot);
+}
+
+////////////////////////////////////////////////////////////////////////////////
 // Clima: a previsão, a unidade e o sol
 
 // Uma resposta como a do serviço, com dados inventados, para quinta, 24/12/2026, em diante.

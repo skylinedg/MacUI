@@ -5,6 +5,7 @@ namespace Ui {
 
 struct Settings {
     std::wstring appearance, wallpaper, font, dockMode, city;
+    std::wstring corner[4];  // a ação de cada canto ativo; vazio, nenhuma
     std::wstring aboutModel, aboutVersion, aboutTagline;
     bool hideTaskbar, menuBar, batteryPct, updateCheck, dock, indicators, startMenu, osd, island, islandAlways;
     bool islandBluetooth, islandPower, islandConnections, brightnessIndicator, hideContent, hideToast;
@@ -30,7 +31,7 @@ enum { WM_APP_STOP = WM_APP + 1, WM_APP_REBUILD, WM_APP_APPBAR, WM_APP_RUN, WM_A
 enum { TIMER_STATUS = 1, TIMER_WINDOWS, TIMER_SLIDE, TIMER_GUARD, TIMER_REBUILD, TIMER_OSD, TIMER_SYS, TIMER_CLOCK, TIMER_NET, TIMER_RECHECK,
        TIMER_ISLAND, TIMER_ISLAND_HOVER, TIMER_ISLAND_SHAPE, TIMER_NOTICE,
        TIMER_NOTE, TIMER_NOTE_AGAIN, TIMER_NOTE_WIPE, TIMER_INVITE, TIMER_APPS, TIMER_BIN,
-       TIMER_PEEK, TIMER_PEEK_CLOSE, TIMER_PEEK_ASK, TIMER_BADGE, TIMER_EDGE };
+       TIMER_PEEK, TIMER_PEEK_CLOSE, TIMER_PEEK_ASK, TIMER_BADGE, TIMER_EDGE, TIMER_CORNER };
 
 // O temporizador lento só garante o que os avisos e os ganchos não cobrem: um aviso
 // perdido, a barra de tarefas que volta sem avisar, a Lixeira e o modo por horário. A 5 s,
@@ -71,6 +72,15 @@ static void LoadSettings() {
     S.aboutTagline = StrSetting(L"aboutTagline");
     if (S.aboutTagline.empty())
         S.aboutTagline = Tr(L"Windows 11 no estilo macOS", L"Windows 11, macOS style");
+    static const PCWSTR corners[] = {L"cornerTopLeft", L"cornerTopRight", L"cornerBottomLeft", L"cornerBottomRight"};
+    for (int i = 0; i < 4; i++) {
+        S.corner[i] = StrSetting(corners[i]);
+        bool known = false;
+        for (PCWSTR a : {L"start", L"search", L"control", L"notifications", L"desktop", L"taskview", L"lock"})
+            known |= S.corner[i] == a;
+        if (!known)
+            S.corner[i].clear();
+    }
     S.startMenu = Wh_GetIntSetting(L"startMenu");
     S.osd = Wh_GetIntSetting(L"volumeIndicator");
     S.island = Wh_GetIntSetting(L"island");

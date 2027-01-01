@@ -469,6 +469,96 @@ enviado. Nenhum outro dado sai do computador.
     Aparecem antes dos apps fixados na barra de tarefas. Nomes prontos: start, explorer,
     edge, word, excel, copilot, store, settings, terminal, photos. Também aceita o caminho
     de um programa ou um AppUserModelID. Apps não instalados são ignorados
+- cornerTopLeft: none
+  $name: Top left corner
+  $name:pt-BR: Canto superior esquerdo
+  $description: >-
+    What happens when the mouse rests in this corner of a screen. Nothing happens over a
+    full-screen app or while a mouse button is held down
+  $description:pt-BR: >-
+    O que acontece quando o mouse para neste canto de uma tela. Nada acontece sobre um app em
+    tela cheia nem com um botão do mouse apertado
+  $options:
+  - none: Nothing
+  - start: Start menu
+  - search: Search
+  - control: Control Center
+  - notifications: Notifications
+  - desktop: Show the desktop
+  - taskview: Task View
+  - lock: Lock the screen
+  $options:pt-BR:
+  - none: Nada
+  - start: Menu Iniciar
+  - search: Busca
+  - control: Central de Controle
+  - notifications: Notificações
+  - desktop: Mostrar a área de trabalho
+  - taskview: Visão de Tarefas
+  - lock: Bloquear a tela
+- cornerTopRight: none
+  $name: Top right corner
+  $name:pt-BR: Canto superior direito
+  $options:
+  - none: Nothing
+  - start: Start menu
+  - search: Search
+  - control: Control Center
+  - notifications: Notifications
+  - desktop: Show the desktop
+  - taskview: Task View
+  - lock: Lock the screen
+  $options:pt-BR:
+  - none: Nada
+  - start: Menu Iniciar
+  - search: Busca
+  - control: Central de Controle
+  - notifications: Notificações
+  - desktop: Mostrar a área de trabalho
+  - taskview: Visão de Tarefas
+  - lock: Bloquear a tela
+- cornerBottomLeft: none
+  $name: Bottom left corner
+  $name:pt-BR: Canto inferior esquerdo
+  $options:
+  - none: Nothing
+  - start: Start menu
+  - search: Search
+  - control: Control Center
+  - notifications: Notifications
+  - desktop: Show the desktop
+  - taskview: Task View
+  - lock: Lock the screen
+  $options:pt-BR:
+  - none: Nada
+  - start: Menu Iniciar
+  - search: Busca
+  - control: Central de Controle
+  - notifications: Notificações
+  - desktop: Mostrar a área de trabalho
+  - taskview: Visão de Tarefas
+  - lock: Bloquear a tela
+- cornerBottomRight: none
+  $name: Bottom right corner
+  $name:pt-BR: Canto inferior direito
+  $options:
+  - none: Nothing
+  - start: Start menu
+  - search: Search
+  - control: Control Center
+  - notifications: Notifications
+  - desktop: Show the desktop
+  - taskview: Task View
+  - lock: Lock the screen
+  $options:pt-BR:
+  - none: Nada
+  - start: Menu Iniciar
+  - search: Busca
+  - control: Central de Controle
+  - notifications: Notificações
+  - desktop: Mostrar a área de trabalho
+  - taskview: Visão de Tarefas
+  - lock: Bloquear a tela
 - widgetWeather: true
   $name: Weather widget
   $name:pt-BR: Widget de clima
@@ -1304,6 +1394,7 @@ namespace Ui {
 
 struct Settings {
     std::wstring appearance, wallpaper, font, dockMode, city;
+    std::wstring corner[4];  // a ação de cada canto ativo; vazio, nenhuma
     std::wstring aboutModel, aboutVersion, aboutTagline;
     bool hideTaskbar, menuBar, batteryPct, updateCheck, dock, indicators, startMenu, osd, island, islandAlways;
     bool islandBluetooth, islandPower, islandConnections, brightnessIndicator, hideContent, hideToast;
@@ -1329,7 +1420,7 @@ enum { WM_APP_STOP = WM_APP + 1, WM_APP_REBUILD, WM_APP_APPBAR, WM_APP_RUN, WM_A
 enum { TIMER_STATUS = 1, TIMER_WINDOWS, TIMER_SLIDE, TIMER_GUARD, TIMER_REBUILD, TIMER_OSD, TIMER_SYS, TIMER_CLOCK, TIMER_NET, TIMER_RECHECK,
        TIMER_ISLAND, TIMER_ISLAND_HOVER, TIMER_ISLAND_SHAPE, TIMER_NOTICE,
        TIMER_NOTE, TIMER_NOTE_AGAIN, TIMER_NOTE_WIPE, TIMER_INVITE, TIMER_APPS, TIMER_BIN,
-       TIMER_PEEK, TIMER_PEEK_CLOSE, TIMER_PEEK_ASK, TIMER_BADGE, TIMER_EDGE };
+       TIMER_PEEK, TIMER_PEEK_CLOSE, TIMER_PEEK_ASK, TIMER_BADGE, TIMER_EDGE, TIMER_CORNER };
 
 // O temporizador lento só garante o que os avisos e os ganchos não cobrem: um aviso
 // perdido, a barra de tarefas que volta sem avisar, a Lixeira e o modo por horário. A 5 s,
@@ -1370,6 +1461,15 @@ static void LoadSettings() {
     S.aboutTagline = StrSetting(L"aboutTagline");
     if (S.aboutTagline.empty())
         S.aboutTagline = Tr(L"Windows 11 no estilo macOS", L"Windows 11, macOS style");
+    static const PCWSTR corners[] = {L"cornerTopLeft", L"cornerTopRight", L"cornerBottomLeft", L"cornerBottomRight"};
+    for (int i = 0; i < 4; i++) {
+        S.corner[i] = StrSetting(corners[i]);
+        bool known = false;
+        for (PCWSTR a : {L"start", L"search", L"control", L"notifications", L"desktop", L"taskview", L"lock"})
+            known |= S.corner[i] == a;
+        if (!known)
+            S.corner[i].clear();
+    }
     S.startMenu = Wh_GetIntSetting(L"startMenu");
     S.osd = Wh_GetIntSetting(L"volumeIndicator");
     S.island = Wh_GetIntSetting(L"island");
@@ -3862,6 +3962,9 @@ static bool ControlOn(const Screen& s);
 enum Page { PAGE_MAIN, PAGE_WIFI, PAGE_BLUETOOTH, PAGE_SOUND, PAGE_BATTERY, PAGE_CALENDAR, PAGE_WEATHER };
 constexpr int FROM_WEATHER = -2;  // o painel da previsão não sai de um ícone da barra
 static void ToggleStart(bool spotlight);
+static void BarCorner(const Screen& s, POINT p);  // os cantos de cima da tela são da barra
+static void CornerLeft();
+static void CornerClick();
 static void ToggleControl(int page, int from);
 static int ControlFrom();
 static void CloseControl();
@@ -4583,6 +4686,7 @@ static LRESULT BarProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_MOUSEMOVE: {
             TRACKMOUSEEVENT t{sizeof t, TME_LEAVE, h, 0};
             TrackMouseEvent(&t);
+            BarCorner(v->at, {GET_X_LPARAM(l), GET_Y_LPARAM(l)});
             int i = BarHit(*v, l);
             if (i != v->hot) {
                 v->hot = i;
@@ -4597,10 +4701,12 @@ static LRESULT BarProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         case WM_MOUSELEAVE:
+            CornerLeft();
             v->hot = -1;
             PaintBar(*v);
             return 0;
         case WM_LBUTTONDOWN: {
+            CornerClick();
             int i = BarHit(*v, l);
             const bool elsewhere = !SameScreen(P.at, v->at);  // o menu aberto é o de outra tela
             if (i >= B_LOGO && i <= B_MORE && (P.id != i || elsewhere) && (elsewhere || !JustClosed(i)))
@@ -14010,6 +14116,192 @@ static void StopKeyboardHook() {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+// Cantos ativos: levar o mouse a um canto de uma tela faz uma ação. Vêm desligados.
+//
+// Nos cantos de cima quem percebe o mouse é a barra, que já está lá; nos de baixo, e onde não
+// há barra, uma janela invisível de poucos pixels. Com o mouse longe dos cantos, nada roda.
+
+constexpr UINT kCornerMs = 200;      // quanto o mouse espera no canto, para não agir de passagem
+constexpr UINT kCornerOutMs = 500;  // depois de agir, de quanto em quanto se vê se ele saiu
+
+struct CornerWin {
+    HWND hwnd;
+    Screen at;
+    int corner;
+};
+std::vector<CornerWin> g_cornerWins;
+
+// O canto em que o mouse está. Depois de agir, ele só volta a valer quando o mouse sair dali:
+// senão, o que a ação abre ou o desbloqueio da tela disparariam de novo.
+struct {
+    bool waiting = false, done = false;
+    int corner = 0;
+    Screen at;
+} g_corner;
+
+static int CornerSide(const Screen& s) { return (int)(2 * s.scale + .5f); }
+
+static RECT CornerRect(const Screen& s, int corner) {
+    const int n = CornerSide(s);
+    const LONG x = corner & 1 ? s.mon.right - n : s.mon.left, y = corner & 2 ? s.mon.bottom - n : s.mon.top;
+    return {x, y, x + n, y + n};
+}
+
+static bool InCorner(const Screen& s, int corner) {
+    POINT p{};
+    const RECT r = CornerRect(s, corner);
+    return GetCursorPos(&p) && PtInRect(&r, p);
+}
+
+// Há quanto tempo olhar de novo. Na tela bloqueada o Windows não diz onde o mouse está, e o
+// canto continua valendo até ele dizer.
+static void CornerTimerArm(UINT ms) { SetTimer(g_ctl, TIMER_CORNER, ms, nullptr); }
+
+static void CornerLeft() {
+    if (g_corner.waiting) {
+        g_corner.waiting = false;
+        KillTimer(g_ctl, TIMER_CORNER);
+    } else if (g_corner.done && !InCorner(g_corner.at, g_corner.corner)) {
+        g_corner.done = false;
+        KillTimer(g_ctl, TIMER_CORNER);
+    }
+}
+
+static void CornerEnter(const Screen& s, int corner) {
+    if (S.corner[corner].empty())
+        return;
+    if (g_corner.done) {
+        if (InCorner(g_corner.at, g_corner.corner))
+            return;  // ainda não saiu de onde agiu
+        g_corner.done = false;
+    } else if (g_corner.waiting && g_corner.corner == corner && SameScreen(g_corner.at, s)) {
+        return;
+    }
+    g_corner = {true, false, corner, s};
+    CornerTimerArm(kCornerMs);
+}
+
+static void RunCorner() {
+    g_corner.waiting = false;
+    g_corner.done = true;
+    CornerTimerArm(kCornerOutMs);
+    const std::wstring what = S.corner[g_corner.corner];
+    g_at = g_corner.at;
+    ClosePopup();
+    if (what == L"start" || what == L"search") {
+        ToggleStart(what == L"search");
+    } else if (what == L"control") {
+        ToggleControl(PAGE_MAIN, B_CONTROL);
+    } else if (what == L"notifications") {
+        SendChord({VK_LWIN, 'N'});
+    } else if (what == L"desktop") {
+        SendChord({VK_LWIN, 'D'});
+    } else if (what == L"taskview") {
+        SendChord({VK_LWIN, VK_TAB});
+    } else if (what == L"lock") {
+        CloseControl();
+        CloseStart();
+        LockWorkStation();
+    }
+}
+
+static void CornerTimer() {
+    if (g_corner.done) {
+        POINT p{};
+        const RECT r = CornerRect(g_corner.at, g_corner.corner);
+        if (GetCursorPos(&p) && !PtInRect(&r, p)) {
+            g_corner.done = false;
+            KillTimer(g_ctl, TIMER_CORNER);
+        }
+        return;
+    }
+    KillTimer(g_ctl, TIMER_CORNER);
+    if (!g_corner.waiting)
+        return;
+    g_corner.waiting = false;
+    // Com um botão apertado, a pessoa está arrastando outra coisa para lá.
+    if (!g_locked && !g_drag.on && !Covered(g_corner.at) && GetAsyncKeyState(VK_LBUTTON) >= 0 && GetAsyncKeyState(VK_RBUTTON) >= 0 &&
+        InCorner(g_corner.at, g_corner.corner))
+        RunCorner();
+}
+
+// A barra avisa onde o mouse está, em pixels dela, que começa no canto da tela.
+static void BarCorner(const Screen& s, POINT p) {
+    const int n = CornerSide(s), w = s.mon.right - s.mon.left;
+    if (p.y < n && (p.x < n || p.x >= w - n))
+        CornerEnter(s, p.x < n ? 0 : 1);
+    else
+        CornerLeft();
+}
+
+// Um clique na barra é para o que está ali: o canto não age.
+static void CornerClick() {
+    if (g_corner.waiting) {
+        g_corner.waiting = false;
+        g_corner.done = true;
+        CornerTimerArm(kCornerOutMs);
+    }
+}
+
+static LRESULT CornerProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    const CornerWin* c = nullptr;
+    for (auto& i : g_cornerWins)
+        if (i.hwnd == h)
+            c = &i;
+    switch (m) {
+        case WM_MOUSEACTIVATE:
+            return MA_NOACTIVATE;
+        case WM_MOUSEMOVE:
+            if (c) {
+                TRACKMOUSEEVENT t{sizeof t, TME_LEAVE, h, 0};
+                TrackMouseEvent(&t);
+                CornerEnter(c->at, c->corner);
+            }
+            return 0;
+        case WM_MOUSELEAVE:
+            CornerLeft();
+            return 0;
+        case WM_LBUTTONUP:  // um clique no canto não espera
+            if (c && !S.corner[c->corner].empty() && !(g_corner.done && InCorner(g_corner.at, g_corner.corner))) {
+                g_corner = {false, false, c->corner, c->at};
+                RunCorner();
+            }
+            return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
+// Somem sob um app em tela cheia, e voltam para cima do que o Windows trouxe para a frente.
+static void ShowCorners() {
+    for (auto& c : g_cornerWins) {
+        ShowWindow(c.hwnd, Covered(c.at) ? SW_HIDE : SW_SHOWNOACTIVATE);
+        SetWindowPos(c.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+}
+
+// Depois das barras: onde há uma, os cantos de cima são dela.
+static void CreateCorners() {
+    for (auto& s : g_screens)
+        for (int i = 0; i < 4; i++) {
+            if (S.corner[i].empty() || (i < 2 && BarOn(s)))
+                continue;
+            HWND h = MakeWindow(L"MacUI.Corner", SafeProc<CornerProc>, WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, WS_POPUP, CornerRect(s, i));
+            SetLayeredWindowAttributes(h, 0, 1, LWA_ALPHA);  // invisível, mas ainda recebe o mouse
+            g_cornerWins.push_back({h, s, i});
+        }
+    ShowCorners();
+}
+
+static void DestroyCorners() {
+    if (g_ctl)
+        KillTimer(g_ctl, TIMER_CORNER);
+    for (auto& c : g_cornerWins)
+        DestroyWindow(c.hwnd);
+    g_cornerWins.clear();
+    g_corner.waiting = false;  // o que já agiu continua esperando o mouse sair
+}
+
+////////////////////////////////////////////////////////////////////////////////
 // Ciclo de vida
 
 static void CALLBACK WinEvent(HWINEVENTHOOK, DWORD ev, HWND h, LONG obj, LONG child, DWORD, DWORD);
@@ -14117,6 +14409,7 @@ static void UpdateForeground() {
 
     CheckFullscreen(ours ? nullptr : h);
     UpdateDockVisibility();
+    ShowCorners();
 }
 
 static void CALLBACK WinEvent(HWINEVENTHOOK, DWORD ev, HWND h, LONG obj, LONG child, DWORD, DWORD) {
@@ -14154,6 +14447,7 @@ static void CALLBACK WinEvent(HWINEVENTHOOK, DWORD ev, HWND h, LONG obj, LONG ch
 static void DestroyUi() {
     ClosePopup();
     ClosePanels();
+    DestroyCorners();
     if (g_weatherStop) {
         SetEvent(g_weatherStop);  // a thread fecha o evento ao terminar
         g_weatherStop = nullptr;
@@ -14206,6 +14500,7 @@ static void CreateUi() {
         CreateDock();
         CheckTrash(true);  // o Dock novo ainda não sabe se há itens
     }
+    CreateCorners();
     LoadStartPins();
     UpdateStatus();
     CreateIsland();  // depois da barra, para ficar por cima dela
@@ -14345,6 +14640,9 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     break;
                 case TIMER_EDGE:
                     EdgeTimer();
+                    break;
+                case TIMER_CORNER:
+                    CornerTimer();
                     break;
                 case TIMER_PEEK:
                     PeekTimer();
