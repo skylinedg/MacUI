@@ -10,6 +10,8 @@ Levantado em 24/12/2026 sobre a versão 2.4.3 (commit `ecb05d0`), com leitura do
 
 **Feito na 2.8:** I-3, a etapa 6 do plano de ação: notificações na ilha, desligadas até a pessoa aceitar, e a ocultação do aviso do Windows como opção experimental, também desligada. Falta o que só o computador prova (veja a ficha).
 
+**Feito na 2.9 (etapa 7, fluidez, e o lote "Consumo"):** D-1, D-2, D-5, D-8 e D-10. D-6, D-7 e D-9 foram medidos e não valem o que custariam; os números estão nas fichas. Falta conferir em uma tela de verdade o que só ela mostra.
+
 **Destaque: ilha dinâmica (I-1 a I-4).** É viável: os testes confirmaram que o processo da interface consegue ler notificações, dispositivos Bluetooth e mídia.
 
 ## Como ler
@@ -30,8 +32,8 @@ Códigos: **I** ilha, **D** desempenho, **F** funcionalidade, **C** correção e
 
 | | Esforço baixo (1 a 3) | Esforço alto (4 a 5) |
 | --- | --- | --- |
-| **Prioridade alta (4 a 5)** | **Fazer primeiro**<br>I-2 Ilha: dispositivos, energia e rede<br>D-2 Partida mais rápida<br>D-5 Redesenhar menos<br>F-2 Reordenar o Dock arrastando<br>F-8 Busca mais esperta<br>F-9 Clima em °F e previsão | **Planejar**<br>I-1 Ilha: base, animações, mídia e volume<br>I-3 Ilha: notificações<br>D-1 Animações na taxa da tela<br>F-1 Prévias das janelas no Dock<br>F-6 Vários monitores<br>F-14 Visualização rápida com Espaço |
-| **Prioridade baixa (1 a 3)** | **Encaixar quando der**<br>D-6 Explorador sem verificação periódica<br>D-7 Botões externos mais leves<br>D-8 Lista de apps sob demanda<br>D-9 Cache das pastas azuis<br>D-10 Lixeira por eventos<br>F-3 Soltar arquivos no Dock<br>F-5 Contadores no Dock<br>F-10 Modo escuro pelo pôr do sol<br>F-11 Primeiro dia da semana<br>F-12 Indicador de brilho<br>F-13 Volume por app<br>F-15 Cantos ativos<br>F-16 Cor de destaque<br>F-17 Mais idiomas<br>F-18 Senha do Wi-Fi no painel<br>C-5 Alto contraste<br>Q-4 Dividir o código-fonte<br>Q-5 Testar em ARM64<br>Q-6 Catálogo do Windhawk | **Adiar ou repensar**<br>I-4 Ilha: atividades extras<br>F-4 Listas de atalhos no Dock<br>F-7 Menus reais do app na barra<br>F-20 Visão geral das janelas<br>C-4 Leitor de tela e teclado |
+| **Prioridade alta (4 a 5)** | **Fazer primeiro**<br>I-2 Ilha: dispositivos, energia e rede<br>F-2 Reordenar o Dock arrastando<br>F-8 Busca mais esperta<br>F-9 Clima em °F e previsão | **Planejar**<br>I-1 Ilha: base, animações, mídia e volume<br>I-3 Ilha: notificações<br>F-1 Prévias das janelas no Dock<br>F-6 Vários monitores<br>F-14 Visualização rápida com Espaço |
+| **Prioridade baixa (1 a 3)** | **Encaixar quando der**<br>F-3 Soltar arquivos no Dock<br>F-5 Contadores no Dock<br>F-10 Modo escuro pelo pôr do sol<br>F-11 Primeiro dia da semana<br>F-12 Indicador de brilho<br>F-13 Volume por app<br>F-15 Cantos ativos<br>F-16 Cor de destaque<br>F-17 Mais idiomas<br>F-18 Senha do Wi-Fi no painel<br>C-5 Alto contraste<br>Q-4 Dividir o código-fonte<br>Q-5 Testar em ARM64<br>Q-6 Catálogo do Windhawk | **Adiar ou repensar**<br>D-6 Explorador sem verificação periódica<br>D-7 Botões externos mais leves<br>D-9 Cache das pastas azuis<br>I-4 Ilha: atividades extras<br>F-4 Listas de atalhos no Dock<br>F-7 Menus reais do app na barra<br>F-20 Visão geral das janelas<br>C-4 Leitor de tela e teclado |
 
 ## Ordem sugerida
 
@@ -42,7 +44,7 @@ A ilha depende de duas peças que também melhoram o resto do mod: animação fe
 | 1. Base segura (feita) | Q-1, Q-2, C-1, C-2, C-3, D-11 | Um push no `main` já chega a quem instala. Vale proteger isso antes de mudanças grandes |
 | 2. Ilha, primeira entrega (feita) | D-3 (feito na 2.5), I-1 (feito na 2.6), I-2 (feito na 2.7) | Já entrega mídia, volume, Bluetooth, bateria e rede com animação |
 | 3. Ilha com notificações | I-3 (Q-3 já feito) | Parte com mais risco técnico, isolada das outras |
-| 4. Fluidez | D-1, D-2, D-4 (feito na 2.5), D-5 | Leva a técnica de animação da ilha ao Dock e aos painéis |
+| 4. Fluidez (feita) | D-1, D-2 e D-5 (feitos na 2.9), D-4 (feito na 2.5) | Leva a técnica de animação da ilha ao Dock e aos painéis |
 | 5. Uso diário | F-2, F-8, F-9, F-19 (feito na 2.5), F-1 | Ganhos visíveis em telas que já existem |
 | 6. Depois | F-6, F-14 e o quadrante "Encaixar quando der" | F-6 muda a estrutura; convém fazer com os testes de Q-3 prontos |
 
@@ -122,6 +124,57 @@ Medido em 31/12/2026, sem instalar, como na tabela da 2.7. A central de notifica
 | Threads | 19 e 20 | 21 e 19 | 19 e 20 | 20 e 21 | 18 e 18 | 20 e 21 |
 
 As notificações não acrescentam temporizador nem consulta periódica: a releitura de 1 s só existe com a janela de aviso do Windows à vista. Os ciclos variaram mais entre as voltas, na própria 2.7, que entre as versões; o relógio de CPU anda em passos de 16 ms, e o maior valor, 125 ms em um minuto, é cerca de 0,2% de um núcleo e não se repetiu nas outras cinco medições da 2.8 com a ilha do mesmo jeito. As trocas de contexto ficaram na faixa das medidas da 2.6 e 2.7 (70 a 97). O que não foi medido: o custo do gancho das janelas numa área de trabalho em uso, onde há eventos.
+
+### Antes e depois da 2.9
+
+Medido em 31/12/2026, sem instalar, em áreas de trabalho isoladas, 32 bits. Os apps e os ícones são os de verdade (só leitura; só saem contagens e tempos). A tela estava apagada em parte das medições (o relógio do compositor não anda; ver D-1); os ritmos de animação foram medidos com ela acesa.
+
+| Partida (187 apps, 21 no Dock, mediana de 3) | 2.8 | 2.9 |
+| --- | --- | --- |
+| Barra na tela | 205 ms | 22 ms |
+| Dock pronto | 1,36 s | 214 ms |
+| Todos os ícones do Dock | 1,36 s | 427 ms |
+| Maior pausa da interface depois da barra | 1,16 s | 90 ms |
+| Com 40 ms a mais por ícone: Dock pronto | 2,08 s | 221 ms |
+| Com 40 ms a mais por ícone: maior pausa | 1,88 s | 91 ms |
+
+Os tempos da 2.8 variam entre sessões com o cache de ícones do Windows: em outra, o Dock ficou pronto em 631 ms, contra 233 ms.
+
+| Animações, em tela de 240 Hz | 2.8 | 2.9 |
+| --- | --- | --- |
+| Esconder e mostrar o Dock, intervalo entre quadros | 16,7 ms | 4,2 ms |
+| Ampliação do Dock, quadros entregues | um a cada 16,7 ms | um a cada 4,5 ms (a largura do ícone anda de 2 em 2 px, e muda a cada 8,3 ms) |
+| Rolagem do Iniciar, mediana e p95 | 16,7 e 25 a 33 ms | 4,2 e 4,2 a 8,3 ms |
+| Doze passos de rolagem, CPU (com a captura ligada) | 650 a 1800 ms | 200 a 400 ms |
+| Quadros novos em 3 s de repouso | 0 | 0 |
+
+| Iniciar aberto | 2.8 | 2.9 |
+| --- | --- | --- |
+| Parado 10 s: desenhos e ciclos da thread da interface | 19 e 206 milhões | 0 e 44 milhões |
+| Mouse passando por 200 posições: desenhos e ciclos | 33 e 330 milhões | 0 e 68 milhões |
+| Redesenhar todos os apps (ao abrir e ao buscar) | 2,6 ms | 3,3 ms |
+| Mudar a altura (sombra) | 1,36 ms | 1,34 ms |
+
+O redesenho da lista ficou 0,7 ms mais caro porque a folha tem duas vezes a altura visível; em troca, rolar só redesenha a cada meia altura.
+
+| Parada, por minuto (duas voltas) | 2.8, oculta | 2.9, oculta | 2.8, compacta | 2.9, compacta |
+| --- | --- | --- | --- | --- |
+| Temporizadores que acordam a interface | 13 | 13 | 13 | 13 |
+| Trocas de contexto da thread da interface | 84 e 92 | 92 e 107 | 92 e 96 | 100 e 104 |
+| CPU do processo | 31 e 31 ms | 47 e 47 ms | 109 e 94 ms | 63 e 63 ms |
+| Ciclos do processo | 146 e 154 milhões | 164 e 185 milhões | 188 e 181 milhões | 215 e 218 milhões |
+| Memória privada | 52,9 e 51,5 MB | 44,9 e 47,8 MB | 50,9 e 51,0 MB | 45,4 e 45,0 MB |
+| Threads | 25 e 23 | 22 e 22 | 22 e 24 | 22 e 24 |
+
+Essa tabela tem 20 apps de verdade no Dock, e por isso a memória é maior que nas tabelas anteriores. Trocas de contexto e ciclos ficaram um pouco acima (até 15 trocas e 40 milhões por minuto, menos de 0,03% de um núcleo), sem temporizador nem mensagem periódica novos.
+
+| Depois de abrir o Iniciar com todos os apps, rolar, buscar e fechar (64 bits, 4 voltas) | 2.8 | 2.9 |
+| --- | --- | --- |
+| Memória privada com o Iniciar fechado | 100 a 112 MB | 86 a 96 MB |
+| Com ele aberto, da segunda volta em diante | 98 a 113 MB | 100 a 117 MB |
+| Com ele aberto, pico na primeira rolagem | 103 a 121 MB | 174 a 196 MB |
+
+A folha da rolagem custa memória do desenho: sem devolver, ela ficava em 155 a 210 MB mesmo com o Iniciar fechado. Por isso o mod devolve os caches do Direct2D e do driver quando o último painel some (19 ms na primeira vez, 2 a 5 ms depois). Medido com a tela apagada, o que pode segurar memória a mais; vale repetir com ela acesa.
 
 ### Teste de viabilidade da ilha
 
@@ -305,21 +358,15 @@ Duas atividades ao mesmo tempo, temporizador, aviso de microfone ou câmera em u
 
 ## Desempenho
 
-### D-1. Animações na taxa da tela
+### D-1. Animações na taxa da tela (feito na 2.9)
 
-**Prioridade 5, esforço 4.**
+Ocultar e mostrar o Dock é uma animação do compositor. A interface conhece a curva e só atualiza a área que recebe o mouse na metade do caminho e no fim; voltar no meio parte de onde o Dock está. A ampliação é calculada a cada quadro do compositor (`DCompositionWaitForCompositorClock`; no Windows 10, `DwmFlush`), e só enquanto algo se anima. No Iniciar, a lista é desenhada uma vez em uma folha maior que o recorte, e a rolagem só a move; ela é redesenhada a cada meia altura rolada. Com a tela apagada o relógio falha e o `DwmFlush` leva quase 600 ms: nesse caso o intervalo é curto, para a animação não ficar em câmera lenta.
 
-- **Hoje:** o Dock anima com `SetTimer` (`DockAnimate`, linha 3068), limitado a cerca de 64 quadros por segundo. Cada passo recalcula tudo na thread da interface e pode mover uma janela. A rolagem do Iniciar usa o mesmo tipo de temporizador (linha 6459).
-- **Proposta:** ocultar e exibir o Dock com animação do compositor. Na ampliação, sincronizar o cálculo com a tela em vez do temporizador. Na rolagem, desenhar o conteúdo uma vez e mover a camada.
-- **Pronto quando:** o intervalo entre quadros, medido, acompanhar a tela em 60, 144 e 240 Hz.
+**Falta conferir em tela:** só foi medido a 240 Hz. A 60 e 144 Hz, e em um computador com uma tela de cada frequência, ninguém mediu.
 
-### D-2. Partida mais rápida
+### D-2. Partida mais rápida (feito na 2.9)
 
-**Prioridade 4, esforço 2.**
-
-- **Hoje:** `UiThread` lê todos os apps antes de criar a interface (linha 7111; 213 a 262 ms medidos). Depois, `DrawItem` (linha 2903) carrega cada ícone do Dock na thread da interface, um por um. Sem o cache do Windows, 23 ícones levaram 1 s.
-- **Proposta:** ler os apps em outra thread enquanto a barra aparece, e carregar os ícones do Dock pela fila que o Iniciar já usa (`StartIconThread`, linha 5589), com um bloco neutro até chegarem.
-- **Pronto quando:** a barra aparecer sem esperar a lista de apps, e um ícone lento não travar o Dock.
+A barra é criada primeiro, e a lista de apps é lida em outra thread; o Dock entra quando ela chega (ou em 10 s, sem ela). Os ícones do Dock vêm pela fila do Iniciar, em até duas threads, com um bloco neutro até chegarem; um ícone que falha ou nunca chega deixa o bloco no lugar, sem travar nem entortar o Dock.
 
 ### D-3. Indicadores por eventos (feito na 2.5)
 
@@ -333,34 +380,29 @@ O temporizador de 2 s virou uma verificação de garantia a cada 5 s. Ela escond
 
 Cada página declara o que lê; calendário e bateria não consultam rádios, som nem mídia. Cada assunto tem a sua fila e publica ao ficar pronto, e os comandos de mídia têm uma fila separada. Uma leitura pedida antes de uma mudança da pessoa é descartada. Ao desativar o mod, as threads são esperadas e as chamadas assíncronas desistem. Com um Bluetooth falso que demora 8 s, os casos passam com o Wi-Fi respondendo em menos de 1 s e a pausa da música em menos de 0,5 s.
 
-### D-5. Redesenhar menos
+### D-5. Redesenhar menos (feito na 2.9)
 
-**Prioridade 4, esforço 3.**
+No Iniciar, o cursor de busca e o realce sob o mouse são camadas pequenas: piscar, ou passar o mouse por apps, resultados, recentes e botões do rodapé, não o redesenha (o botão que alterna entre fixados e todos os apps ainda redesenha). A Central, a central de notificações e os menus continuam redesenhando quando o item sob o mouse muda (0,8 ms na Central). A sombra é uma imagem em nove partes, como a do Dock, e mudar a altura só a estica.
 
-- **Cursor piscando:** a cada piscada, `StartKey` redesenha o menu Iniciar inteiro (linha 6465). Pode ser uma camada própria.
-- **Mouse sobre um item:** cada troca redesenha o painel todo (`Panel::Paint`, linha 3992). O realce pode ser uma camada que se move.
-- **Sombra:** `Panel::Place` (linha 4007) redesenha 17 camadas a cada mudança de altura, inclusive enquanto se digita na busca. O Dock já resolve isso com uma imagem em nove partes (linha 3551).
-- **Pronto quando:** o Iniciar parado, com o cursor piscando, não redesenhar o conteúdo.
+### D-6. Explorador sem verificação periódica (medido na 2.9, não feito)
 
-### D-6. Explorador sem verificação periódica
+Cada janela confere posição e conteúdo a cada 350 ms em primeiro plano e a cada 1,5 s em segundo. Ler uma janela custa cerca de 0,007 ms (visão de pasta de verdade, com 300 arquivos, em área isolada), e redesenhar a barra lateral, 1,6 ms por item sob o mouse. Trocar a verificação por avisos de navegação e seleção exigiria ganchos dentro do Explorador, que os testes não conseguem exercitar, para economizar milésimos de porcento de um núcleo.
 
-**Prioridade 3, esforço 3.** Cada janela confere posição e conteúdo a cada 350 ms em primeiro plano e a cada 1,5 s em segundo (linha 9959), com várias chamadas ao shell. Trocar por avisos de navegação e seleção, mantendo uma verificação espaçada. A barra lateral também redesenha tudo a cada item sob o mouse (`PaintTree`, linha 10129).
+### D-7. Botões externos mais leves (medido na 2.9, não feito)
 
-### D-7. Botões externos mais leves
+`HostScan` percorre as janelas a cada 1 s (0,07 ms com 276 janelas), e `Watch` copia uma faixa de pixels a cada 400 ms, só das janelas acompanhadas (0,12 ms de processador; 4 ms de espera pelo compositor). Somados, cerca de 0,04% de um núcleo. Aumentar o intervalo atrasaria o acompanhamento de cor desses apps, que mudam sem avisar.
 
-**Prioridade 3, esforço 3.** Para Chrome, Claude e semelhantes, `HostScan` (linha 10954) percorre todas as janelas a cada 1 s, e `Watch` (linha 8200) consulta o app e copia pixels da tela a cada 400 ms. Aumentar o intervalo enquanto nada muda e voltar ao ritmo rápido após um evento. Cuidado: esses apps mudam de cor sem avisar.
+### D-8. Lista de apps sob demanda (feito na 2.9)
 
-### D-8. Lista de apps sob demanda
+O Windows avisa quando um atalho do menu Iniciar ou um pacote da Store muda, e a lista só é relida então (ao abrir o Iniciar), ou de cinco em cinco minutos por garantia. Antes, a releitura a cada 30 s levava cerca de 210 ms e 116 ms de processador, com 187 apps. Sem os avisos, vale o comportamento antigo. O aviso da chave dos pacotes foi conferido com uma chave temporária; instalar e remover um app de verdade fica para a pessoa.
 
-**Prioridade 2, esforço 2.** Abrir o Iniciar relê todos os apps, no máximo a cada 30 s (`ReloadApps`, linha 6548). O Windows pode avisar quando um app é instalado ou removido.
+### D-9. Cache das pastas azuis (medido na 2.9, não feito)
 
-### D-9. Cache das pastas azuis
+Cada desenho de uma pasta copia o ícone (8 a 12 µs) e troca a cor (2 a 12 µs de 16 a 48 px; 59 e 357 µs a 256 px). Um cache teria de ler o ícone para reconhecê-lo (88 µs a 256 px): só ganharia cerca de 0,3 ms por ícone em visões de ícones enormes, e nada nos tamanhos comuns, com o risco de mostrar imagem velha dentro de outros programas.
 
-**Prioridade 2, esforço 2.** Cada desenho de uma pasta refaz a troca de cor (`GdiAlphaBlend_Hook`). Guardar as últimas imagens convertidas ajudaria em pastas grandes. Medir antes: a amostragem de 64 pontos já descarta a maior parte dos outros ícones.
+### D-10. Lixeira por eventos (feito na 2.9)
 
-### D-10. Lixeira por eventos
-
-**Prioridade 2, esforço 1.** `CheckTrash` (linha 3234) abre uma thread a cada 16 s para verificar todos os discos fixos. Registrar um aviso de mudança do shell.
+A pasta da lixeira na unidade do Windows avisa quando algo entra ou sai, e o ícone muda em menos de um segundo. As outras unidades não são vigiadas, para não impedir a remoção de um disco, e a verificação periódica continua igual (0,17 ms por vez): o ganho é a resposta, não o consumo.
 
 ### D-11. Compilação em paralelo (feito na 2.4.4)
 
