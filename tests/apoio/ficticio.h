@@ -161,9 +161,17 @@ inline SysState Sistema() {
     return y;
 }
 
+// Uma semana inventada, a partir da quinta-feira do relógio dos testes (24/12/2026).
 inline void Clima() {
+    struct {
+        int code;
+        double max, min;
+    } d[] = {{2, 30, 21}, {61, 27, 20}, {95, 25, 19}, {3, 26, 18}, {0, 31, 20}, {45, 24, 17}, {80, 23, 16}};
+    Weather w{true, true, 27, 2, Tr(L"Cidade", L"City")};
+    for (int i = 0; i < 7; i++)
+        w.days.push_back({{2026, 12, (WORD)((4 + i) % 7), (WORD)(24 + i), 12}, d[i].code, d[i].max, d[i].min});
     std::lock_guard l(g_weatherLock);
-    g_weather = {true, true, 27, 2, Tr(L"Cidade", L"City")};
+    g_weather = std::move(w);
 }
 
 }  // namespace ficticio

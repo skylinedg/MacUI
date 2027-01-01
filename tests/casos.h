@@ -130,6 +130,200 @@ CASO(busca_web_e_vazia) {
     IGUAL(N.hits.size(), 0u);
 }
 
+// A conta ou conversão que o Iniciar mostraria primeiro, ou vazio.
+static std::wstring Resultado(PCWSTR q) {
+    Answer a;
+    return Solve(q, a) ? a.title : L"";
+}
+
+CASO(busca_contas) {
+    IGUAL(Resultado(L"2+2"), L"2+2 = 4");
+    IGUAL(Resultado(L"  2 + 2 =  "), L"2 + 2 = 4");
+    IGUAL(Resultado(L"(2+3)*4"), L"(2+3)*4 = 20");
+    IGUAL(Resultado(L"2+3*4"), L"2+3*4 = 14");
+    IGUAL(Resultado(L"10-4-3"), L"10-4-3 = 3");
+    IGUAL(Resultado(L"2^3^2"), L"2^3^2 = 512");
+    IGUAL(Resultado(L"-2^2"), L"-2^2 = -4");
+    IGUAL(Resultado(L"2^-1"), Tr(L"2^-1 = 0,5", L"2^-1 = 0.5"));
+    IGUAL(Resultado(L"6×7"), L"6×7 = 42");
+    IGUAL(Resultado(L"84÷2"), L"84÷2 = 42");
+    IGUAL(Resultado(L"3x4"), L"3x4 = 12");
+    IGUAL(Resultado(L"7−9"), L"7−9 = -2");
+    IGUAL(Resultado(L"1-1"), L"1-1 = 0");
+    IGUAL(Resultado(L"200 + 10%"), L"200 + 10% = 220");
+    IGUAL(Resultado(L"200 - 10%"), L"200 - 10% = 180");
+    IGUAL(Resultado(L"200 * 10%"), L"200 * 10% = 20");
+    IGUAL(Resultado(Tr(L"50% de 80", L"50% of 80")), Tr(L"50% de 80 = 40", L"50% of 80 = 40"));
+    // A vírgula ou o ponto, conforme a região.
+    IGUAL(Resultado(Tr(L"0,1+0,2", L"0.1+0.2")), Tr(L"0,1+0,2 = 0,3", L"0.1+0.2 = 0.3"));
+    IGUAL(Resultado(Tr(L"1.250,5 x 4", L"1,250.5 x 4")), Tr(L"1.250,5 x 4 = 5.002", L"1,250.5 x 4 = 5,002"));
+    IGUAL(Resultado(Tr(L"1/3", L"1/3")), Tr(L"1/3 = 0,333333333333", L"1/3 = 0.333333333333"));
+    // Uma conta comprida fica só com o resultado.
+    IGUAL(Resultado(L"1111111111 + 2222222222 + 3333333333"), Tr(L"= 6.666.666.666", L"= 6,666,666,666"));
+    IGUAL(Resultado(L"10^20*1"), L"10^20*1 = 1e+20");
+    Answer a;
+    CONFERE(Solve(L"1000*1000", a) && a.copy == L"1000000");  // copia sem separar os milhares
+    if (g_portuguese) {
+        IGUAL(Resultado(L"2.5*2"), L"2.5*2 = 5");  // o ponto do teclado numérico
+        IGUAL(Resultado(L"1.000+1"), L"1.000+1 = 1.001");
+        IGUAL(Resultado(L"0.500*2"), L"0.500*2 = 1");
+    } else {
+        IGUAL(Resultado(L"2,5+1"), L"");
+        falso::S().regiao = L"de-DE";  // região com vírgula em um Windows em inglês
+        IGUAL(Resultado(L"1,5*3"), L"1,5*3 = 4,5");
+    }
+}
+
+CASO(busca_o_que_nao_e_conta) {
+    for (PCWSTR q : {L"", L"   ", L"=", L"2024", L"-5", L"(5)", L"7-zip", L"3d", L"ext:pdf", L"windows 11", L"2+", L"+", L"((", L"()", L"2 2",
+                     L"1..2+1", L"1,2,3+1", L"a+b", L"2x", L"x2", L"2**3", L"10 % 3", L"1e5+1"})
+        IGUAL(Resultado(q), L"");
+}
+
+// Entradas absurdas não travam nem derrubam o processo: só não têm resultado.
+CASO(busca_contas_absurdas) {
+    IGUAL(Resultado(L"1/0"), L"");
+    IGUAL(Resultado(L"1/(2-2)"), L"");
+    IGUAL(Resultado(L"0^-1"), L"");
+    IGUAL(Resultado(L"(-8)^(1/3)"), L"");
+    IGUAL(Resultado(L"10^400"), L"");
+    IGUAL(Resultado(L"9^9^9^9"), L"");
+    IGUAL(Resultado((std::wstring(110, L'9') + L"^9").c_str()), L"");
+    IGUAL(Resultado((std::wstring(100000, L'(') + L"1").c_str()), L"");
+    IGUAL(Resultado((std::wstring(50000, L'-') + L"1+1").c_str()), L"");
+    IGUAL(Resultado((std::wstring(40, L'(') + L"1+1" + std::wstring(40, L')')).c_str()), L"");  // parênteses demais
+    CONFERE(!Resultado((std::wstring(20, L'(') + L"1+1" + std::wstring(20, L')')).c_str()).empty());
+    IGUAL(Resultado((std::wstring(100, L'-') + L"1+1").c_str()), L"");
+    CONFERE(!Resultado((std::wstring(110, L'9') + L"*2").c_str()).empty());  // enorme, mas cabe
+    IGUAL(Resultado((std::wstring(200, L'9') + L" km em m").c_str()), L"");
+}
+
+CASO(busca_conversoes) {
+    IGUAL(Resultado(Tr(L"10 km em milhas", L"10 km in miles")), Tr(L"10 km = 6,213712 mi", L"10 km = 6.213712 mi"));
+    IGUAL(Resultado(L"5 kg in lb"), Tr(L"5 kg = 11,02311 lb", L"5 kg = 11.02311 lb"));
+    IGUAL(Resultado(L"100 f -> c"), Tr(L"100 °F = 37,77778 °C", L"100 °F = 37.77778 °C"));
+    IGUAL(Resultado(L"100 °C to °F"), L"100 °C = 212 °F");
+    IGUAL(Resultado(L"-40 c para f"), L"-40 °C = -40 °F");
+    IGUAL(Resultado(L"32 f em c"), L"32 °F = 0 °C");
+    IGUAL(Resultado(L"10 in in cm"), Tr(L"10 pol = 25,4 cm", L"10 in = 25.4 cm"));
+    IGUAL(Resultado(L"10in=cm"), Tr(L"10 pol = 25,4 cm", L"10 in = 25.4 cm"));
+    IGUAL(Resultado(L"2 h em min"), L"2 h = 120 min");
+    IGUAL(Resultado(L"1 GB em MB"), Tr(L"1 GB = 1.024 MB", L"1 GB = 1,024 MB"));
+    IGUAL(Resultado(L"36 km/h em m/s"), L"36 km/h = 10 m/s");
+    IGUAL(Resultado(L"(2+3) m em cm"), L"5 m = 500 cm");
+    IGUAL(Resultado(Tr(L"2 Litros em ML", L"2 Liters in ML")), Tr(L"2 L = 2.000 ml", L"2 L = 2,000 ml"));
+    IGUAL(Resultado(Tr(L"3 pés em metros", L"3 feet in meters")), Tr(L"3 pés = 0,9144 m", L"3 ft = 0.9144 m"));
+    IGUAL(Resultado(Tr(L"1 metro quadrado em cm", L"1 square meter in cm")), L"");  // tipos diferentes
+    for (PCWSTR q : {L"10 km em kg", L"10 km em", L"em km", L"km em mi", L"10 em km", L"10 km em xyz", L"abc m em cm", L"10 km"})
+        IGUAL(Resultado(q), L"");
+}
+
+CASO(busca_conta_no_iniciar) {
+    PrepararBusca();
+    Buscar(L"2+2");
+    CONFERE(!N.hits.empty());
+    if (N.hits.empty())
+        return;
+    IGUAL(N.sel, 0);
+    IGUAL(N.hits[0].title, L"2+2 = 4");
+    IGUAL(N.hits[0].kind, Tr(L"Copiar", L"Copy"));
+    IGUAL(N.hits[0].group, Tr(L"Conta", L"Calculation"));
+    IGUAL(N.hits[0].copy, L"4");
+    IGUAL(Results().back().kind, L"Web");
+    falso::S().efeitos.clear();
+    OpenHit(N.hits[0]);  // Enter: copia, e não abre nada
+    // A área de transferência falsa nunca abre, então o mod insiste algumas vezes.
+    CONFERE(!falso::S().efeitos.empty());
+    for (auto& e : falso::S().efeitos)
+        IGUAL(e, L"área de transferência");
+    Buscar(Tr(L"10 km em milhas", L"10 km in miles"));
+    IGUAL(N.hits.empty() ? L"" : N.hits[0].group, Tr(L"Conversão", L"Conversion"));
+}
+
+CASO(busca_erros_de_digitacao) {
+    PrepararBusca();
+    auto primeiro = [](PCWSTR q) {
+        auto v = Buscar(q);
+        return v.empty() ? std::wstring() : v[0];
+    };
+    IGUAL(primeiro(Tr(L"navegadr", L"browsr")), Tr(L"Navegador", L"Browser"));                    // letra a menos
+    IGUAL(primeiro(Tr(L"calculxdora", L"calculxtor")), Tr(L"Calculadora", L"Calculator"));         // trocada
+    IGUAL(primeiro(Tr(L"plnailhas", L"spraedsheets")), Tr(L"Planilhas", L"Spreadsheets"));         // invertidas
+    IGUAL(primeiro(Tr(L"mennsagens", L"messsages")), Tr(L"Mensagens", L"Messages"));              // a mais
+    IGUAL(primeiro(Tr(L"editr de texto", L"text editr")), Tr(L"Editor de Texto", L"Text Editor"));
+    IGUAL(primeiro(L"bluetoth"), L"Bluetooth");
+    // Palavras curtas não são adivinhadas, nem as muito diferentes.
+    for (PCWSTR q : {L"mpa", L"xalxulxdora", L"qqqzzz"}) {
+        Buscar(q);
+        IGUAL(N.hits.size(), 0u);
+    }
+    // Quando algo combina de verdade, nada é adivinhado: "nota" não traz "Notificações".
+    auto v = Buscar(Tr(L"relog", L"clock"));
+    IGUAL(v.size() > 1 ? v[0] : L"", Tr(L"Relógio", L"Clock"));
+    for (auto& t : v)
+        CONFERE(Fold(t).find(Tr(L"relog", L"clock")) != std::wstring::npos || t.starts_with(Tr(L"Data e Hora", L"Date & Time")) ||
+                t.starts_with(Tr(L"Buscar", L"Search")));
+}
+
+CASO(busca_siglas) {
+    PrepararBusca();
+    IGUAL(Initials(L"PowerPoint", false), L"pp");
+    IGUAL(Initials(L"7-Zip", false), L"7z");
+    IGUAL(Initials(L"VLC media player", false), L"vmp");
+    IGUAL(Initials(L"Central de Ajuda", false), L"cda");
+    IGUAL(Initials(L"Central de Ajuda", true), L"ca");
+    IGUAL(Initials(L"", true), L"");
+    auto posicao = [](PCWSTR q, PCWSTR nome) { return Posicao(Buscar(q), nome); };
+    IGUAL(posicao(Tr(L"gbfv", L"pvlm"), Tr(L"Gerenciador de Biblioteca de Fotos e Vídeos", L"Photo and Video Library Manager")), 0);
+    IGUAL(posicao(Tr(L"ct", L"sc"), Tr(L"Captura de Tela", L"Screen Capture")), 0);
+}
+
+CASO(busca_apps_mais_usados_primeiro) {
+    PrepararBusca();
+    const PCWSTR calc = Tr(L"Calculadora", L"Calculator"), cam = Tr(L"Câmera", L"Camera");
+    auto antes = Buscar(L"ca");
+    CONFERE(Posicao(antes, calc) < Posicao(antes, cam));
+    CountUse(L"exemplo.camera");
+    IGUAL(Posicao(Buscar(L"ca"), cam), 0);
+    // Abrir pelo Iniciar conta, pelo clique ou pela busca.
+    LaunchApp(FindAumid(L"Exemplo.Captura"));
+    Buscar(cam);
+    if (!N.hits.empty())
+        OpenHit(N.hits[0]);
+    IGUAL(falso::Guardados()[L"appUse"].find(L"2 exemplo.camera|") != std::wstring::npos, true);
+    // E pelo Dock, quando o clique abre o app.
+    auto item = std::make_shared<DockItem>();
+    item->kind = Kind::App;
+    item->app = FindAumid(L"Exemplo.Mapas");
+    item->key = item->app->key;
+    falso::S().animacoes = false;  // sem o pulo do ícone, que precisaria do Dock na tela
+    DockClick(item);
+    IGUAL(AppUses()[L"exemplo.mapas"], 1);
+    // Nada do que foi digitado é guardado.
+    for (auto& [k, v] : falso::Guardados())
+        CONFERE(v.find(L"ca|") == std::wstring::npos && v.find(cam) == std::wstring::npos);
+    // O uso não passa um app por cima de um nome que combina melhor.
+    for (int i = 0; i < 9; i++)
+        CountUse(L"exemplo.remover");  // "Desinstalar Câmera Extra"
+    IGUAL(Posicao(Buscar(cam), cam), 0);
+    CONFERE(Posicao(Buscar(L"ca"), calc) >= 0);
+    // Passado o teto, tudo cai pela metade.
+    for (int i = 0; i < 60; i++)
+        CountUse(L"exemplo.mapas");
+    CONFERE(AppUses()[L"exemplo.mapas"] <= 40);
+    CONFERE(AppUses()[L"exemplo.camera"] <= 1);
+    // A lista tem um tamanho máximo, e o app recém-aberto sempre entra.
+    for (int i = 0; i < 100; i++)
+        CountUse(L"exemplo.app" + std::to_wstring(i));
+    CONFERE(AppUses().size() <= 60);
+    CONFERE(AppUses().contains(L"exemplo.app99"));
+    // Com o rastreamento desligado no Windows, nada conta, e o que havia é apagado.
+    falso::RegistrarDword(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"Start_TrackProgs", 0);
+    CountUse(L"exemplo.camera");
+    IGUAL(AppUses().size(), 0u);
+    IGUAL(falso::Guardados()[L"appUse"], L"");
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 // Datas e calendário
 
@@ -176,6 +370,18 @@ CASO(datas_iniciais_da_semana) {
     for (int i = 0; i < 7; i++)
         s += WeekdayLetter(i);
     IGUAL(s, Tr(L"DSTQQSS", L"SMTWTFS"));
+}
+
+CASO(datas_primeiro_dia_da_semana) {
+    IGUAL(FirstWeekday(), 0);  // domingo, no Brasil e nos Estados Unidos
+    struct {
+        PCWSTR regiao;
+        int dia;
+    } r[] = {{L"de-DE", 1}, {L"en-GB", 1}, {L"fr-FR", 1}, {L"fa-IR", 6}, {L"en-US", 0}};
+    for (auto& i : r) {
+        falso::S().regiao = i.regiao;
+        IGUAL(FirstWeekday(), i.dia);
+    }
 }
 
 CASO(datas_dia_e_noite) {
@@ -478,6 +684,211 @@ CASO(central_espera_interrompivel) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+// Clima: a previsão, a unidade e o sol
+
+// Uma resposta como a do serviço, com dados inventados, para quinta, 24/12/2026, em diante.
+static std::string Previsao(int fuso = -10800) {
+    return R"({"utc_offset_seconds":)" + std::to_string(fuso) + R"(,
+        "current":{"temperature_2m":26.6,"weather_code":2,"is_day":1},
+        "results":[{"latitude":-10,"longitude":-50,"name":"Cidade"}],
+        "daily":{"time":["2026-12-24","2026-12-25","2026-12-26"],"weather_code":[2,61,95],
+          "temperature_2m_max":[30.4,27.6,null],"temperature_2m_min":[20.6,19.4,-0.4],
+          "sunrise":["2026-12-24T05:09","2026-12-25T05:10","2026-12-26T05:11"],
+          "sunset":["2026-12-24T19:45","2026-12-26T00:30","2026-12-26T19:46"]}})";
+}
+
+struct ComInternet {
+    ComInternet(std::string corpo, int status = 200) {
+        falso::R() = {};
+        falso::R().status = status;
+        falso::R().corpo = std::move(corpo);
+    }
+    ~ComInternet() { falso::R() = {}; }
+};
+
+CASO(clima_previsao_lida) {
+    ComInternet net(Previsao());
+    Weather w;
+    std::wstring sol;
+    CONFERE(ReadForecast({true, -10, -50, L"Cidade"}, w, sol));
+    IGUAL(lround(w.temp), 27);
+    IGUAL(w.code, 2);
+    IGUAL(w.city, L"Cidade");
+    IGUAL(w.days.size(), 2u);  // o dia incompleto é pulado
+    if (w.days.size() == 2) {
+        IGUAL(DayKey(w.days[0].date), 20261224);
+        IGUAL((int)w.days[0].date.wDayOfWeek, 4);
+        IGUAL(w.days[1].code, 61);
+        IGUAL(lround(w.days[1].max), 28);
+    }
+    IGUAL(sol, L"20261224 309 1185;20261225 310 1470;");
+    // Um pedido só, ao mesmo serviço, levando só as coordenadas.
+    IGUAL(falso::R().pedidos.size(), 1u);
+    IGUAL(falso::R().pedidos.at(0),
+          L"https://api.open-meteo.com/v1/forecast?latitude=-10.000&longitude=-50.000&current=temperature_2m,weather_code,is_day"
+          L"&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=7");
+}
+
+CASO(clima_resposta_incompleta_ou_invalida) {
+    Place lugar{true, -10, -50, L"Cidade"};
+    // Lugar de outro fuso: a previsão vale, os horários do sol não.
+    {
+        ComInternet net(Previsao(32400));
+        Weather w;
+        std::wstring sol;
+        CONFERE(ReadForecast(lugar, w, sol));
+        IGUAL(w.days.size(), 2u);
+        IGUAL(sol, L"");
+    }
+    for (const char* daily : {"", R"(,"daily":null)", R"(,"daily":{})", R"(,"daily":{"time":["x","2026-13-40"]})", R"(,"daily":{"time":5})",
+                              R"(,"daily":{"time":["2026-12-24"],"weather_code":[],"temperature_2m_max":"a"})"}) {
+        ComInternet net(std::string(R"({"current":{"temperature_2m":10})") + daily + "}");
+        Weather w;
+        std::wstring sol;
+        CONFERE(ReadForecast(lugar, w, sol));  // o tempo de agora continua valendo
+        IGUAL(w.days.size(), 0u);
+        IGUAL(sol, L"");
+    }
+    for (const char* corpo : {"", "<html>", "{}", "[1]", R"({"current":{}})"}) {
+        ComInternet net(corpo);
+        Weather w;
+        std::wstring sol;
+        CONFERE(!ReadForecast(lugar, w, sol));
+    }
+    ComInternet net(Previsao(), 429);
+    Weather w;
+    std::wstring sol;
+    CONFERE(!ReadForecast(lugar, w, sol));
+}
+
+CASO(clima_fahrenheit_conforme_a_regiao) {
+    // Pelo país das opções de região, e não pelo idioma nem pelo formato dos números.
+    IGUAL(Degrees(27), Tr(L"27°", L"81°"));
+    falso::S().pais = L"US";
+    IGUAL(Degrees(0), L"32°");
+    IGUAL(Degrees(-40), L"-40°");
+    IGUAL(Degrees(26.6), L"80°");
+    falso::S().pais = L"BR";
+    IGUAL(Degrees(26.6), L"27°");
+    IGUAL(Degrees(-0.4), L"0°");
+    falso::S().pais = L"GB";
+    IGUAL(Degrees(100), L"100°");
+}
+
+// O que o clima deixou em um caso não vale no seguinte.
+struct ComPrevisao {
+    ComPrevisao() {
+        CreateUi();
+        Weather w{true, true, 27, 2, L"Cidade"};
+        for (int i = -1; i < 8; i++) {  // ontem e mais oito dias
+            Forecast d{Em(2026, 12, 24 + i), 2, 30.0 + i, 20.0 + i};
+            w.days.push_back(d);
+        }
+        std::lock_guard l(g_weatherLock);
+        g_weather = w;
+    }
+    ~ComPrevisao() {
+        CloseControl();
+        DestroyUi();
+        std::lock_guard l(g_weatherLock);
+        g_weather = {};
+    }
+};
+
+CASO(clima_painel_ao_clicar_no_widget) {
+    ComPrevisao ui;
+    CONFERE(W1.hwnd);
+    falso::S().efeitos.clear();
+    SendMessageW(W1.hwnd, WM_LBUTTONUP, 0, 0);
+    CONFERE(Q.p.Open() && Q.page == PAGE_WEATHER);
+    {
+        std::lock_guard l(g_weatherLock);
+        auto dias = NextDays(g_weather);
+        IGUAL(dias.size(), 6u);  // de hoje em diante
+        IGUAL(dias.empty() ? 0 : DayKey(dias[0].date), 20261224);
+    }
+    IGUAL(Q.p.h, 152 + 6 * 32.f);
+    // Ao lado do widget, sem cobrir nem ele nem o calendário.
+    RECT a = Q.p.Bounds(), b, x;
+    for (HWND w : {W1.hwnd, W2.hwnd}) {
+        GetWindowRect(w, &b);  // a janela do widget é só o vidro, sem sombra em volta
+        CONFERE(!IntersectRect(&x, &a, &b));
+    }
+    CONFERE(a.left >= g_mon.left && a.bottom <= g_mon.bottom);
+    IGUAL(falso::S().efeitos.size(), 0u);  // o app Clima só abre pelo link
+    SendMessageW(W1.hwnd, WM_LBUTTONUP, 0, 0);
+    CONFERE(!Q.p.Open());
+    // Sem dados, o painel abre assim mesmo.
+    {
+        std::lock_guard l(g_weatherLock);
+        g_weather = {};
+    }
+    Q.closedAt = 0;
+    SendMessageW(W1.hwnd, WM_LBUTTONUP, 0, 0);
+    CONFERE(Q.p.Open());
+    IGUAL(Q.p.h, 134.f);
+}
+
+CASO(clima_por_do_sol_no_modo_por_horario) {
+    auto as = [](int h, int m, int dia = 24) {
+        falso::S().agora = Em(2026, 12, dia, h, m);
+        return DayTime();
+    };
+    falso::Guardados()[L"sunTimes"] = L"20261224 309 1185;20261225 310 1186;=Cidade";
+    IGUAL(as(5, 8), false);
+    IGUAL(as(5, 9), true);
+    IGUAL(as(19, 44), true);
+    IGUAL(as(19, 45), false);
+    IGUAL(as(19, 45, 25), true);
+    // Um dia que não veio, o widget desligado ou outra cidade: 6h e 18h.
+    IGUAL(as(19, 0, 26), false);
+    IGUAL(as(5, 30, 26), false);
+    S.weather = false;
+    IGUAL(as(19, 0), false);
+    S.weather = true;
+    S.city = L"Outra";
+    IGUAL(as(19, 0), false);
+    S.city = L"Cidade";
+    IGUAL(as(19, 0), true);
+    // Guardado estragado não atrapalha.
+    for (PCWSTR ruim : {L"", L"=Cidade", L";;;;=Cidade", L"20261224=Cidade", L"20261224 abc def;=Cidade", L"20261224 1300 200;=Cidade",
+                        L"20261224 -5 900;=Cidade", L"20261224 100 9999;=Cidade", L"20261224 309 1185", L"xyz=Cidade"}) {
+        falso::Guardados()[L"sunTimes"] = ruim;
+        IGUAL(as(19, 0), false);
+        IGUAL(as(12, 0), true);
+    }
+    // O sol que se põe depois da meia-noite.
+    falso::Guardados()[L"sunTimes"] = L"20261224 240 1470;=Cidade";
+    IGUAL(as(23, 59), true);
+}
+
+// O caminho inteiro: às 19h, sem dados, é noite; a previsão chega, o sol só se põe às 19h45, e o
+// modo claro volta. Na próxima vez, já começa certo.
+CASO(clima_modo_escuro_segue_o_sol) {
+    ComInternet net(Previsao());
+    falso::S().agora = Em(2026, 12, 24, 19, 0);
+    falso::DefinirModoEscuro(true);
+    falso::Definir("appearance", "schedule");
+    LoadSettings();
+    IGUAL(WantedDark(), 1);
+    CreateUi();
+    CONFERE(AppsDark());
+    Aguardar(5000, [] {
+        std::lock_guard l(g_weatherLock);
+        return g_weather.ok;
+    });
+    Aguardar(3000, [] { return !AppsDark() && g_scheduleDay == 1; });
+    CONFERE(!AppsDark() && !SystemDark());
+    IGUAL(WantedDark(), 0);
+    DestroyUi();
+    IGUAL(falso::Guardados()[L"sunTimes"], L"20261224 309 1185;20261225 310 1470;=Cidade");
+    falso::R() = {};  // sem internet
+    IGUAL(WantedDark(), 0);
+    std::lock_guard l(g_weatherLock);
+    g_weather = {};
+}
+
+////////////////////////////////////////////////////////////////////////////////
 // Avisos do Windows, relógio e verificação lenta
 
 // A interface com os avisos pedidos, sem as filas de leitura.
@@ -641,6 +1052,7 @@ CASO(versao_comparada_numero_a_numero) {
         return ParseVersion(a, x) && ParseVersion(b, y) && x > y;
     };
     CONFERE(maior(L"2.10", L"2.9"));
+    CONFERE(!maior(L"2.9", L"2.10"));
     CONFERE(maior(L"v3.0", L"2.99"));
     CONFERE(maior(L"2.5.1", L"2.5"));
     CONFERE(!maior(L"2.5", L"2.5.0"));
@@ -3095,6 +3507,8 @@ inline int Rodar(const wchar_t* mod) {
         g_locked = g_screenOff = g_fullscreen = false;
         g_appsPending = false;
         g_readings.clear();
+        g_lists.clear();
+        g_weather = {};
         Q.closedAt = N.closedAt = 0;
         N.q = {};
         N.hits.clear();

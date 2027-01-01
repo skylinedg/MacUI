@@ -363,8 +363,8 @@ inline void Rodada() {
     On("spot", [] { ToggleStart(true); });
     Sleep(100);
     On("fecha", [] { CloseStart(); N.closedAt = 0; });
-    for (int p : {PAGE_MAIN, PAGE_WIFI, PAGE_BLUETOOTH, PAGE_SOUND, PAGE_BATTERY, PAGE_CALENDAR}) {
-        On("central", [p] { ToggleControl(p, B_CONTROL); });  // os dados chegam das leituras falsas
+    for (int p : {PAGE_MAIN, PAGE_WIFI, PAGE_BLUETOOTH, PAGE_SOUND, PAGE_BATTERY, PAGE_CALENDAR, PAGE_WEATHER}) {
+        On("central", [p] { ToggleControl(p, p == PAGE_WEATHER ? FROM_WEATHER : B_CONTROL); });  // os dados chegam das leituras falsas
         Sleep(60);
         On("fecha", [p] {
             Confere(Q.p.Open(), "a página %d da Central não abriu", p);

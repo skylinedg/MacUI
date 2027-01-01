@@ -23,6 +23,8 @@ struct Sistema {
     int consultasLixeira = 0;
     bool animacoes = false;
     std::wstring regiao;  // vazio: pt-BR ou en-US, conforme o idioma
+    std::wstring pais;    // o das opções de região; vazio: BR ou US, conforme o idioma
+    int fuso = 180;       // minutos até o horário de Greenwich, como o Windows os informa
     std::wstring usuario = L"Usuário";
     std::wstring recentes;  // pasta usada no lugar de Itens Recentes
     HWND emFoco = nullptr;
@@ -367,6 +369,15 @@ inline int WINAPI GetDateFormatEx_(LPCWSTR l, DWORD f, const SYSTEMTIME* t, LPCW
     return GetDateFormatEx(l ? l : Regiao(), f, t, fmt, b, n, cal);
 }
 inline int WINAPI GetLocaleInfoEx_(LPCWSTR l, LCTYPE t, LPWSTR b, int n) { return GetLocaleInfoEx(l ? l : Regiao(), t | LOCALE_NOUSEROVERRIDE, b, n); }
+inline int WINAPI GetUserDefaultGeoName_(LPWSTR b, int n) {
+    wcsncpy_s(b, (size_t)n, !S().pais.empty() ? S().pais.c_str() : Portugues() ? L"BR" : L"US", _TRUNCATE);
+    return (int)wcslen(b) + 1;
+}
+inline DWORD WINAPI GetTimeZoneInformation_(LPTIME_ZONE_INFORMATION z) {
+    *z = {};
+    z->Bias = S().fuso;
+    return TIME_ZONE_ID_UNKNOWN;
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 // Tela, foco, teclado e mouse
@@ -568,6 +579,8 @@ extern "C" BOOLEAN WINAPI GetUserNameExW_(int, LPWSTR b, PULONG n) {
 #define GetTimeFormatEx falso::GetTimeFormatEx_
 #define GetDateFormatEx falso::GetDateFormatEx_
 #define GetLocaleInfoEx falso::GetLocaleInfoEx_
+#define GetUserDefaultGeoName falso::GetUserDefaultGeoName_
+#define GetTimeZoneInformation falso::GetTimeZoneInformation_
 #define GetMonitorInfoW falso::GetMonitorInfoW_
 #define GetDpiForSystem falso::GetDpiForSystem_
 #define GetDpiForWindow falso::GetDpiForWindow_

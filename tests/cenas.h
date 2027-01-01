@@ -87,6 +87,34 @@ inline void Central(PCWSTR nome, int pagina, int botao, int mes = 0) {
     FecharTudo();
 }
 
+inline RECT AreaDe(GlassWin& g) {
+    RECT r{};
+    GetWindowRect(g.hwnd, &r);
+    return r;
+}
+
+// A previsão, ao lado do widget de onde ela sai.
+inline void Previsao(PCWSTR nome) {
+    PaintWidgets();
+    ToggleControl(PAGE_WEATHER, FROM_WEATHER);
+    Q.p.Paint();
+    ambiente::Esperar(30);
+    Fotografar(nome, {Area(Q.p), AreaDe(W1), {g_mon.right - 1, 0, g_mon.right, 1}});
+    FecharTudo();
+}
+
+// Uma busca na tela do meio, como o Alt+Espaço.
+inline void Busca(PCWSTR nome, PCWSTR texto) {
+    ToggleStart(true);
+    N.q.Set(texto);
+    Search();
+    ambiente::Esperar(250);
+    SizeSpot();
+    PintarIniciar();
+    Fotografar(nome, {Area(N.p)});
+    FecharTudo();
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 // Ilha dinâmica: cada estado, com faixas inventadas
 
@@ -415,6 +443,22 @@ inline void Todas() {
     Fotografar(L"busca_resultados", {Area(N.p)});
     FecharTudo();
 
+    Busca(L"busca_conta", Tr(L"1.250,5 x 4", L"1,250.5 x 4"));
+    Busca(L"busca_conversao", Tr(L"10 km em milhas", L"10 km in miles"));
+    Busca(L"busca_erro_digitacao", Tr(L"navegadr", L"browsr"));
+    Busca(L"busca_sigla", Tr(L"gbfv", L"pvlm"));
+
+    ToggleStart(false);
+    N.pins = ficticio::Fixados();
+    N.recent = ficticio::Recentes();
+    SizeStart();
+    N.q.Set(L"(2+3)*4");
+    Search();
+    ambiente::Esperar(250);
+    PintarIniciar();
+    Fotografar(L"iniciar_busca_conta", {Area(N.p)});
+    FecharTudo();
+
     Central(L"central", PAGE_MAIN, B_CONTROL);
     Central(L"central_wifi", PAGE_WIFI, B_NET);
     Central(L"central_bluetooth", PAGE_BLUETOOTH, B_BT);
@@ -422,6 +466,25 @@ inline void Todas() {
     Central(L"central_bateria", PAGE_BATTERY, B_BATTERY);
     Central(L"calendario", PAGE_CALENDAR, B_CLOCK);
     Central(L"calendario_fevereiro", PAGE_CALENDAR, B_CLOCK, 2);
+
+    // Onde a semana começa na segunda: no painel e no widget.
+    falso::S().regiao = L"de-DE";
+    Central(L"calendario_segunda", PAGE_CALENDAR, B_CLOCK);
+    PaintWidgets();
+    Fotografar(L"widgets_segunda", {AreaDe(W1), AreaDe(W2)});
+    falso::S().regiao.clear();
+
+    Previsao(L"previsao");
+    falso::S().pais = L"US";
+    Previsao(L"previsao_fahrenheit");
+    falso::S().pais.clear();
+    {
+        std::lock_guard l(g_weatherLock);
+        g_weather = {};
+    }
+    Previsao(L"previsao_sem_dados");
+    ficticio::Clima();
+    PaintWidgets();
 
     // Ligado, mas os aparelhos ainda não chegaram.
     std::vector<BtDevice> aparelhos;

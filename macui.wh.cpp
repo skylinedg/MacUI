@@ -3,7 +3,7 @@
 // @name            MacUI
 // @description     Gives Windows 11 a macOS look: menu bar, Dock, Start menu, Control Center, context menus, File Explorer and window buttons, in light and dark modes
 // @description:pt-BR Deixa o Windows 11 no estilo macOS: barra de menus, Dock, menu Iniciar, Central de Controle, menus de contexto, Explorador e botões de janela, nos modos claro e escuro
-// @version         2.9
+// @version         2.10
 // @author          skylinedg
 // @github          https://github.com/skylinedg
 // @license         MIT
@@ -26,7 +26,8 @@ Turns Windows 11 into a macOS-style environment, in light and dark modes.
   output. App notifications too, if you accept: they are off until then.
 * Glass **Dock** with magnification, indicators and context menus.
 * Its own **Start menu**: pinned apps, all apps, recent files, and search for apps,
-  settings and files. Opens with the Windows key, above the Dock.
+  settings and files, with calculations and unit conversions. Opens with the Windows key,
+  above the Dock.
 * **Control Center**: Wi-Fi, Bluetooth, airplane mode, do not disturb, dark mode,
   brightness, sound, audio output and media playback.
 * **Battery level of Bluetooth devices**: mouse, headphones, keyboard and others, each
@@ -34,7 +35,8 @@ Turns Windows 11 into a macOS-style environment, in light and dark modes.
 * Glass **context menus** across the system, including File Explorer.
 * Finder-style **File Explorer**: single toolbar, tabs, sidebar and blue folders.
 * **Red, yellow and green buttons** on windows.
-* Weather and calendar **widgets**, a volume indicator and an *About Windows* window.
+* Weather (click it for the next days) and calendar **widgets**, a volume indicator and an
+  *About Windows* window.
 * The MacUI glass on the Windows **notifications, calendar, Project and Cast** panels.
 * Right-click a recent file to copy, cut, share, compress, or send it to the Recycle Bin.
 
@@ -47,9 +49,11 @@ when Windows is in Portuguese, and in English for all other languages.
 
 ## Tips
 
-* **Dark mode:** Control Center > *Dark Mode*, or the *Appearance* option.
+* **Dark mode:** Control Center > *Dark Mode*, or the *Appearance* option. Its schedule
+  follows the real sunrise and sunset when the weather widget is on.
 * **Search:** press the Windows key and type, or Win+S to search from the center of the
-  screen.
+  screen. Try `200 + 10%` or `10 km in miles` (Enter copies the result). Acronyms work, a typo
+  is forgiven, and the apps you open most come first.
 * **Control Center:** Win+A or its icon in the menu bar.
 * **System tray:** Windows logo > *Show Taskbar*.
 * **File Explorer:** Ctrl+L edits the path, Ctrl+F searches and Ctrl+T opens a tab.
@@ -84,7 +88,12 @@ when Windows is in Portuguese, and in English for all other languages.
 
 The weather widget gets the forecast from open-meteo.com. To find where you are, it uses
 the Windows location, when that is on, or your internet address, looked up at
-bigdatacloud.net; with a city set in the options, only the city name is sent. *Search the
+bigdatacloud.net; with a city set in the options, only the city name is sent. The same
+request brings the next days and the sunrise and sunset times, which are kept on the computer
+for dark mode. To order the search, MacUI counts how often each app was opened from Start and
+the Dock: only the app identity and the count, kept on the computer and never sent; nothing
+you type is stored, and turning off app launch tracking in Windows stops and erases it.
+Calculations are done on the computer. *Search the
 web*, in the Start menu, opens a Google search for the typed text in the browser, and only
 when you choose that option. Once a day, MacUI asks GitHub (api.github.com) for the number
 of its latest version, sending nothing beyond the request itself; GitHub sees your internet
@@ -111,7 +120,7 @@ Transforma o Windows 11 em um ambiente no estilo macOS, nos modos claro e escuro
   notificações dos apps, se você aceitar: até lá, ficam desligadas.
 * **Dock** de vidro com ampliação, indicadores e menus de contexto.
 * **Menu Iniciar** próprio: fixados, todos os apps, recentes e busca de apps,
-  ajustes e arquivos. Abre com a tecla Windows, acima do Dock.
+  ajustes e arquivos, com contas e conversões. Abre com a tecla Windows, acima do Dock.
 * **Central de Controle**: Wi-Fi, Bluetooth, modo avião, não perturbe, modo escuro,
   brilho, som, saída de áudio e mídia em reprodução.
 * **Bateria dos dispositivos Bluetooth**: mouse, fones, teclado e outros, cada um com
@@ -120,7 +129,8 @@ Transforma o Windows 11 em um ambiente no estilo macOS, nos modos claro e escuro
 * **Explorador de Arquivos** no estilo Finder: barra única, abas, barra lateral e
   pastas azuis.
 * **Botões vermelho, amarelo e verde** nas janelas.
-* **Widgets** de clima e calendário, indicador de volume e *Sobre o Windows*.
+* **Widgets** de clima (um clique mostra os próximos dias) e calendário, indicador de volume e
+  *Sobre o Windows*.
 * O vidro do MacUI nos painéis de **notificações, calendário, Projetar e Transmitir** do
   Windows.
 * Com o botão direito em um arquivo recente: copiar, recortar, compartilhar, compactar ou
@@ -136,8 +146,11 @@ está em português e em inglês nos demais.
 
 ## Dicas
 
-* **Modo escuro:** Central de Controle > *Modo Escuro*, ou a opção *Aparência*.
-* **Buscar:** tecla Windows e digite, ou Win+S para a busca no centro da tela.
+* **Modo escuro:** Central de Controle > *Modo Escuro*, ou a opção *Aparência*. No horário,
+  com o widget de clima ligado, ele segue o nascer e o pôr do sol de verdade.
+* **Buscar:** tecla Windows e digite, ou Win+S para a busca no centro da tela. Experimente
+  `200 + 10%` ou `10 km em milhas` (Enter copia o resultado). Siglas funcionam, um erro de
+  digitação é perdoado e os apps que você mais abre vêm primeiro.
 * **Central de Controle:** Win+A ou o ícone na barra de menus.
 * **Bandeja do sistema:** logo do Windows > *Mostrar Barra de Tarefas*.
 * **Explorador:** Ctrl+L edita o caminho, Ctrl+F busca e Ctrl+T abre uma aba.
@@ -172,7 +185,13 @@ está em português e em inglês nos demais.
 
 O widget de clima busca a previsão no open-meteo.com. Para saber onde você está, usa a
 localização do Windows, quando ligada, ou o seu endereço de internet, consultado no
-bigdatacloud.net; com uma cidade informada nas opções, envia somente o nome dela. *Buscar
+bigdatacloud.net; com uma cidade informada nas opções, envia somente o nome dela. Do mesmo
+pedido vêm os próximos dias e o nascer e o pôr do sol, cujos horários ficam guardados no
+computador para o modo escuro. Para ordenar a busca, o MacUI conta quantas vezes cada app foi
+aberto pelo Iniciar e pelo Dock: só o identificador do app e a contagem, guardados no
+computador e nunca enviados; nada do que você digita é guardado, e desligar no Windows o
+rastreamento de abertura de apps para a contagem e a apaga. As contas são feitas no próprio
+computador. *Buscar
 na Web*, no menu Iniciar, abre no navegador uma pesquisa do Google com o texto digitado, e
 só quando você escolhe essa opção. Uma vez por dia, o MacUI pergunta ao GitHub
 (api.github.com) o número da versão mais recente, sem enviar nada além da própria consulta;
@@ -193,18 +212,23 @@ registros e nunca são enviadas. Nenhum outro dado sai do computador.
 - appearance: windows
   $name: Appearance
   $name:pt-BR: Aparência
-  $description: Dark mode can also be toggled in the Control Center
-  $description:pt-BR: O modo escuro também pode ser alternado na Central de Controle
+  $description: >-
+    Dark mode can also be toggled in the Control Center. The schedule follows the real sunrise
+    and sunset when the weather widget is on; without it, or while those times are unknown,
+    6 AM and 6 PM
+  $description:pt-BR: >-
+    O modo escuro também pode ser alternado na Central de Controle. O horário segue o nascer e
+    o pôr do sol de verdade com o widget de clima ligado; sem ele, ou sem esses horários, 6h e 18h
   $options:
   - windows: Follow Windows
   - light: Always light
   - dark: Always dark
-  - schedule: Light by day (6 AM to 6 PM) and dark at night
+  - schedule: Light by day and dark at night
   $options:pt-BR:
   - windows: Seguir o Windows
   - light: Sempre clara
   - dark: Sempre escura
-  - schedule: Clara de dia (6h às 18h) e escura à noite
+  - schedule: Clara de dia e escura à noite
 - wallpaper: bloom
   $name: Wallpaper
   $name:pt-BR: Papel de parede
@@ -1613,10 +1637,37 @@ static std::wstring BloomPath(bool dark) {
     return std::wstring(win) + (dark ? L"\\Web\\Wallpaper\\Windows\\img19.jpg" : L"\\Web\\Wallpaper\\Windows\\img0.jpg");
 }
 
+static int DayKey(const SYSTEMTIME& t) { return t.wYear * 10000 + t.wMonth * 100 + t.wDay; }
+
+// Nascer e pôr do sol de hoje, em minutos do dia, como o serviço de clima informou por último
+// para a cidade das opções: "data nascer pôr;…=cidade". Só com o widget de clima ligado.
+static bool SunToday(const SYSTEMTIME& t, int& rise, int& set) {
+    if (!S.weather)
+        return false;
+    WCHAR b[512]{};
+    Wh_GetStringValue(L"sunTimes", b, 512);
+    std::wstring s = b;
+    size_t eq = s.find(L'=');
+    if (eq == s.npos || s.substr(eq + 1) != S.city)
+        return false;
+    for (size_t i = 0; i < eq; i = std::min(s.find(L';', i), eq) + 1) {
+        int day = 0, from = 0, to = 0;
+        if (swscanf(s.c_str() + i, L"%d %d %d", &day, &from, &to) == 3 && day == DayKey(t) && from >= 0 && from < 1440 && to > from && to <= 2880) {
+            rise = from;
+            set = to;
+            return true;
+        }
+    }
+    return false;
+}
+
+// Sem a informação do sol, o dia vai das 6h às 18h.
 static bool DayTime() {
     SYSTEMTIME t;
     GetLocalTime(&t);
-    return t.wHour >= 6 && t.wHour < 18;
+    int now = t.wHour * 60 + t.wMinute, rise = 6 * 60, set = 18 * 60;
+    SunToday(t, rise, set);
+    return now >= rise && now < set;
 }
 
 // -1 quando o mod deve apenas acompanhar o Windows.
@@ -3624,7 +3675,8 @@ static bool IslandOn() { return S.island && S.menuBar; }
 // B_MORE reúne os menus que não cabem ao lado da ilha.
 enum BarId { B_LOGO, B_APP, B_FILE, B_EDIT, B_VIEW, B_GO, B_WINDOW, B_HELP, B_MORE, B_NET, B_BT, B_BATTERY, B_VOLUME, B_SEARCH, B_CONTROL, B_CLOCK, B_BELL, B_COUNT };
 
-enum Page { PAGE_MAIN, PAGE_WIFI, PAGE_BLUETOOTH, PAGE_SOUND, PAGE_BATTERY, PAGE_CALENDAR };
+enum Page { PAGE_MAIN, PAGE_WIFI, PAGE_BLUETOOTH, PAGE_SOUND, PAGE_BATTERY, PAGE_CALENDAR, PAGE_WEATHER };
+constexpr int FROM_WEATHER = -2;  // o painel da previsão não sai de um ícone da barra
 static void ToggleStart(bool spotlight);
 static void ToggleControl(int page, int from);
 static int ControlFrom();
@@ -3662,6 +3714,14 @@ static std::wstring DateText(const SYSTEMTIME& t, PCWSTR pt, PCWSTR monthFirst, 
 
 // Inicial do dia da semana, a partir de domingo.
 static PCWSTR WeekdayLetter(int i) { return Tr(L"D\0S\0T\0Q\0Q\0S\0S", L"S\0M\0T\0W\0T\0F\0S") + i * 2; }
+
+// O primeiro dia da semana escolhido na região do Windows, contado a partir do domingo.
+static int FirstWeekday() {
+    WCHAR b[4]{};  // o Windows conta a partir da segunda
+    if (!GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_IFIRSTDAYOFWEEK, b, 4) || b[0] < L'0' || b[0] > L'6')
+        return 0;
+    return (b[0] - L'0' + 1) % 7;
+}
 
 static std::wstring ClockText() {
     SYSTEMTIME t;
@@ -4830,6 +4890,47 @@ static void StoreList(PCWSTR name, const std::vector<std::wstring>& v) {
     Wh_SetStringValue(name, s.c_str());
 }
 
+// Quantas vezes cada app foi aberto pelo MacUI, para os mais usados virem primeiro na busca.
+// Fica só no computador, com a identidade do app e a contagem: nada do que é digitado. Com o
+// rastreamento de apps desligado no Windows, nada é contado, e o que havia é apagado.
+static bool UsageAllowed() {
+    return RegDword(L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"Start_TrackProgs", 1) != 0;
+}
+
+static std::map<std::wstring, int> AppUses() {
+    std::map<std::wstring, int> r;
+    auto v = StoredList(L"appUse");  // "contagem app"
+    if (!UsageAllowed()) {
+        if (!v.empty())
+            StoreList(L"appUse", {});
+        return r;
+    }
+    for (auto& e : v)
+        if (size_t p = e.find(L' '); p != e.npos)
+            r[e.substr(p + 1)] = std::clamp(_wtoi(e.c_str()), 1, 1000);
+    return r;
+}
+
+static void CountUse(const std::wstring& key) {
+    if (key.empty() || key.size() > 300 || key.find(L'|') != key.npos || !UsageAllowed())
+        return;
+    auto uses = AppUses();
+    // Passado o teto, tudo cai pela metade: o que deixou de ser usado perde a vez.
+    if (++uses[key] > 40)
+        for (auto& u : uses)
+            u.second /= 2;
+    std::vector<std::pair<int, std::wstring>> v;
+    for (auto& u : uses)
+        if (u.second > 0)
+            v.push_back({u.first == key ? 2000 : u.second, std::to_wstring(u.second) + L" " + u.first});
+    std::stable_sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.first > b.first; });
+    std::vector<std::wstring> keep;
+    for (auto& e : v)
+        if (keep.size() < 60)
+            keep.push_back(e.second);
+    StoreList(L"appUse", keep);
+}
+
 static bool Contains(const std::vector<std::wstring>& v, const std::wstring& s) {
     return std::find(v.begin(), v.end(), s) != v.end();
 }
@@ -5088,6 +5189,7 @@ static void DockClick(ItemPtr it) {
     auto w = AppWindows(it->key);
     if (w.empty()) {
         Bounce(*it);
+        CountUse(it->app->key);
         Open(it->app->parse);
         return;
     }
@@ -5127,7 +5229,10 @@ static void DockMenu(ItemPtr it) {
         for (HWND h : wins)
             m.push_back({TitleOf(h), L"", [h] { ActivateWindow(h); }, true, h == g_fg});
         m.push_back(sep);
-        m.push_back({wins.empty() ? Tr(L"Abrir", L"Open") : Tr(L"Abrir Outra Janela", L"Open Another Window"), L"", [p = it->app->parse] { Open(p); }});
+        m.push_back({wins.empty() ? Tr(L"Abrir", L"Open") : Tr(L"Abrir Outra Janela", L"Open Another Window"), L"", [p = it->app->parse, key = it->app->key] {
+            CountUse(key);
+            Open(p);
+        }});
         m.push_back({Tr(L"Manter no Dock", L"Keep in Dock"), L"", [key = it->key, on = it->pinned] { PinToDock(key, !on); }, true, it->pinned});
         if (!wins.empty()) {
             m.push_back(sep);
@@ -5190,8 +5295,10 @@ static LRESULT DockProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 DockMenu(D.items[D.hot]);
             return 0;
         case WM_MBUTTONUP:
-            if (D.hot >= 0 && D.items[D.hot]->app)
+            if (D.hot >= 0 && D.items[D.hot]->app) {
+                CountUse(D.items[D.hot]->app->key);
                 Open(D.items[D.hot]->app->parse);
+            }
             return 0;
         case WM_APP_APPBAR:
             return 0;
@@ -5320,10 +5427,17 @@ static void DestroyDock() {
 ////////////////////////////////////////////////////////////////////////////////
 // Widgets
 
+struct Forecast {  // um dia da previsão
+    SYSTEMTIME date{};
+    int code = 0;
+    double max = 0, min = 0;  // °C
+};
 struct Weather {
     bool ok = false, day = true;
-    int temp = 0, code = 0;
+    double temp = 0;  // °C
+    int code = 0;
     std::wstring city;
+    std::vector<Forecast> days;
 };
 std::mutex g_weatherLock;
 Weather g_weather;
@@ -5457,6 +5571,98 @@ static void KeepMta() {
             keep(&mta);
 }
 
+// Fahrenheit nos países que o usam, pelo país escolhido nas opções de região do Windows.
+static bool Fahrenheit() {
+    WCHAR country[8]{};
+    if (!GetUserDefaultGeoName(country, 8))
+        return false;
+    for (PCWSTR c : {L"US", L"PR", L"GU", L"VI", L"AS", L"MP", L"UM", L"BS", L"BZ", L"KY", L"LR", L"PW", L"FM", L"MH"})
+        if (!wcscmp(country, c))
+            return true;
+    return false;
+}
+
+static std::wstring Degrees(double celsius) {
+    return std::to_wstring(lround(Fahrenheit() ? celsius * 9 / 5 + 32 : celsius)) + L"°";
+}
+
+// O relógio do lugar é o mesmo do computador? Os horários do sol só servem nesse caso: com
+// uma cidade de outro fuso nas opções, o modo escuro continua às 6h e 18h.
+static bool SameClock(double offsetSeconds) {
+    TIME_ZONE_INFORMATION z{};
+    DWORD kind = GetTimeZoneInformation(&z);
+    LONG bias = z.Bias + (kind == TIME_ZONE_ID_DAYLIGHT ? z.DaylightBias : kind == TIME_ZONE_ID_STANDARD ? z.StandardBias : 0);
+    return kind != TIME_ZONE_ID_INVALID && offsetSeconds == -60.0 * bias;
+}
+
+// "2026-12-24" ou "2026-12-24T05:10"; `minutes` fica com a hora, se houver.
+static bool ParseWhen(std::wstring_view text, SYSTEMTIME& date, int* minutes) {
+    int y = 0, m = 0, d = 0, h = 0, min = 0;
+    int n = swscanf(std::wstring(text).c_str(), L"%4d-%2d-%2dT%2d:%2d", &y, &m, &d, &h, &min);
+    if (n < (minutes ? 5 : 3) || h < 0 || h > 23 || min < 0 || min > 59)
+        return false;
+    SYSTEMTIME t{(WORD)y, (WORD)m, 0, (WORD)d, 12};
+    FILETIME f;
+    if (!SystemTimeToFileTime(&t, &f) || !FileTimeToSystemTime(&f, &date))  // calcula o dia da semana
+        return false;
+    if (minutes)
+        *minutes = h * 60 + min;
+    return true;
+}
+
+// Os próximos dias e, em `sun`, o nascer e o pôr do sol de cada um, como em SunToday. Um dia
+// incompleto é pulado.
+static void ReadDays(const wdj::JsonObject& answer, std::vector<Forecast>& days, std::wstring& sun) {
+    auto daily = answer.GetNamedObject(L"daily", nullptr);
+    if (!daily)
+        return;
+    auto list = [&](PCWSTR name) { return daily.GetNamedArray(name, nullptr); };
+    auto time = list(L"time"), code = list(L"weather_code"), max = list(L"temperature_2m_max"), min = list(L"temperature_2m_min"),
+         rise = list(L"sunrise"), set = list(L"sunset");
+    const bool here = SameClock(answer.GetNamedNumber(L"utc_offset_seconds", 1e9));
+    for (uint32_t i = 0; time && i < time.Size() && i < 10; i++) {
+        Forecast d;
+        try {
+            if (!ParseWhen(time.GetStringAt(i), d.date, nullptr))
+                continue;
+            d.code = (int)code.GetNumberAt(i);
+            d.max = max.GetNumberAt(i);
+            d.min = min.GetNumberAt(i);
+        } catch (...) {
+            continue;
+        }
+        days.push_back(d);
+        try {
+            SYSTEMTIME from{}, to{};
+            int a = 0, b = 0;
+            if (here && ParseWhen(rise.GetStringAt(i), from, &a) && ParseWhen(set.GetStringAt(i), to, &b) && DayKey(from) == DayKey(d.date)) {
+                if (DayKey(to) > DayKey(d.date))  // o sol se põe depois da meia-noite
+                    b += 1440;
+                sun += std::to_wstring(DayKey(d.date)) + L" " + std::to_wstring(a) + L" " + std::to_wstring(b) + L";";
+            }
+        } catch (...) {
+        }
+    }
+}
+
+// O tempo agora e nos próximos dias, em um só pedido.
+static bool ReadForecast(const Place& place, Weather& w, std::wstring& sun) {
+    auto o = GetJson(L"https://api.open-meteo.com/v1/forecast?latitude=" + Coordinate(place.lat) + L"&longitude=" + Coordinate(place.lon) +
+                     L"&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset"
+                     L"&timezone=auto&forecast_days=7");
+    auto cur = o ? o.GetNamedObject(L"current", nullptr) : nullptr;
+    if (!cur || !cur.HasKey(L"temperature_2m"))
+        return false;
+    w = {true, cur.GetNamedNumber(L"is_day", 1) != 0, cur.GetNamedNumber(L"temperature_2m"), (int)cur.GetNamedNumber(L"weather_code", 0),
+         place.name};
+    try {
+        ReadDays(o, w.days, sun);
+    } catch (...) {  // o tempo de agora continua valendo
+        Wh_Log(L"Clima: previsão inesperada");
+    }
+    return true;
+}
+
 // `city` vazia acompanha a localização do computador.
 static void WeatherThread(std::wstring city, HWND notify, HANDLE stop) {
     KeepMta();
@@ -5473,14 +5679,14 @@ static void WeatherThread(std::wstring city, HWND notify, HANDLE stop) {
                 place = FindCity(city, unknown);
             }
             if (place.ok) {
-                auto o = GetJson(L"https://api.open-meteo.com/v1/forecast?latitude=" + Coordinate(place.lat) + L"&longitude=" + Coordinate(place.lon) +
-                                 L"&current=temperature_2m,weather_code,is_day");
-                auto cur = o ? o.GetNamedObject(L"current", nullptr) : nullptr;
+                Weather now;
+                std::wstring sun;
                 // Um pedido já cancelado não pode sobrescrever o da cidade nova.
-                if (cur && cur.HasKey(L"temperature_2m") && WaitForSingleObject(stop, 0) == WAIT_TIMEOUT) {
+                if (ReadForecast(place, now, sun) && WaitForSingleObject(stop, 0) == WAIT_TIMEOUT) {
+                    // Para o modo por horário já começar certo na próxima vez.
+                    Wh_SetStringValue(L"sunTimes", (sun + L"=" + city).c_str());
                     std::lock_guard l(g_weatherLock);
-                    g_weather = {true, cur.GetNamedNumber(L"is_day", 1) != 0, (int)lround(cur.GetNamedNumber(L"temperature_2m")),
-                                 (int)cur.GetNamedNumber(L"weather_code", 0), place.name};
+                    g_weather = std::move(now);
                     ok = true;
                 }
             }
@@ -5525,7 +5731,9 @@ static PCWSTR WeatherText(int c, bool day) {
     return Tr(L"Tempestade", L"Thunderstorm");
 }
 
-static void DrawWeatherIcon(Canvas& c, float x, float y, int code, bool day) {
+// `light`: sobre um fundo claro, onde nuvem branca sumiria.
+static void DrawWeatherIcon(Canvas& c, float x, float y, int code, bool day, bool light = false) {
+    const auto cloud = C(light ? 0xA9B6C8 : 0xFFFFFF);
     if (code <= 2) {
         float sx = code == 0 ? x + 10 : x + 15, sy = code == 0 ? y + 9 : y + 6;
         if (day) {
@@ -5535,18 +5743,29 @@ static void DrawWeatherIcon(Canvas& c, float x, float y, int code, bool day) {
             }
             c.Dot(sx, sy, 4.6f, C(0xFFC93C));
         } else {
-            c.Icon(L"\uE708", {sx - 9, sy - 9, sx + 9, sy + 9}, 14, C(0xFFE08A));
+            c.Icon(L"\uE708", {sx - 9, sy - 9, sx + 9, sy + 9}, 14, C(light ? 0x8E7CD8 : 0xFFE08A));
         }
     }
     if (code >= 1) {
-        c.Dot(x + 5, y + 12, 4, C(0xFFFFFF));
-        c.Dot(x + 10.5f, y + 9.5f, 5.4f, C(0xFFFFFF));
-        c.Dot(x + 16, y + 12.2f, 3.8f, C(0xFFFFFF));
-        c.Fill({x + 4, y + 10, x + 17, y + 16}, 3, C(0xFFFFFF));
+        c.Dot(x + 5, y + 12, 4, cloud);
+        c.Dot(x + 10.5f, y + 9.5f, 5.4f, cloud);
+        c.Dot(x + 16, y + 12.2f, 3.8f, cloud);
+        c.Fill({x + 4, y + 10, x + 17, y + 16}, 3, cloud);
     }
     if (code >= 51)
         for (int i = 0; i < 3; i++)
-            c.Line(x + 6 + i * 4.f, y + 18, x + 5 + i * 4.f, y + 21, code >= 95 ? C(0xFFD23C) : C(0x9BD8FF), 1.5f);
+            c.Line(x + 6 + i * 4.f, y + 18, x + 5 + i * 4.f, y + 21, code >= 95 ? C(light ? 0xF2A900 : 0xFFD23C) : C(light ? 0x2F86E0 : 0x9BD8FF), 1.5f);
+}
+
+// Os dias da previsão, de hoje em diante.
+static std::vector<Forecast> NextDays(const Weather& v) {
+    SYSTEMTIME now;
+    GetLocalTime(&now);
+    std::vector<Forecast> r;
+    for (auto& d : v.days)
+        if (DayKey(d.date) >= DayKey(now) && r.size() < 6)
+            r.push_back(d);
+    return r;
 }
 
 static void WidgetFrame(Canvas& c) {
@@ -5567,7 +5786,7 @@ static void PaintWidgets() {
             // O nome é o do lugar que respondeu, não o texto digitado.
             std::wstring name = !v.city.empty() ? v.city : !S.city.empty() ? S.city : Tr(L"Localizando…", L"Locating…");
             c.Text(name + L" •", {14, 11, kWidget - 6, 31}, 14, w, 600);
-            c.Text(v.ok ? std::to_wstring(v.temp) + L"°" : L"--°", {13, 28, kWidget - 6, 74}, 36, w, 400);
+            c.Text(v.ok ? Degrees(v.temp) : L"--°", {13, 28, kWidget - 6, 74}, 36, w, 400);
             if (v.ok) {
                 DrawWeatherIcon(c, 14, 75, v.code, v.day);
                 std::wstring t = WeatherText(v.code, v.day);
@@ -5591,12 +5810,13 @@ static void PaintWidgets() {
             FileTimeToSystemTime(&ft, &first);  // calcula o dia da semana
             static const int days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
             bool leap = (t.wYear % 4 == 0 && t.wYear % 100) || t.wYear % 400 == 0;
-            int n = days[t.wMonth - 1] + (t.wMonth == 2 && leap), off = first.wDayOfWeek;
+            const int week = FirstWeekday();
+            int n = days[t.wMonth - 1] + (t.wMonth == 2 && leap), off = (first.wDayOfWeek - week + 7) % 7;
             int rows = (off + n + 6) / 7;
             const float x0 = 10, cw = (kWidget - 20) / 7, y0 = 48, rh = rows > 5 ? 13.8f : 16.2f;
             auto cell = [&](int col, float y) { return Rect{x0 + col * cw, y, x0 + (col + 1) * cw, y + rh}; };
             for (int i = 0; i < 7; i++)
-                c.Center(WeekdayLetter(i), cell(i, 32), 9.5f, w, 600);
+                c.Center(WeekdayLetter((i + week) % 7), cell(i, 32), 9.5f, w, 600);
             for (int d = 1; d <= n; d++) {
                 int i = off + d - 1;
                 int row = i / 7;
@@ -5606,7 +5826,8 @@ static void PaintWidgets() {
                     float cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2 + .5f;
                     c.Fill({cx - 7.5f, cy - 7.5f, cx + 7.5f, cy + 7.5f}, 4, w);
                 }
-                c.Center(std::to_wstring(d), r, 10.5f, today ? C(0x24425E) : i % 7 == 0 || i % 7 == 6 ? dim : w, today ? 700 : 500);
+                int weekday = (i + week) % 7;
+                c.Center(std::to_wstring(d), r, 10.5f, today ? C(0x24425E) : weekday == 0 || weekday == 6 ? dim : w, today ? 700 : 500);
             }
         });
     }
@@ -5621,7 +5842,7 @@ static LRESULT WidgetProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return TRUE;
         case WM_LBUTTONUP:
             if (h == W1.hwnd)
-                Open(L"msnweather:");
+                ToggleControl(PAGE_WEATHER, FROM_WEATHER);
             else
                 ToggleControl(PAGE_CALENDAR, B_CLOCK);
             return 0;
@@ -7429,6 +7650,7 @@ static unsigned PageParts(int page) {
             return 1 << PART_SOUND;
         case PAGE_BATTERY:
         case PAGE_CALENDAR:
+        case PAGE_WEATHER:
             return 0;
     }
     return 1 << PART_WIFI | 1 << PART_BT | 1 << PART_AIR | 1 << PART_QUIET | 1 << PART_BRIGHT | 1 << PART_MEDIA;
@@ -7698,7 +7920,7 @@ static void Publish(unsigned news) {
         PaintWidgets();
     if (!Q.p.Open())
         return;
-    unsigned shown = Q.page == PAGE_CALENDAR  ? NEWS_DAY
+    unsigned shown = Q.page == PAGE_CALENDAR || Q.page == PAGE_WEATHER ? NEWS_DAY
                      : Q.page == PAGE_BATTERY ? NEWS_POWER
                      : Q.page == PAGE_MAIN || Q.page == PAGE_SOUND ? NEWS_VOLUME
                                                                    : 0;
@@ -7756,6 +7978,7 @@ static LRESULT CALLBACK ControlMouseHook(int code, WPARAM w, LPARAM l) {
         if (B.win.hwnd && WindowFromPoint(pt) == B.win.hwnd)
             for (int i : {B_NET, B_BT, B_BATTERY, B_VOLUME, B_CONTROL, B_CLOCK})
                 icon |= Inside(B.hit[i], (pt.x - g_mon.left) / g_scale, 1);
+        icon |= Q.from == FROM_WEATHER && W1.hwnd && WindowFromPoint(pt) == W1.hwnd;  // o widget também
         if (!PtInRect(&b, pt) && !icon && !(P.win.hwnd && PtInRect(&P.rc, pt)))
             RunLater(CloseControl);
     }
@@ -7768,6 +7991,8 @@ static int DaysIn(int y, int m) {
 }
 
 static SIZE_T Rows(size_t n, size_t max) { return std::min(n, max); }
+
+static D2D1_SIZE_F WeatherSize();
 
 static D2D1_SIZE_F PageSize() {
     switch (Q.page) {
@@ -7785,6 +8010,8 @@ static D2D1_SIZE_F PageSize() {
             return {296, 56 + 92 + 52};
         case PAGE_CALENDAR:
             return {296, 372};
+        case PAGE_WEATHER:
+            return WeatherSize();
     }
     return {332, Y.bright >= 0 ? 464.f : 392.f};
 }
@@ -7794,6 +8021,10 @@ static void PlaceControl() {
     float x = Q.from >= 0 && B.win.hwnd ? (B.hit[Q.from].left + B.hit[Q.from].right) / 2 : (g_mon.right - g_mon.left) / g_scale;
     x = std::min(x - s.width / 2, (g_mon.right - g_mon.left) / g_scale - s.width - 10);
     int px = g_mon.left + (int)(x * g_scale), py = g_mon.top + (int)(((B.win.hwnd ? S.barHeight : 0) + 8) * g_scale);
+    if (Q.from == FROM_WEATHER) {  // ao lado do widget, alinhado ao topo dele
+        px = g_mon.right - (int)((kWidget + 18) * g_scale) - (int)((s.width + 10) * g_scale);
+        py = g_mon.top + (int)((S.barHeight + 20) * g_scale);
+    }
     if (Q.p.Open() && (Q.p.w != s.width || Q.p.h != s.height || Q.p.x != px))
         Q.p.Place(s.width, s.height, px, py);
     else if (!Q.p.Open())
@@ -8254,6 +8485,52 @@ static void PaintBattery(Canvas& c) {
 
 
 
+static D2D1_SIZE_F WeatherSize() {
+    Weather v;
+    {
+        std::lock_guard l(g_weatherLock);
+        v = g_weather;
+    }
+    size_t n = NextDays(v).size();
+    return {332, !v.ok ? 134.f : 152 + n * 32.f};
+}
+
+static void PaintWeather(Canvas& c) {
+    Panel& p = Q.p;
+    Weather v;
+    {
+        std::lock_guard l(g_weatherLock);
+        v = g_weather;
+    }
+    std::wstring name = !v.city.empty() ? v.city : !S.city.empty() ? S.city : Tr(L"Clima", L"Weather");
+    c.Text(name, {18, 12, p.w - 18, 36}, 15, T.text, 700);
+    if (!v.ok) {
+        c.Text(Tr(L"Sem previsão no momento", L"No forecast right now"), {18, 44, p.w - 18, 68}, 13, T.dim);
+    } else {
+        const auto days = NextDays(v);
+        SYSTEMTIME now;
+        GetLocalTime(&now);
+        c.Text(Degrees(v.temp), {17, 38, 120, 90}, 40, T.text, 300);
+        DrawWeatherIcon(c, p.w - 40, 42, v.code, v.day, !T.dark);
+        c.Right(WeatherText(v.code, v.day), {110, 44, p.w - 48, 64}, 13, T.text, 600);
+        if (!days.empty() && DayKey(days[0].date) == DayKey(now))
+            c.Right(std::wstring(Tr(L"Máx ", L"H ")) + Degrees(days[0].max) + Tr(L"  Mín ", L"  L ") + Degrees(days[0].min),
+                    {110, 66, p.w - 18, 86}, 12, T.dim);
+        c.HLine(14, p.w - 14, 96, T.line);
+        float y = 102;
+        for (auto& d : days) {
+            std::wstring label = DayKey(d.date) == DayKey(now) ? std::wstring(Tr(L"Hoje", L"Today")) : Replace(DateText(d.date, L"ddd", L"ddd", L"ddd"), L".", L"");
+            c.Text(label, {18, y, 68, y + 32}, 13, T.text, 500);
+            DrawWeatherIcon(c, 70, y + 5, d.code, true, !T.dark);
+            c.Text(WeatherText(d.code, true), {100, y, p.w - 94, y + 32}, 12, T.dim);
+            c.Right(Degrees(d.min), {p.w - 94, y, p.w - 56, y + 32}, 13, T.dim);
+            c.Right(Degrees(d.max), {p.w - 56, y, p.w - 18, y + 32}, 13, T.text, 600);
+            y += 32;
+        }
+    }
+    PageLink(c, Tr(L"Abrir o app Clima…", L"Open the Weather app…"), L"msnweather:");
+}
+
 static void PaintCalendar(Canvas& c) {
     Panel& p = Q.p;
     SYSTEMTIME now;
@@ -8282,9 +8559,10 @@ static void PaintCalendar(Canvas& c) {
         });
     }
     const float x0 = 14, cw = (p.w - 28) / 7, y0 = 126, rh = 31;
+    const int week = FirstWeekday();
     for (int i = 0; i < 7; i++)
-        c.Center(WeekdayLetter(i), {x0 + i * cw, 104, x0 + (i + 1) * cw, 124}, 11, T.dim, 600);
-    int off = first.wDayOfWeek, n = DaysIn(first.wYear, first.wMonth), prev = DaysIn(first.wMonth == 1 ? first.wYear - 1 : first.wYear, (first.wMonth + 10) % 12 + 1);
+        c.Center(WeekdayLetter((i + week) % 7), {x0 + i * cw, 104, x0 + (i + 1) * cw, 124}, 11, T.dim, 600);
+    int off = (first.wDayOfWeek - week + 7) % 7, n = DaysIn(first.wYear, first.wMonth), prev = DaysIn(first.wMonth == 1 ? first.wYear - 1 : first.wYear, (first.wMonth + 10) % 12 + 1);
     for (int i = 0; i < 42; i++) {
         int d = i - off + 1;
         bool in = d >= 1 && d <= n, today = in && !Q.month && d == now.wDay;
@@ -8292,7 +8570,8 @@ static void PaintCalendar(Canvas& c) {
         Rect r{x0 + column * cw, y0 + row * rh, x0 + (column + 1) * cw, y0 + (row + 1) * rh};
         if (today)
             c.Dot((r.left + r.right) / 2, (r.top + r.bottom) / 2, 13.5f, C(0xFF3B30));
-        auto col = today ? C(0xFFFFFF) : !in ? D2D1_COLOR_F{T.text.r, T.text.g, T.text.b, .25f} : i % 7 == 0 || i % 7 == 6 ? T.dim : T.text;
+        int weekday = (i + week) % 7;
+        auto col = today ? C(0xFFFFFF) : !in ? D2D1_COLOR_F{T.text.r, T.text.g, T.text.b, .25f} : weekday == 0 || weekday == 6 ? T.dim : T.text;
         c.Center(std::to_wstring(in ? d : d < 1 ? prev + d : d - n), {r.left, r.top - 1, r.right, r.bottom}, 13, col, today ? 700 : 400);
     }
     c.HLine(14, p.w - 14, p.h - 45, T.line);
@@ -8331,6 +8610,8 @@ static void ToggleControl(int page, int from) {
                 return PaintBattery(c);
             case PAGE_CALENDAR:
                 return PaintCalendar(c);
+            case PAGE_WEATHER:
+                return PaintWeather(c);
         }
         PaintMain(c);
     };
@@ -10064,6 +10345,8 @@ struct Hit {
     std::wstring title, kind, target;
     PCWSTR glyph = nullptr;
     std::shared_ptr<IconImage> icon;
+    std::wstring copy;       // contas e conversões: o que Enter copia
+    PCWSTR group = nullptr;  // o título do grupo, quando não é o de costume
 };
 struct IconMsg {
     AppPtr app;
@@ -10109,6 +10392,7 @@ constexpr float kStartW = 668, kStartMin = 560, kStartMax = 860, kCell = 104, kC
 
 static bool StartOpen() { return N.p.Open(); }
 static HWND StartWindow() { return N.p.win.hwnd; }
+static void LaunchApp(const AppPtr& a, PCWSTR verb = nullptr);
 
 // Os widgets saem de cena enquanto um painel ocupa o lugar deles.
 static void UpdateWidgetVisibility() {
@@ -10451,6 +10735,429 @@ static int Score(const std::wstring& name, const std::wstring& q) {
     return name.find(L" " + q) != name.npos ? 2 : 1;
 }
 
+static std::wstring Trim(const std::wstring& s) {
+    size_t a = s.find_first_not_of(L" \t\u00a0"), b = s.find_last_not_of(L" \t\u00a0");
+    return a == s.npos ? L"" : s.substr(a, b - a + 1);
+}
+
+// As iniciais das palavras do nome. "PowerPoint" são duas: "pp".
+static std::wstring Initials(const std::wstring& name, bool skipSmall) {
+    std::wstring r, word;
+    auto end = [&] {
+        if (word.empty())
+            return;
+        std::wstring w = Fold(word);
+        bool small = false;
+        for (PCWSTR s : {L"de", L"da", L"do", L"das", L"dos", L"e", L"para", L"of", L"the", L"and", L"for"})
+            small |= w == s;
+        if (!w.empty() && !(skipSmall && small))
+            r += w[0];
+        word.clear();
+    };
+    for (WCHAR c : name.substr(0, 128)) {
+        if (!IsCharAlphaNumericW(c)) {
+            end();
+            continue;
+        }
+        if (!word.empty() && IsCharUpperW(c) && IsCharLowerW(word.back()))
+            end();
+        word += c;
+    }
+    end();
+    return r;
+}
+
+static bool Acronym(const std::wstring& name, const std::wstring& q) {
+    return q.size() >= 2 && q.find(L' ') == q.npos && (Initials(name, false).starts_with(q) || Initials(name, true).starts_with(q));
+}
+
+// `q` é o começo de alguma palavra de `name`, com uma ou duas letras erradas? Conta como um
+// erro a letra a mais, a menos, trocada ou em ordem invertida. A primeira precisa estar certa
+// (ou invertida com a segunda), para palavras curtas não casarem com qualquer coisa.
+static bool Typo(const std::wstring& name, const std::wstring& q) {
+    size_t n = q.size();
+    size_t allowed = n < 4 ? 0 : n < 8 ? 1 : 2;
+    if (!allowed || n > 32)
+        return false;
+    for (size_t at = 0; at < name.size(); at = name.find(L' ', at), at = at == name.npos ? at : at + 1) {
+        std::wstring w = name.substr(at, n + allowed);
+        if (w.empty() || (w[0] != q[0] && !(w.size() > 1 && w[0] == q[1] && w[1] == q[0])))
+            continue;
+        std::vector<size_t> two(w.size() + 1), one(w.size() + 1), row(w.size() + 1);
+        for (size_t j = 0; j <= w.size(); j++)
+            one[j] = j;
+        for (size_t i = 1; i <= n; i++) {
+            row[0] = i;
+            for (size_t j = 1; j <= w.size(); j++) {
+                row[j] = std::min({one[j] + 1, row[j - 1] + 1, one[j - 1] + (q[i - 1] != w[j - 1])});
+                if (i > 1 && j > 1 && q[i - 1] == w[j - 2] && q[i - 2] == w[j - 1])
+                    row[j] = std::min(row[j], two[j - 2] + 1);
+            }
+            two.swap(one);
+            one.swap(row);
+        }
+        // O resto da palavra, que ainda não foi digitado, não conta como erro.
+        if (*std::min_element(one.begin(), one.end()) <= allowed)
+            return true;
+    }
+    return false;
+}
+
+// Quanto um nome combina com o digitado: 8 igual, 6 no começo, 4 no começo de uma palavra,
+// 3 pela sigla, 2 no meio, 0 nada. Os erros de digitação (1) só entram quando nada combina.
+static int Match(const std::wstring& find, const std::wstring& name, const std::wstring& q) {
+    int level = Score(find, q) * 2;
+    return level < 3 && Acronym(name, q) ? 3 : level;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Busca: contas e conversões
+//
+// Feitas aqui mesmo, sem avaliar código e sem internet. O que passa dos limites (texto longo,
+// parênteses demais, número que não cabe, divisão por zero) simplesmente não tem resultado.
+
+constexpr size_t kMathLength = 120;
+constexpr int kMathDepth = 32;
+
+struct NumberFormat {
+    WCHAR decimal = L'.', group = L',';
+};
+
+static NumberFormat RegionNumbers() {
+    NumberFormat f;
+    WCHAR b[8]{};
+    if (GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SDECIMAL, b, 8) > 1)
+        f.decimal = b[0];
+    if (GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_STHOUSAND, b, 8) > 1)
+        f.group = b[0];
+    return f;
+}
+
+// Um número como a região escreve. Onde o decimal é a vírgula, um ponto que não separa grupos
+// de três também vale como decimal: é o do teclado numérico.
+static bool ParseNumber(const std::wstring& text, const NumberFormat& f, double& out) {
+    const WCHAR decimal = f.decimal == L',' ? L',' : L'.', other = decimal == L',' ? L'.' : L',';
+    size_t d = text.find(decimal);
+    std::wstring whole = text.substr(0, d), part = d == text.npos ? L"" : text.substr(d + 1);
+    if (part.find(decimal) != part.npos || part.find(other) != part.npos)
+        return false;
+    if (size_t at = whole.find(other); at != whole.npos) {
+        bool grouped = at >= 1 && at <= 3 && whole[0] != L'0';
+        for (size_t i = at; grouped && i < whole.size(); i += 4)
+            grouped = whole[i] == other && i + 4 <= whole.size() && whole.find(other, i + 1) >= std::min(i + 4, whole.size());
+        if (grouped) {
+            std::erase(whole, other);
+        } else if (decimal == L',' && d == text.npos && whole.find(other, at + 1) == whole.npos) {
+            part = whole.substr(at + 1);
+            whole.resize(at);
+        } else {
+            return false;
+        }
+    }
+    if (whole.empty() && part.empty())
+        return false;
+    double v = 0, scale = 1, rest = 0;
+    for (WCHAR c : whole)
+        v = v * 10 + (c - L'0');
+    for (WCHAR c : part.substr(0, 17))
+        rest = rest * 10 + (c - L'0'), scale *= 10;
+    out = v + rest / scale;
+    return std::isfinite(out);
+}
+
+// + - * / ^ % e parênteses, na ordem de sempre. Em "200 + 10%", a porcentagem é do que veio
+// antes; "50% de 80" é 40.
+struct MathParser {
+    const std::wstring& s;
+    NumberFormat f;
+    size_t i = 0;
+    int depth = 0, ops = 0;
+    bool ok = true;
+
+    struct Value {
+        double v;
+        bool percent;  // um número só, seguido de %
+    };
+
+    void Space() {
+        while (i < s.size() && (s[i] == L' ' || s[i] == L'\t' || s[i] == 0x00A0 || s[i] == 0x202F))
+            i++;
+    }
+    WCHAR Peek() {
+        Space();
+        return i < s.size() ? s[i] : 0;
+    }
+    bool Eat(WCHAR c) {
+        if (Peek() != c)
+            return false;
+        i++;
+        return true;
+    }
+    Value Fail() {
+        ok = false;
+        return {0, false};
+    }
+    Value Checked(double v) { return std::isfinite(v) ? Value{v, false} : Fail(); }
+
+    Value Sum() {
+        Value a = Product();
+        while (ok) {
+            bool plus = Eat(L'+');
+            if (!plus && !Eat(L'-') && !Eat(0x2212))
+                break;
+            Value b = Product();
+            ops++;
+            double d = b.percent ? a.v * b.v : b.v;
+            a = Checked(plus ? a.v + d : a.v - d);
+        }
+        return a;
+    }
+    // O "x" só vale como vezes entre dois números.
+    bool Times() {
+        if (Eat(L'*') || Eat(0x00D7) || Eat(0x00B7))
+            return true;
+        WCHAR c = Peek();
+        if (c != L'x' && c != L'X')
+            return false;
+        size_t at = i++;
+        WCHAR next = Peek();
+        if ((next >= L'0' && next <= L'9') || next == L'(' || next == L'-')
+            return true;
+        i = at;
+        return false;
+    }
+    Value Product() {
+        Value a = Factor();
+        while (ok) {
+            bool times = Times();
+            if (!times && a.percent && Peek() && (!s.compare(i, 3, L"de ") || !s.compare(i, 3, L"of "))) {
+                i += 3;
+                times = true;
+            }
+            bool over = !times && (Eat(L'/') || Eat(0x00F7));
+            if (!times && !over)
+                break;
+            Value b = Factor();
+            ops++;
+            if (over && b.v == 0)
+                return Fail();
+            a = Checked(times ? a.v * b.v : a.v / b.v);
+        }
+        return a;
+    }
+    Value Factor() {
+        if (!ok || depth >= kMathDepth)
+            return Fail();
+        depth++;
+        Value r;
+        if (Eat(L'-') || Eat(0x2212)) {
+            r = Factor();
+            r.v = -r.v;
+        } else if (Eat(L'+')) {
+            r = Factor();
+        } else {
+            r = Primary();
+            while (ok && Eat(L'%'))
+                r = {r.v / 100, true}, ops++;
+            if (ok && Eat(L'^')) {
+                Value e = Factor();
+                ops++;
+                r = Checked(pow(r.v, e.v));
+            }
+        }
+        depth--;
+        return r;
+    }
+    Value Primary() {
+        if (Eat(L'(')) {
+            Value a = Sum();
+            if (!Eat(L')'))
+                return Fail();
+            return {a.v, false};
+        }
+        Space();
+        size_t start = i;
+        while (i < s.size() && ((s[i] >= L'0' && s[i] <= L'9') || s[i] == L'.' || s[i] == L','))
+            i++;
+        double v = 0;
+        if (i == start || !ParseNumber(s.substr(start, i - start), f, v))
+            return Fail();
+        return {v, false};
+    }
+};
+
+// `ops` diz quantas contas havia: um número sozinho tem zero.
+static bool Evaluate(const std::wstring& text, const NumberFormat& f, double& out, int& ops) {
+    if (text.empty() || text.size() > kMathLength)
+        return false;
+    MathParser p{text, f};
+    auto r = p.Sum();
+    p.Space();
+    out = r.v;
+    ops = p.ops;
+    return p.ok && p.i == text.size();
+}
+
+// `v` com até `digits` algarismos significativos, na escrita da região.
+static std::wstring NumberText(double v, int digits, const NumberFormat& f, bool grouped) {
+    if (v == 0)
+        return L"0";
+    WCHAR b[64];
+    double size = fabs(v);
+    bool huge = size >= 1e15 || size < 1e-9;  // em potência de dez
+    if (huge)
+        swprintf_s(b, L"%.*g", digits, v);
+    else
+        swprintf_s(b, L"%.*f", std::clamp(digits - 1 - (int)floor(log10(size)), 0, 15), v);
+    std::wstring s = b;
+    size_t dot = s.find_first_not_of(L"-0123456789");
+    if (huge) {
+        if (size_t e = s.find(L'e'); e != s.npos)  // "1e+020" vira "1e+20"
+            while (s.size() > e + 4 && s[e + 2] == L'0')
+                s.erase(e + 2, 1);
+        if (dot != s.npos && s[dot] != L'e')
+            s[dot] = f.decimal;
+        return s;
+    }
+    std::wstring part = dot == s.npos ? L"" : s.substr(dot + 1), whole = s.substr(0, dot);
+    part.resize(part.find_last_not_of(L'0') + 1);
+    if (grouped)
+        for (int i = (int)whole.size() - 3; i > (whole[0] == L'-'); i -= 3)
+            whole.insert((size_t)i, 1, f.group);
+    return part.empty() ? whole : whole + f.decimal + part;
+}
+
+// As unidades que a busca converte. `names`: como podem ser escritas, sem acentos.
+struct Unit {
+    int kind;  // só se converte dentro do mesmo tipo
+    double factor, offset;  // na unidade base: (valor + offset) * factor
+    PCWSTR pt, en, names;
+};
+
+static const Unit* FindUnit(const std::wstring& word) {
+    constexpr double kF = 5.0 / 9;
+    static const Unit units[] = {
+        // comprimento, em metros
+        {1, .001, 0, L"mm", L"mm", L"mm|milimetro|milimetros|millimeter|millimeters|millimetre|millimetres"},
+        {1, .01, 0, L"cm", L"cm", L"cm|centimetro|centimetros|centimeter|centimeters|centimetre|centimetres"},
+        {1, 1, 0, L"m", L"m", L"m|metro|metros|meter|meters|metre|metres"},
+        {1, 1000, 0, L"km", L"km", L"km|quilometro|quilometros|kilometro|kilometros|kilometer|kilometers|kilometre|kilometres"},
+        {1, .0254, 0, L"pol", L"in", L"in|pol|polegada|polegadas|inch|inches|\""},
+        {1, .3048, 0, L"pés", L"ft", L"ft|pe|pes|foot|feet"},
+        {1, .9144, 0, L"jardas", L"yd", L"yd|jarda|jardas|yard|yards"},
+        {1, 1609.344, 0, L"mi", L"mi", L"mi|milha|milhas|mile|miles"},
+        // massa, em gramas
+        {2, .001, 0, L"mg", L"mg", L"mg|miligrama|miligramas|milligram|milligrams"},
+        {2, 1, 0, L"g", L"g", L"g|grama|gramas|gram|grams"},
+        {2, 1000, 0, L"kg", L"kg", L"kg|quilo|quilos|kilo|kilos|quilograma|quilogramas|kilogram|kilograms"},
+        {2, 1e6, 0, L"t", L"t", L"t|tonelada|toneladas|ton|tons|tonne|tonnes"},
+        {2, 28.349523125, 0, L"oz", L"oz", L"oz|onca|oncas|ounce|ounces"},
+        {2, 453.59237, 0, L"lb", L"lb", L"lb|lbs|libra|libras|pound|pounds"},
+        // temperatura, em kelvin
+        {3, 1, 273.15, L"°C", L"°C", L"c|°c|ºc|celsius|graus celsius|graus c"},
+        {3, kF, 459.67, L"°F", L"°F", L"f|°f|ºf|fahrenheit|graus fahrenheit|graus f"},
+        {3, 1, 0, L"K", L"K", L"k|kelvin"},
+        // volume, em litros
+        {4, .001, 0, L"ml", L"ml", L"ml|mililitro|mililitros|milliliter|milliliters|millilitre|millilitres"},
+        {4, 1, 0, L"L", L"L", L"l|litro|litros|liter|liters|litre|litres"},
+        {4, 1000, 0, L"m³", L"m³", L"m3|m³|metro cubico|metros cubicos|cubic meter|cubic meters"},
+        {4, 3.785411784, 0, L"gal", L"gal", L"gal|galao|galoes|gallon|gallons"},
+        {4, .0295735295625, 0, L"fl oz", L"fl oz", L"fl oz|floz"},
+        // área, em metros quadrados
+        {5, 1, 0, L"m²", L"m²", L"m2|m²|metro quadrado|metros quadrados|square meter|square meters"},
+        {5, 1e6, 0, L"km²", L"km²", L"km2|km²|quilometro quadrado|quilometros quadrados|square kilometer|square kilometers"},
+        {5, 1e4, 0, L"ha", L"ha", L"ha|hectare|hectares"},
+        {5, .09290304, 0, L"pés²", L"ft²", L"ft2|ft²|pe quadrado|pes quadrados|square foot|square feet"},
+        {5, 4046.8564224, 0, L"acres", L"acres", L"acre|acres"},
+        // velocidade, em metros por segundo
+        {6, 1 / 3.6, 0, L"km/h", L"km/h", L"km/h|kmh|kph|quilometros por hora|kilometers per hour"},
+        {6, .44704, 0, L"mph", L"mph", L"mph|mi/h|milhas por hora|miles per hour"},
+        {6, 1, 0, L"m/s", L"m/s", L"m/s|metros por segundo|meters per second"},
+        {6, 1852 / 3600.0, 0, L"nós", L"kn", L"kn|kt|nos|knot|knots"},
+        // tempo, em segundos
+        {7, 1, 0, L"s", L"s", L"s|seg|segundo|segundos|sec|secs|second|seconds"},
+        {7, 60, 0, L"min", L"min", L"min|mins|minuto|minutos|minute|minutes"},
+        {7, 3600, 0, L"h", L"h", L"h|hr|hrs|hora|horas|hour|hours"},
+        {7, 86400, 0, L"dias", L"days", L"d|dia|dias|day|days"},
+        {7, 604800, 0, L"semanas", L"weeks", L"semana|semanas|week|weeks"},
+        // dados, em bytes, de 1024 em 1024 como no Windows
+        {8, 1, 0, L"B", L"B", L"b|byte|bytes"},
+        {8, 1024., 0, L"KB", L"KB", L"kb"},
+        {8, 1048576., 0, L"MB", L"MB", L"mb"},
+        {8, 1073741824., 0, L"GB", L"GB", L"gb"},
+        {8, 1099511627776., 0, L"TB", L"TB", L"tb"},
+    };
+    if (word.empty() || word.size() > 24 || word.find(L'|') != word.npos)
+        return nullptr;
+    const std::wstring key = L"|" + word + L"|";
+    for (auto& u : units)
+        if ((L"|" + std::wstring(u.names) + L"|").find(key) != std::wstring::npos)
+            return &u;
+    return nullptr;
+}
+
+// O resultado de uma conta ou conversão.
+struct Answer {
+    std::wstring title, copy;  // o que se vê e o que vai para a área de transferência
+    bool conversion = false;
+};
+
+// "10 km em milhas", "5 kg in lb", "100 f -> c". `q` sem acentos e em minúsculas.
+static bool Convert(const std::wstring& q, const NumberFormat& f, Answer& a) {
+    for (std::wstring_view sep : {L" em ", L" in ", L" to ", L" para ", L" pra ", L"->", L"=", L"→"})
+        for (size_t at = q.find(sep); at != q.npos; at = q.find(sep, at + 1)) {
+            const Unit* to = FindUnit(Trim(q.substr(at + sep.size())));
+            if (!to)
+                continue;
+            std::wstring left = Trim(q.substr(0, at));
+            // Da esquerda para a direita: a primeira unidade achada é a mais comprida.
+            for (size_t i = 1; i < left.size(); i++) {
+                const Unit* from = FindUnit(Trim(left.substr(i)));
+                double v = 0;
+                int ops = 0;
+                if (!from || from->kind != to->kind || !Evaluate(Trim(left.substr(0, i)), f, v, ops))
+                    continue;
+                double r = (v + from->offset) * from->factor / to->factor - to->offset;
+                if (!std::isfinite(r))
+                    return false;
+                if (fabs(r) < 1e-9 && to->offset)
+                    r = 0;  // sobra do arredondamento nas temperaturas
+                a.title = NumberText(v, 12, f, true) + L" " + Tr(from->pt, from->en) + L" = " + NumberText(r, 7, f, true) + L" " + Tr(to->pt, to->en);
+                a.copy = NumberText(r, 7, f, false);
+                a.conversion = true;
+                return true;
+            }
+        }
+    return false;
+}
+
+// A conta ou conversão que o texto pede, se for uma.
+static bool Solve(const std::wstring& raw, Answer& a) {
+    std::wstring text = Trim(raw);
+    if (text.empty() || text.size() > kMathLength)
+        return false;
+    const NumberFormat f = RegionNumbers();
+    std::wstring q = Fold(text);
+    if (Convert(q, f, a))
+        return true;
+    if (q.back() == L'=') {  // "2+2="
+        q.pop_back();
+        text.pop_back();
+        q = Trim(q);
+        text = Trim(text);
+    }
+    double v = 0;
+    int ops = 0;
+    if (!Evaluate(q, f, v, ops) || !ops)
+        return false;
+    std::wstring result = NumberText(v, 12, f, true);
+    a.copy = NumberText(v, 12, f, false);
+    // Uma conta comprida não cabe na linha: fica só o resultado.
+    a.title = text.size() + result.size() > 40 ? L"= " + result : text + L" = " + result;
+    a.conversion = false;
+    return true;
+}
+
 // Prepara uma busca no índice do Windows. Os endereços "search-ms:" fariam o mesmo, mas
 // fora do Explorador a leitura deles falha.
 static HRESULT SearchFolder(const std::wstring& query, const std::wstring& where, com_ptr<ISearchFolderItemFactory>& folder) {
@@ -10500,19 +11207,53 @@ static void Search() {
         N.sel = -1;
         return;
     }
+    // Por ordem: quanto o nome combina; apps antes de ajustes; os apps mais usados primeiro.
+    const auto uses = AppUses();
     std::vector<std::pair<int, Hit>> found;
-    for (auto& a : N.apps)
-        if (int s = Score(a->find, q))
-            found.push_back({s * 10 + 5 + (a->find.starts_with(L"uninstall") || a->find.starts_with(L"desinstalar") ? -20 : 0), Hit{a, a->name, L"App", a->parse}});
+    bool strong = false;  // algo já combina bem: não há por que adivinhar erros
+    auto app = [&](const AppPtr& a, int level) {
+        if (!level)
+            return;
+        strong |= level >= 3;
+        auto n = uses.find(a->key);
+        bool uninstall = a->find.starts_with(L"uninstall") || a->find.starts_with(L"desinstalar");
+        found.push_back({level * 1000 + 500 + (n == uses.end() ? 0 : std::min(n->second, 499)) - (uninstall ? 4000 : 0),
+                         Hit{a, a->name, L"App", a->parse}});
+    };
+    auto page = [&](const auto& p, int level) {
+        if (!level)
+            return;
+        strong |= level >= 3;
+        found.push_back({level * 1000, Hit{nullptr, p.name, Tr(L"Ajustes", L"Settings"), p.uri, p.glyph}});
+    };
+    std::vector<int> levels;
+    for (auto& a : N.apps) {
+        levels.push_back(Match(a->find, a->name, q));
+        app(a, levels.back());
+    }
     for (auto& p : kPages) {
-        int s = Score(Fold(p.name), q);
-        if (!s && q.size() > 2 && (L" " + std::wstring(p.words)).find(L" " + q) != std::wstring::npos)
-            s = 1;
-        if (s)
-            found.push_back({s * 10, Hit{nullptr, p.name, Tr(L"Ajustes", L"Settings"), p.uri, p.glyph}});
+        int level = Match(Fold(p.name), p.name, q);
+        if (!level && q.size() > 2 && (L" " + std::wstring(p.words)).find(L" " + q) != std::wstring::npos)
+            level = 2;
+        levels.push_back(level);
+        page(p, level);
+    }
+    Answer answer;
+    const bool solved = Solve(raw, answer);
+    if (!strong && !solved) {
+        size_t i = 0;
+        for (auto& a : N.apps)
+            if (!levels[i++])
+                app(a, Typo(a->find, q));
+        for (auto& p : kPages)
+            if (!levels[i++])
+                page(p, Typo(Fold(p.name), q));
     }
     std::stable_sort(found.begin(), found.end(), [](auto& a, auto& b) { return a.first > b.first; });
-    for (size_t i = 0; i < found.size() && i < 7; i++)
+    if (solved)
+        N.hits.push_back({nullptr, answer.title, Tr(L"Copiar", L"Copy"), L"", answer.conversion ? L"\uE8AB" : L"\uE8EF", nullptr, answer.copy,
+                          answer.conversion ? Tr(L"Conversão", L"Conversion") : Tr(L"Conta", L"Calculation")});
+    for (size_t i = 0; i < found.size() && N.hits.size() < 7; i++)
         N.hits.push_back(found[i].second);
     N.sel = 0;
     if (q.size() < 2)
@@ -10554,11 +11295,25 @@ static std::vector<Hit> Results() {
     return v;
 }
 
+static void CopyTextToClipboard(const std::wstring& text);
+
+static void LaunchApp(const AppPtr& a, PCWSTR verb) {
+    CountUse(a->key);
+    Launch(a->parse, verb);
+}
+
 static void OpenHit(const Hit& h) {
+    if (!h.copy.empty()) {
+        CopyTextToClipboard(h.copy);
+        CloseStart();
+        return;
+    }
     if (h.kind == L"Web") {
         Launch(L"https://www.google.com/search?q=" + UrlEncode(N.q.s));
         return;
     }
+    if (h.app)
+        CountUse(h.app->key);
     Launch(h.target);
 }
 
@@ -10600,8 +11355,8 @@ static void AppMenu(AppPtr a) {
     bool dock = false;
     for (auto& i : D.items)
         dock |= i->key == a->key && i->pinned;
-    Menu m{{Tr(L"Abrir", L"Open"), L"", [a] { Launch(a->parse); }},
-           {Tr(L"Executar como Administrador", L"Run as Administrator"), L"", [a] { Launch(a->parse, L"runas"); }},
+    Menu m{{Tr(L"Abrir", L"Open"), L"", [a] { LaunchApp(a); }},
+           {Tr(L"Executar como Administrador", L"Run as Administrator"), L"", [a] { LaunchApp(a, L"runas"); }},
            {},
            {Tr(L"Manter no Iniciar", L"Keep in Start"), L"", [a, pinned] {
                 if (pinned)
@@ -10702,10 +11457,11 @@ static void CopyFileToClipboard(const std::wstring& path, bool cut) {
     SetClipboard({{CF_HDROP, GlobalCopy(drop.data(), drop.size())}, {RegisterClipboardFormatW(CFSTR_PREFERREDDROPEFFECT), GlobalCopy(&effect, sizeof effect)}});
 }
 
-static void CopyPathToClipboard(const std::wstring& path) {
-    std::wstring quoted = L"\"" + path + L"\"";
-    SetClipboard({{CF_UNICODETEXT, GlobalCopy(quoted.c_str(), (quoted.size() + 1) * sizeof(WCHAR))}});
+static void CopyTextToClipboard(const std::wstring& text) {
+    SetClipboard({{CF_UNICODETEXT, GlobalCopy(text.c_str(), (text.size() + 1) * sizeof(WCHAR))}});
 }
+
+static void CopyPathToClipboard(const std::wstring& path) { CopyTextToClipboard(L"\"" + path + L"\""); }
 
 static com_ptr<IShellItem> ItemOf(const std::wstring& path) {
     com_ptr<IShellItem> it;
@@ -10835,7 +11591,7 @@ static void AppCell(Canvas& c, const AppPtr& a, float x, float y, bool sel) {
     float t = 56, tx = x + (kCell - t) / 2;
     AppTile(c, a, {tx, y + 8, tx + t, y + 8 + t});
     c.Center(a->name, {x + 7, y + 67, x + kCell - 7, y + 88}, 12, T.text);
-    p.Add(r, [a] { Launch(a->parse); }, {}, [a] { AppMenu(a); });
+    p.Add(r, [a] { LaunchApp(a); }, {}, [a] { AppMenu(a); });
 }
 
 static void HitRow(Canvas& c, const Hit& h, Rect r, bool sel) {
@@ -10851,7 +11607,7 @@ static void HitRow(Canvas& c, const Hit& h, Rect r, bool sel) {
     else if (h.icon)
         DrawBitmap(c, *h.icon, {ic.left + 2, ic.top + 2, ic.right - 2, ic.bottom - 2});
     else if (h.glyph) {
-        c.Fill({ic.left + 1, ic.top + 1, ic.right - 1, ic.bottom - 1}, 7.5f, h.kind == L"Web" ? C(0x34C759) : C(0x8E8E93));
+        c.Fill({ic.left + 1, ic.top + 1, ic.right - 1, ic.bottom - 1}, 7.5f, !h.copy.empty() ? C(0xFF9500) : h.kind == L"Web" ? C(0x34C759) : C(0x8E8E93));
         c.Icon(h.glyph, ic, 15.5f, C(0xFFFFFF));
     }
     c.Text(h.title, {r.left + 52, r.top, r.right - 82, r.bottom - 1}, 14, col, 500);
@@ -10890,7 +11646,7 @@ static float PaintList(Canvas& c, float W, float top, float x0, bool searching, 
         auto v = Results();
         PCWSTR group = nullptr;
         for (size_t i = 0; i < v.size(); i++) {
-            PCWSTR g = i == 0 && v[i].kind != L"Web" ? Tr(L"Melhor Resultado", L"Top Hit") : i < N.hits.size() ? Tr(L"Apps e Ajustes", L"Apps & Settings") : v[i].kind == L"Web" ? L"Web" : Tr(L"Arquivos", L"Files");
+            PCWSTR g = v[i].group ? v[i].group : i == 0 && v[i].kind != L"Web" ? Tr(L"Melhor Resultado", L"Top Hit") : i < N.hits.size() ? Tr(L"Apps e Ajustes", L"Apps & Settings") : v[i].kind == L"Web" ? L"Web" : Tr(L"Arquivos", L"Files");
             if (!group || wcscmp(g, group)) {
                 c.Text(g, {30, y + 4, W, y + 28}, 12, T.dim, 600);
                 y += 30;
@@ -11097,7 +11853,7 @@ static void StartKey(UINT m, WPARAM w) {
                 if (searching && N.sel >= 0 && N.sel < n)
                     RunLater([h = Results()[(size_t)N.sel]] { OpenHit(h); });
                 else if (!searching && N.sel >= 0 && N.sel < n)
-                    RunLater([a = (N.all ? N.apps : N.pins)[(size_t)N.sel]] { Launch(a->parse); });
+                    RunLater([a = (N.all ? N.apps : N.pins)[(size_t)N.sel]] { LaunchApp(a); });
                 return;
             case VK_TAB:
                 if (!N.spot && !searching) {
@@ -11620,6 +12376,7 @@ static void CreateUi() {
     if (S.calendar)
         CreateWidget(W2, S.weather ? 1 : 0);
     PaintWidgets();
+    CheckSchedule();  // antes de a consulta do clima começar, para a resposta dela contar como mudança
     if (S.weather) {
         static std::wstring city;
         if (city != S.city) {
@@ -11638,7 +12395,6 @@ static void CreateUi() {
     UpdateStatus();
     CreateIsland();  // depois da barra, para ficar por cima dela
     ArmClock();
-    CheckSchedule();
     UpdateForeground();
 }
 
@@ -11685,6 +12441,14 @@ static void Rebuild() {
         CreateUi();
     } catch (const winrt::hresult_error& e) {
         OnGraphicsError(L"CreateUi", e.code());
+    }
+}
+
+// O calendário e a previsão abertos, depois de chegarem dados ou a região mudar.
+static void RepaintDates() {
+    if (Q.p.Open() && (Q.page == PAGE_CALENDAR || Q.page == PAGE_WEATHER)) {
+        PlaceControl();
+        Q.p.Paint();
     }
 }
 
@@ -11924,6 +12688,8 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         case WM_APP_WEATHER:
             PaintWidgets();
+            CheckSchedule();  // o pôr do sol pode ter acabado de chegar
+            RepaintDates();
             return 0;
         case WM_APP_REFRESH:
             RefreshDock();
@@ -11973,9 +12739,11 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             SetTimer(h, TIMER_REBUILD, 800, nullptr);
             return 0;
         case WM_SETTINGCHANGE:
-            if (l && !wcscmp((PCWSTR)l, L"intl"))  // formato de hora e de data
+            if (l && !wcscmp((PCWSTR)l, L"intl")) {  // formato de hora e de data, e a região
                 UpdateStatus(NEWS_CLOCK);
-            else if (l && !wcscmp((PCWSTR)l, L"ImmersiveColorSet") && T.dark != SystemDark()) {
+                PaintWidgets();
+                RepaintDates();
+            } else if (l && !wcscmp((PCWSTR)l, L"ImmersiveColorSet") && T.dark != SystemDark()) {
                 ApplyTheme();
                 if (S.wallpaper == L"bloom")
                     std::thread(ApplyLookWorker, -1, S.wallpaper).detach();
