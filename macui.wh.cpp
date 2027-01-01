@@ -7123,15 +7123,24 @@ static void CheckTrash(bool force) {
         return;
     std::thread([] {
         static ULONGLONG seen = 0;
+        static std::wstring watched;  // as pastas já mandadas para a thread da interface
         auto bins = g_calls.bins();
         ULONGLONG stamp = 1;
-        for (auto& b : bins)
+        std::wstring folders;
+        for (auto& b : bins) {
             stamp = stamp * 31 + b.changed;
-        auto* list = new std::vector<TrashBin>(std::move(bins));
-        if (!PostMessageW(g_ctl, WM_APP_BINS, 0, (LPARAM)list))
-            delete list;
-        SHQUERYRBINFO rb{sizeof rb};
+            if (b.watch)
+                folders += b.folder + L'|';
+        }
         bool asked = forced.exchange(false);
+        // A interface só é acordada quando há o que vigiar de novo.
+        if (asked || folders != watched) {
+            watched = folders;
+            auto* list = new std::vector<TrashBin>(std::move(bins));
+            if (!PostMessageW(g_ctl, WM_APP_BINS, 0, (LPARAM)list))
+                delete list;
+        }
+        SHQUERYRBINFO rb{sizeof rb};
         if ((asked || stamp != seen) && SUCCEEDED(SHQueryRecycleBinW(nullptr, &rb))) {
             seen = stamp;
             PostMessageW(g_ctl, WM_APP_TRASH, rb.i64NumItems > 0, 0);
