@@ -193,7 +193,8 @@ static int WantedDark() {
 
 static void ApplyLookWorker(int dark, std::wstring wp) {
     std::lock_guard lock(g_lookLock);
-    if (g_stopping)
+    // Com um tema de contraste, o modo e o papel de parede são os dele: nada é trocado.
+    if (g_stopping || ContrastOn())
         return;
     bool changed = false;
     if (dark >= 0) {

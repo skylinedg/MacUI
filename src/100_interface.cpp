@@ -18,9 +18,11 @@ struct Settings {
 } S;
 
 struct Theme {
-    bool dark = false;
+    bool dark = false;    // o vidro é escuro (com contraste: o fundo do tema é escuro)
+    bool system = false;  // o modo do Windows
     winrt::Windows::UI::Color bar, dock, menu, about, panel, widget;
     D2D1_COLOR_F text, dim, hover, line;
+    D2D1_COLOR_F gray;  // o que está desligado ou não pode ser clicado
     D2D1_COLOR_F tile, tileHot, off, edge;  // blocos e bordas dos painéis
 } T;
 
@@ -131,9 +133,26 @@ static std::wstring RegStringLM(PCWSTR key, PCWSTR name) {
     return b;
 }
 
+static winrt::Windows::UI::Color Opaque(UINT32 rgb) {
+    return {255, (uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb};
+}
+
 static void LoadTheme() {
-    T.dark = SystemDark();
+    T.system = SystemDark();
     LoadAccent();
+    LoadContrast();
+    if (g_hc.on) {
+        // Um fundo opaco no lugar do vidro. Não há tons: o texto secundário é o texto, e o que
+        // seria um bloco mais claro vira contorno (veja Canvas::Plate).
+        const UINT32 back = g_hc.window;
+        T.dark = Luminance(back) < .18f;
+        T.bar = T.dock = T.menu = T.about = T.panel = T.widget = Opaque(back);
+        T.text = T.dim = T.line = T.edge = C(g_hc.text);
+        T.gray = C(g_hc.gray);
+        T.hover = T.tile = T.tileHot = T.off = C(back, 0);
+        return;
+    }
+    T.dark = T.system;
     if (T.dark) {
         T.bar = {150, 20, 22, 28};
         T.dock = {120, 38, 42, 52};
@@ -165,6 +184,7 @@ static void LoadTheme() {
         T.off = C(0x10131A, .11f);
         T.edge = C(0xFFFFFF, .75f);
     }
+    T.gray = T.dim;
 }
 
 ////////////////////////////////////////////////////////////////////////////////

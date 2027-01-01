@@ -172,13 +172,17 @@ static void IslandText(Canvas& c, const std::wstring& s, Rect r, float size, D2D
     c.dc->DrawTextLayout({r.left, r.top}, l.get(), c.Brush(col).get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
 }
 
+// A ilha é preta, e o que vai nela é branco em vários tons. Com um tema de contraste ela é da
+// cor de fundo do sistema: os textos passam à cor do texto, e os blocos, a contornos.
+static D2D1_COLOR_F Lit(float a) { return Ink(C(0xFFFFFF, a)); }
+
 static void IslandArt(Canvas& c, Rect r, float radius) {
     if (g_track.art) {
         c.Clip(r, radius, [&] { DrawBitmap(c, *g_track.art, r, true); });
         return;
     }
-    c.Fill(r, radius, C(0xFFFFFF, .14f));
-    c.Icon(L"\uE8D6", r, (r.right - r.left) * .5f, C(0xFFFFFF, .8f));
+    c.Plate(r, radius, C(0xFFFFFF, .14f));
+    c.Icon(L"\uE8D6", r, (r.right - r.left) * .5f, Lit(.8f));
 }
 
 // Onde a onda fica em cada estado, em DIP dentro do conteúdo.
@@ -248,21 +252,21 @@ static void NoteIcon(Canvas& c, const NoteCard& n, Rect r) {
             return;
         }
     float x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2, radius = (r.right - r.left) / 2;
-    c.Dot(x, y, radius, C(0xFFFFFF, .14f));
-    c.Icon(L"\uEA8F", r, radius, C(0xFFFFFF, .92f));
+    c.Disc(x, y, radius, C(0xFFFFFF, .14f));
+    c.Icon(L"\uEA8F", r, radius, Lit(.92f));
 }
 
 // O botão de dispensar. Vem antes da área que abre o app, para vencer no clique.
 static void NoteClose(Canvas& c, float x, float y, uint32_t id) {
     bool hot = I.hot == (int)I.regs.size();
-    c.Dot(x, y, 10, C(0xFFFFFF, hot ? .30f : .12f));
-    c.Icon(L"\uE711", {x - 10, y - 10, x + 10, y + 10}, 9, C(0xFFFFFF, hot ? .96f : .70f));
+    c.Disc(x, y, 10, C(0xFFFFFF, hot ? .30f : .12f), hot);
+    c.Icon(L"\uE711", {x - 10, y - 10, x + 10, y + 10}, 9, hot && g_hc.on ? OnAccent() : Lit(hot ? .96f : .70f));
     I.regs.push_back({{x - 12, y - 12, x + 12, y + 12}, [id] { NoteDismiss(id); }, {}, {}});
 }
 
 static void DrawNotes(Canvas& c, const IslandEvent& e, D2D1_SIZE_F size) {
     const float W = size.width, H = size.height;
-    const D2D1_COLOR_F white = C(0xFFFFFF, .96f), soft = C(0xFFFFFF, .62f);
+    const D2D1_COLOR_F white = Lit(.96f), soft = Lit(.62f);
     if (NoteAlone(e.cards)) {
         const NoteCard& n = *e.cards.front();
         NoteText w = NoteWords(n, (int)e.cards.size());
@@ -276,7 +280,7 @@ static void DrawNotes(Canvas& c, const IslandEvent& e, D2D1_SIZE_F size) {
         } else {
             IslandText(c, w.head, {62, 8, W - 40, 26}, 11.5f, soft, 600);
             IslandText(c, w.title, {62, 26, W - 16, 46}, 13.5f, white, 600);
-            IslandText(c, w.text, {62, 47, W - 14, H - 6}, 12.5f, C(0xFFFFFF, .74f), 400, true);
+            IslandText(c, w.text, {62, 47, W - 14, H - 6}, 12.5f, Lit(.74f), 400, true);
         }
         NoteClose(c, W - 22, 20, n.id);
         I.regs.push_back({{0, 0, W, H}, [id = n.id] { NoteOpen(id); }, {}, {}});
@@ -291,14 +295,14 @@ static void DrawNotes(Canvas& c, const IslandEvent& e, D2D1_SIZE_F size) {
         NoteText w = NoteWords(*r.card, r.same);
         // O botão de dispensar e a linha, nesta ordem.
         if (I.hot == (int)I.regs.size() || I.hot == (int)I.regs.size() + 1)
-            c.Fill({8, y, W - 8, y + 40}, 12, C(0xFFFFFF, .10f));
+            c.Plate({8, y, W - 8, y + 40}, 12, C(0xFFFFFF, .10f), true);
         NoteClose(c, W - 24, y + 20, r.card->id);
         I.regs.push_back({{8, y, W - 8, y + 40}, [id = r.card->id] { NoteOpen(id); }, {}, {}});
         NoteIcon(c, *r.card, {16, y + 8, 40, y + 32});
         float right = W - 42;
         if (r.same > 1 && !NoteBare(*r.card)) {
             Rect pill{right - 24, y + 4, right - 2, y + 20};
-            c.Fill(pill, 8, C(0xFFFFFF, .18f));
+            c.Plate(pill, 8, C(0xFFFFFF, .18f));
             c.Center(std::to_wstring(r.same), {pill.left, pill.top - 1, pill.right, pill.bottom}, 11, white, 600);
             right = pill.left - 4;
         }
@@ -320,23 +324,31 @@ static void DrawNotes(Canvas& c, const IslandEvent& e, D2D1_SIZE_F size) {
 // Uma pergunta: o que vai acontecer, escrito por inteiro, e dois botões.
 static void DrawPrompt(Canvas& c, const IslandEvent& e, D2D1_SIZE_F size) {
     const float W = size.width, H = size.height;
-    const D2D1_COLOR_F white = C(0xFFFFFF, .96f);
-    c.Dot(31, 27, 15, C(0xFFFFFF, .14f));
+    const D2D1_COLOR_F white = Lit(.96f);
+    c.Disc(31, 27, 15, C(0xFFFFFF, .14f));
     c.Icon(e.glyph, {16, 12, 46, 42}, 15, white);
     IslandText(c, e.title, {56, 15, W - 16, 40}, 14, white, 600);
     // 18,2 e não 18: assim nenhuma letra cai no meio de um pixel a 150%, onde o arredondamento varia.
-    IslandText(c, e.text, {18.2f, 48, W - 17.8f, H - 46}, 12.5f, C(0xFFFFFF, .74f), 400, true);
-    auto button = [&](float right, PCWSTR label, D2D1_COLOR_F fill, const std::function<void()>& click) {
+    IslandText(c, e.text, {18.2f, 48, W - 17.8f, H - 46}, 12.5f, Lit(.74f), 400, true);
+    // `main`: o botão que faz o que a pergunta propõe, na cor de destaque.
+    auto button = [&](float right, PCWSTR label, bool main, const std::function<void()>& click) {
         Rect r{right - TextWidth(label, 12.5f, 600) - 30, H - 42, right, H - 14};
-        c.Fill(r, 14, fill);
-        if (I.hot == (int)I.regs.size())
-            c.Fill(r, 14, C(0xFFFFFF, .14f));
-        c.Center(label, {r.left, r.top - 1, r.right, r.bottom}, 12.5f, white, 600);
+        if (main)
+            c.Fill(r, 14, C(AccentColor()));
+        else
+            c.Plate(r, 14, C(0xFFFFFF, .17f));
+        if (I.hot == (int)I.regs.size()) {
+            if (g_hc.on)
+                c.Plate(r, 14, {}, !main);
+            else
+                c.Fill(r, 14, C(0xFFFFFF, .14f));
+        }
+        c.Center(label, {r.left, r.top - 1, r.right, r.bottom}, 12.5f, main && g_hc.on ? OnAccent() : white, 600);
         I.regs.push_back({r, click, {}, {}});
         return r.left - 8;
     };
-    float left = button(W - 14, e.ok, C(AccentColor()), e.act);
-    button(left, e.no, C(0xFFFFFF, .17f), e.refuse);
+    float left = button(W - 14, e.ok, true, e.act);
+    button(left, e.no, false, e.refuse);
 }
 
 static D2D1_SIZE_F IslandSize(IslandView v) {
@@ -365,13 +377,13 @@ static void NoticeBattery(const std::vector<std::pair<GUID, int>>& found);
 // Um aviso do sistema: ícone, duas linhas e, à direita, a bateria ou um botão.
 static void DrawNotice(Canvas& c, const IslandEvent& e, D2D1_SIZE_F size) {
     const float W = size.width, H = size.height, mid = H / 2;
-    const D2D1_COLOR_F white = C(0xFFFFFF, .96f), soft = C(0xFFFFFF, .62f), red = C(0xFF453A);
-    c.Dot(31, mid, 17, e.warn ? C(0xFF453A, .24f) : C(0xFFFFFF, .14f));
+    const D2D1_COLOR_F white = Lit(.96f), soft = Lit(.62f), red = Ink(C(0xFF453A));
+    c.Disc(31, mid, 17, e.warn ? C(0xFF453A, .24f) : C(0xFFFFFF, .14f));
     c.Icon(e.glyph, {14, mid - 17, 48, mid + 17}, 17, e.warn ? red : e.dim ? soft : white);
     float right = W - 16;
     if (e.act) {
         Rect r{W - 72, mid - 13, W - 15, mid + 13};
-        c.Fill(r, 13, C(0xFFFFFF, I.hot == (int)I.regs.size() ? .30f : .17f));
+        c.Plate(r, 13, C(0xFFFFFF, I.hot == (int)I.regs.size() ? .30f : .17f), I.hot == (int)I.regs.size());
         c.Center(Tr(L"Abrir", L"Open"), {r.left, r.top - 1, r.right, r.bottom}, 12.5f, white, 600);
         I.regs.push_back({r, e.act, {}, {}});
         right = r.left - 8;
@@ -390,7 +402,7 @@ static void DrawNotice(Canvas& c, const IslandEvent& e, D2D1_SIZE_F size) {
 
 static void DrawIsland(Canvas& c, IslandView v, D2D1_SIZE_F size) {
     const float W = size.width, H = size.height;
-    const D2D1_COLOR_F white = C(0xFFFFFF, .96f), soft = C(0xFFFFFF, .62f);
+    const D2D1_COLOR_F white = Lit(.96f), soft = Lit(.62f);
     auto add = [&](Rect r, std::function<void()> click, std::function<void(float)> drag = {}) {
         I.regs.push_back({r, std::move(click), std::move(drag), {}});
     };
@@ -408,7 +420,7 @@ static void DrawIsland(Canvas& c, IslandView v, D2D1_SIZE_F size) {
         int level = bright ? g_brightShown : B.muted ? 0 : std::max(0, B.volume);
         c.Icon(bright ? L"\uE706" : VolumeGlyph(), {14, 0, 46, H}, 20, white);
         Rect r{56, H / 2 - 3, W - 70, H / 2 + 3};
-        c.Fill(r, 3, C(0xFFFFFF, .24f));
+        c.Plate(r, 3, C(0xFFFFFF, .24f));
         if (level)
             c.Fill({r.left, r.top, r.left + std::max(6.f, (r.right - r.left) * level / 100), r.bottom}, 3, white);
         bool muted = !bright && (B.muted || B.volume < 0);
@@ -424,9 +436,10 @@ static void DrawIsland(Canvas& c, IslandView v, D2D1_SIZE_F size) {
         for (int i = 0; i < 3; i++) {
             float cx = W / 2 + (i - 1) * 64.f, cy = 106;
             Rect r{cx - 24, cy - 20, cx + 24, cy + 20};
-            if (I.hot == (int)I.regs.size())
-                c.Dot(cx, cy, 20, C(0xFFFFFF, .14f));
-            c.Icon(glyphs[i], r, i == 1 ? 24.f : 19.f, white);
+            const bool over = I.hot == (int)I.regs.size();
+            if (over)
+                c.Disc(cx, cy, 20, C(0xFFFFFF, .14f), true);
+            c.Icon(glyphs[i], r, i == 1 ? 24.f : 19.f, over && g_hc.on ? OnAccent() : white);
             add(r, [i] {
                 if (i == 1) {  // mostra na hora; a confirmação vem com o aviso do Windows
                     g_island.Media(true, !g_island.playing, GetTickCount64());
@@ -505,7 +518,8 @@ static void IslandPaint(IslandView v) {
     l.hasBars = bars;
     float bw = std::max(1.f, floorf(2.4f * g_scale)), step = (area.right - area.left - 2.4f) / (kBars - 1) * g_scale;
     float bh = (area.bottom - area.top) * g_scale;
-    auto brush = G->comp.CreateColorBrush({255, (BYTE)(g_track.tint.r * 255), (BYTE)(g_track.tint.g * 255), (BYTE)(g_track.tint.b * 255)});
+    const D2D1_COLOR_F tint = Ink(g_track.tint);
+    auto brush = G->comp.CreateColorBrush({255, (BYTE)(tint.r * 255 + .001f), (BYTE)(tint.g * 255 + .001f), (BYTE)(tint.b * 255 + .001f)});
     const float still[] = {.45f, .8f, 1, .65f, .4f};
     for (int i = 0; i < kBars; i++) {
         auto& b = l.bars[i];

@@ -18,16 +18,16 @@ static void PeekPaint() {
             auto& k = g_peek.cards[i];
             const bool hot = i == g_peek.hot;
             if (hot)
-                c.Fill(k.card, 8, T.hover);
+                c.Plate(k.card, 8, T.hover, true);
             const float cx = (k.close.left + k.close.right) / 2, cy = (k.close.top + k.close.bottom) / 2;
             const bool red = hot && g_peek.onClose;
-            c.Dot(cx, cy, 7.5f, red ? C(0xFF5F57) : T.off);
-            const auto x = red ? C(0x000000, .65f) : T.text;
+            c.Disc(cx, cy, 7.5f, red ? C(0xFF5F57) : T.off, red);
+            const auto x = !red ? T.text : g_hc.on ? OnAccent() : C(0x000000, .65f);
             c.Line(cx - 2.7f, cy - 2.7f, cx + 2.7f, cy + 2.7f, x, 1.4f);
             c.Line(cx - 2.7f, cy + 2.7f, cx + 2.7f, cy - 2.7f, x, 1.4f);
             c.Text(k.title, {k.close.right + 6, k.card.top, k.card.right - 8, k.card.top + kPeekHead - 1}, 12.5f, T.text);
             if (!k.live) {
-                c.Fill(k.picture, 6, T.off);
+                c.Plate(k.picture, 6, T.off);
                 const float mx = (k.picture.left + k.picture.right) / 2, my = (k.picture.top + k.picture.bottom) / 2 - (k.minimized ? 8 : 0);
                 const float s = std::min(56.f, (k.picture.bottom - k.picture.top) * .55f);
                 D2D1_MATRIX_3X2_F old;
@@ -46,6 +46,7 @@ static void PeekPaint() {
                                           std::to_wstring(g_peek.more));
             c.Center(t, {0, g_peek.h - kPeekEdge - kPeekMore, g_peek.w, g_peek.h - kPeekEdge}, 12, T.dim);
         }
+        c.Edge(g_peek.w, g_peek.h);
     }, D.at.scale);
 }
 

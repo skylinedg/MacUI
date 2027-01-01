@@ -973,6 +973,151 @@ CASO(destaque_segue_o_windows) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+// Alto contraste: o estado e as cores do tema vêm do sistema falso
+
+static void TemaDeContraste(bool ligado, bool escuro = true) {
+    falso::DefinirContraste(ligado, escuro);
+    SendMessageW(g_ctl, WM_SETTINGCHANGE, SPI_SETHIGHCONTRAST, 0);  // o aviso que o Windows manda
+}
+static UINT32 Rgb(winrt::Windows::UI::Color c) { return c.R << 16 | c.G << 8 | c.B; }
+static UINT32 Rgb(D2D1_COLOR_F c) {
+    return (UINT32)(c.r * 255 + .5f) << 16 | (UINT32)(c.g * 255 + .5f) << 8 | (UINT32)(c.b * 255 + .5f);
+}
+static UINT32 FundoDaIlha() { return Rgb(I.shape.FillBrush().as<wuc::CompositionColorBrush>().Color()); }
+
+CASO(contraste_liga_e_desliga_sem_reiniciar) {
+    ComCentral ui;
+    const Theme antes = T;
+    const UINT32 azul = AccentColor();
+    CONFERE(!g_hc.on && antes.panel.A < 255);
+    IGUAL(FundoDaIlha(), 0u);
+
+    TemaDeContraste(true, true);
+    CONFERE(g_hc.on && T.dark);
+    for (auto c : {T.bar, T.dock, T.menu, T.about, T.panel, T.widget}) {
+        IGUAL((int)c.A, 255);  // fundo opaco no lugar do vidro
+        IGUAL(Rgb(c), 0x202020u);
+    }
+    IGUAL(Rgb(T.text), 0xFFFFFFu);
+    IGUAL(Rgb(T.dim), 0xFFFFFFu);
+    IGUAL(Rgb(T.gray), 0xA6A6A6u);
+    IGUAL(AccentColor(), 0x8EE3F0u);
+    IGUAL(AccentLink(), 0x75E9FCu);
+    IGUAL(Rgb(OnAccent(.5f)), 0x263B50u);
+    IGUAL(FundoDaIlha(), 0x202020u);
+
+    TemaDeContraste(true, false);  // outro tema, com o contraste ainda ligado
+    CONFERE(!T.dark);
+    IGUAL(Rgb(T.panel), 0xFFFAEFu);
+    IGUAL(Rgb(T.text), 0x3D3D3Du);
+    IGUAL(AccentColor(), 0x903909u);
+    IGUAL(FundoDaIlha(), 0xFFFAEFu);
+
+    TemaDeContraste(false);
+    CONFERE(!g_hc.on && T.dark == antes.dark);
+    IGUAL((int)T.panel.A, (int)antes.panel.A);
+    IGUAL(Rgb(T.panel), Rgb(antes.panel));
+    IGUAL(Rgb(T.text), Rgb(antes.text));
+    IGUAL(AccentColor(), azul);
+    IGUAL(FundoDaIlha(), 0u);
+}
+
+// A cor de destaque escolhida no Windows não passa na frente do tema de contraste.
+CASO(contraste_vence_a_cor_de_destaque) {
+    falso::Definir("accentColor", "windows");
+    CorDoWindows(0xE3008C);
+    LoadSettings();
+    ComCentral ui;
+    const UINT32 rosa = AccentColor();
+    TemaDeContraste(true);
+    IGUAL(AccentColor(), 0x8EE3F0u);
+    TemaDeContraste(false);
+    IGUAL(AccentColor(), rosa);
+}
+
+// O modo e o papel de parede são os do tema; ao sair dele, os das opções voltam a valer.
+CASO(contraste_nao_troca_o_modo_nem_o_papel) {
+    falso::DefinirModoEscuro(false);
+    falso::Definir("appearance", "dark");
+    LoadSettings();
+    falso::DefinirContraste(true);
+    ApplyLookWorker(WantedDark(), L"");
+    CONFERE(!SystemDark() && !AppsDark());
+    falso::DefinirContraste(false);
+    ApplyLookWorker(WantedDark(), L"");
+    CONFERE(SystemDark() && AppsDark());
+}
+
+// A barra de título e os botões dos apps: com um tema de contraste, os do Windows.
+CASO(contraste_na_barra_de_titulo) {
+    Win::LoadSettings();
+    g_inst = GetModuleHandleW(nullptr);
+    WNDCLASSW wc{};
+    wc.lpfnWndProc = Win::OverlayProc;
+    wc.hInstance = g_inst;
+    wc.lpszClassName = Win::kOverlayClass;
+    RegisterClassW(&wc);
+    HWND app = ambiente::JanelaDeExemplo(L"Exemplo");
+    Win::Frame f{};
+    f.hwnd = app;
+    Win::Update(f, true);
+    CONFERE(f.overlay && f.styled && f.colored);
+    falso::DefinirContraste(true);
+    LoadContrast();
+    Win::Update(f, true);
+    CONFERE(!f.overlay && !f.styled && !f.colored && f.contrast);
+    falso::DefinirContraste(false);
+    LoadContrast();
+    Win::Update(f, true);
+    CONFERE(f.overlay && f.styled && !f.contrast);
+    Win::RemoveOverlay(f);
+    DestroyWindow(app);
+    UnregisterClassW(Win::kOverlayClass, g_inst);
+}
+
+// Os menus dos apps ficam como o Windows os desenha.
+CASO(contraste_nos_menus_dos_apps) {
+    Win::LoadSettings();
+    HWND app = ambiente::JanelaDeExemplo(L"Exemplo");
+    HMENU menu = CreatePopupMenu();
+    AppendMenuW(menu, MF_STRING, 1, L"Um");
+    AppendMenuW(menu, MF_STRING, 2, L"Dois");
+    auto desenhado = [&] {
+        MENUITEMINFOW m{sizeof m};
+        m.fMask = MIIM_FTYPE;
+        GetMenuItemInfoW(menu, 0, TRUE, &m);
+        return (m.fType & MFT_OWNERDRAW) != 0;
+    };
+    falso::DefinirContraste(true);
+    Win::OpenMenu(app, menu);
+    CONFERE(!Win::FindPopup(menu) && !desenhado());
+    falso::DefinirContraste(false);
+    Win::OpenMenu(app, menu);
+    CONFERE(Win::FindPopup(menu) && desenhado());
+    Win::CloseMenu(menu);
+    CONFERE(!desenhado());
+    DestroyMenu(menu);
+    DestroyWindow(app);
+}
+
+// O Explorador no estilo do Finder usa o fundo e o texto do tema.
+CASO(contraste_no_explorador) {
+    const auto antes = Win::Look();
+    falso::DefinirContraste(true, true);
+    LoadContrast();
+    const auto k = Win::Look();
+    CONFERE(k.dark);
+    IGUAL(k.side, 0x202020u);
+    IGUAL(k.content, 0x202020u);
+    IGUAL(Rgb(k.ink), 0xFFFFFFu);
+    IGUAL(Rgb(k.dim), 0xFFFFFFu);
+    IGUAL(Rgb(k.faint), 0xA6A6A6u);
+    falso::DefinirContraste(false);
+    LoadContrast();
+    IGUAL(Win::Look().side, antes.side);
+}
+
+////////////////////////////////////////////////////////////////////////////////
 // A senha de uma rede Wi-Fi nova
 
 static Ui::Network RedeDeCasa(const char* nome = "Casa & <5G>") {
@@ -5454,6 +5599,7 @@ inline int Rodar(const wchar_t* mod) {
         falso::Registro().clear();
         falso::Guardados().clear();
         falso::S() = falso::Sistema();
+        LoadContrast();  // sem tema de contraste
         ambiente::Opcoes(mod);
         ambiente::SistemaFalso();
         LoadSettings();

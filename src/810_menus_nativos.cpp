@@ -431,6 +431,9 @@ static bool ShellMenus(HWND owner) {
 }
 
 static void OpenMenu(HWND owner, HMENU menu) {
+    LoadContrast();
+    if (g_hc.on)  // o menu fica como o Windows o desenha, nas cores do tema
+        return;
     auto* p = FindPopup(menu);
     if (!p) {
         p = new Popup;

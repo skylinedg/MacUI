@@ -35,6 +35,11 @@ struct FinderLook {
 };
 
 static FinderLook Look() {
+    if (g_hc.on) {  // o fundo e o texto do tema; os realces viram contornos (Canvas::Plate)
+        const UINT32 back = g_hc.window;
+        const auto ink = C(g_hc.text), none = C(back, 0);
+        return {Luminance(back) < .18f, back, back, ink, ink, C(g_hc.gray), none, none, ink};
+    }
     if (AppsDark())
         return {true, 0x232428, 0x191919, C(0xFFFFFF, .92f), C(0xFFFFFF, .52f), C(0xFFFFFF, .24f), C(0xFFFFFF, .09f), C(0xFFFFFF, .10f), C(0xFFFFFF, .09f)};
     return {false, 0xEFF0F4, 0xFFFFFF, C(0x16181D, .94f), C(0x16181D, .54f), C(0x16181D, .26f), C(0x16181D, .07f), C(0x16181D, .065f), C(0x000000, .09f)};
@@ -261,12 +266,12 @@ static void DrawFinder(Finder& f, Canvas& c, float W, float H) {
     auto ink = f.active ? k.ink : k.dim;
     float x = std::max(side, 78.f) + 12;
     // Voltar e avançar
-    c.Fill({x, 11, x + 66, 41}, 15, k.fill);
+    c.Plate({x, 11, x + 66, 41}, 15, k.fill);
     for (int i = 0; i < 2; i++) {
         bool on = i ? f.forward : f.back;
         Rect r{x + i * 33.f, 11, x + 33 + i * 33.f, 41};
         if (on && hot(FA_BACK + i))
-            c.Fill({r.left + 2, r.top + 2, r.right - 2, r.bottom - 2}, 13, k.hover);
+            c.Plate({r.left + 2, r.top + 2, r.right - 2, r.bottom - 2}, 13, k.hover, true);
         c.Icon(i ? L"\uE76C" : L"\uE76B", r, 13, on ? ink : k.faint);
         if (on)
             add(r, FA_BACK + i);
@@ -281,7 +286,7 @@ static void DrawFinder(Finder& f, Canvas& c, float W, float H) {
     if (f.field == 2)
         sw = std::max(sw, 190.f);
     Rect sr{right - sw, 11, right, 41};
-    c.Fill(sr, 15, hot(FA_SEARCH) && sw < 40 ? k.hover : k.fill);
+    c.Plate(sr, 15, hot(FA_SEARCH) && sw < 40 ? k.hover : k.fill, hot(FA_SEARCH) && sw < 40);
     bool typing = f.field == 2, results = !f.home.empty();
     if (typing)
         c.Stroke({sr.left + 1, sr.top + 1, sr.right - 1, sr.bottom - 1}, 14, C(AccentColor(), .8f), 2);
@@ -313,7 +318,7 @@ static void DrawFinder(Finder& f, Canvas& c, float W, float H) {
             continue;
         Rect r{right - 34, 11, right, 41};
         if (t.on && hot(t.id))
-            c.Fill(r, 15, k.hover);
+            c.Plate(r, 15, k.hover, true);
         c.Icon(t.glyph, r, 16, t.on ? ink : k.faint);
         if (t.on)
             add(r, t.id);
@@ -323,20 +328,22 @@ static void DrawFinder(Finder& f, Canvas& c, float W, float H) {
         const PCWSTR g[] = {L"\uE8A9", L"\uE8FD", nullptr, L"\uE8B9"};
         right -= 6;
         Rect box{right - 136, 11, right, 41};
-        c.Fill(box, 15, k.fill);
+        c.Plate(box, 15, k.fill);
         for (int i = 0; i < 4; i++) {
             Rect r{box.left + i * 34, 11, box.left + (i + 1) * 34, 41};
-            if (f.view == FA_ICONS + i)
-                c.Fill({r.left + 2, r.top + 2, r.right - 2, r.bottom - 2}, 13, k.dark ? C(0xFFFFFF, .16f) : C(0xFFFFFF));
+            const bool chosen = f.view == FA_ICONS + i;
+            const auto mark = chosen && g_hc.on ? OnAccent() : ink;
+            if (chosen)
+                c.Fill({r.left + 2, r.top + 2, r.right - 2, r.bottom - 2}, 13, g_hc.on ? C(AccentColor()) : k.dark ? C(0xFFFFFF, .16f) : C(0xFFFFFF));
             else if (hot(FA_ICONS + i))
-                c.Fill({r.left + 2, r.top + 2, r.right - 2, r.bottom - 2}, 13, k.hover);
+                c.Plate({r.left + 2, r.top + 2, r.right - 2, r.bottom - 2}, 13, k.hover, true);
             if (g[i]) {
-                c.Icon(g[i], r, 15, ink);
+                c.Icon(g[i], r, 15, mark);
             } else {
                 float x0 = r.left + 9.5f, y0 = 19.5f;
-                c.Stroke({x0, y0, x0 + 15, y0 + 13}, 2.5f, ink, 1.15f);
+                c.Stroke({x0, y0, x0 + 15, y0 + 13}, 2.5f, mark, 1.15f);
                 for (float d : {5.f, 10.f})
-                    c.Line(x0 + d, y0, x0 + d, y0 + 13, ink, 1.15f);
+                    c.Line(x0 + d, y0, x0 + d, y0 + 13, mark, 1.15f);
             }
             add(r, FA_ICONS + i);
         }
@@ -346,14 +353,14 @@ static void DrawFinder(Finder& f, Canvas& c, float W, float H) {
     // Título ou edição do caminho
     if (editing) {
         Rect r{x - 6, 11, right, 41};
-        c.Fill(r, 9, k.fill);
+        c.Plate(r, 9, k.fill);
         c.Stroke({r.left + 1, r.top + 1, r.right - 1, r.bottom - 1}, 8, C(AccentColor(), .8f), 2);
         Rect tr{r.left + 11, r.top, r.right - 10, r.bottom - 1};
         c.Clip(tr, 0, [&] { f.text.Draw(c, tr, 13, Tr(L"Ir para a pasta…", L"Go to folder…"), true, k.ink, k.dim); });
     } else if (right - x > 40) {
         float tw = std::min(TextWidth(f.title, 15, 700), right - x);
         if (hot(FA_TITLE))
-            c.Fill({x - 8, 7, x + std::max(tw, 60.f) + 10, 45}, 9, k.hover);
+            c.Plate({x - 8, 7, x + std::max(tw, 60.f) + 10, 45}, 9, k.hover, true);
         c.Text(f.title, {x, 9, right, 29}, 15, ink, 700);
         c.Text(f.info, {x, 27, right, 43}, 11, k.dim);
         add({x - 8, 7, x + std::max(tw, 60.f) + 10, 45}, FA_TITLE);
@@ -367,7 +374,7 @@ static void DrawFinder(Finder& f, Canvas& c, float W, float H) {
     for (size_t i = 0; i < f.tabs.size(); i++) {
         Rect r{8 + i * w + 2, kBarH + 3, 8 + (i + 1) * w - 2, H - 5};
         bool cur = f.tabs[i] == f.tab, over = hot(FA_TAB + (int)i) || hot(FA_TABCLOSE + (int)i);
-        c.Fill(r, 13, cur ? (k.dark ? C(0xFFFFFF, .15f) : C(0xFFFFFF)) : over ? k.hover : k.fill);
+        c.Plate(r, 13, cur ? (k.dark ? C(0xFFFFFF, .15f) : C(0xFFFFFF)) : over ? k.hover : k.fill, cur || over);
         WCHAR t[260]{};
         InternalGetWindowText(f.tabs[i], t, 260);
         c.Center(t, {r.left + 26, r.top, r.right - 26, r.bottom - 1}, 12, cur ? k.ink : k.dim, cur ? 600 : 400);
@@ -375,14 +382,14 @@ static void DrawFinder(Finder& f, Canvas& c, float W, float H) {
         if (over) {
             Rect x2{r.left + 4, r.top + 3, r.left + 24, r.bottom - 3};
             if (hot(FA_TABCLOSE + (int)i))
-                c.Fill(x2, 10, k.hover);
+                c.Plate(x2, 10, k.hover, true);
             c.Icon(L"\uE711", x2, 8, k.ink);
             add(x2, FA_TABCLOSE + (int)i);
         }
     }
     Rect plus{W - 38, kBarH + 3, W - 10, H - 5};
     if (hot(FA_NEWTAB))
-        c.Fill(plus, 13, k.hover);
+        c.Plate(plus, 13, k.hover, true);
     c.Icon(L"\uE710", plus, 12, k.ink);
     add(plus, FA_NEWTAB);
 }
@@ -752,7 +759,7 @@ static PCWSTR TipText(const Finder& f) {
 
 static void AddTip(Finder& f) {
     f.tip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_NOPREFIX | TTS_ALWAYSTIP, 0, 0, 0, 0, f.bar, nullptr, g_inst, nullptr);
-    if (AppsDark())
+    if (AppsDark() && !g_hc.on)
         SetWindowTheme(f.tip, L"DarkMode_Explorer", nullptr);
     TTTOOLINFOW t{sizeof t};
     t.uFlags = TTF_SUBCLASS;
@@ -1031,14 +1038,17 @@ static void PaintTree(HWND h, HDC out, HTREEITEM hover) {
             }
             bool sel = r.state & TVIS_SELECTED, drop = r.state & TVIS_DROPHILITED;
             Rect pill{8, y0 + 1, W - 8, y1 - 1};
-            if (sel || drop)
+            const bool marked = g_hc.on && (sel || drop);  // o destaque cheio, com o texto que vai sobre ele
+            if (marked)
+                c.Fill(pill, 7, C(AccentColor()));
+            else if (sel || drop)
                 c.Fill(pill, 7, drop ? C(AccentColor(), .35f) : k.dark ? C(0xFFFFFF, .13f) : C(0x16181D, .10f));
             else if (r.item == hover)
-                c.Fill(pill, 7, k.hover);
+                c.Plate(pill, 7, k.hover, true);
             PCWSTR g = SideGlyph(r.name, r.image == folderIcon);
             Rect ir{tx - 27, y0, tx - 5, y1};
             if (g) {
-                c.Icon(g, ir, 15.5f, C(AccentColor()));
+                c.Icon(g, ir, 15.5f, marked ? OnAccent() : C(AccentColor()));
             } else if (images) {
                 int iw = 16, ih = 16;
                 ImageList_GetIconSize(images, &iw, &ih);
@@ -1052,9 +1062,9 @@ static void PaintTree(HWND h, HDC out, HTREEITEM hover) {
                 if (b)
                     c.dc->DrawBitmap(b.get(), Rect{cx - 8, cy - 8, cx + 8, cy + 8});
             }
-            c.Text(r.name, {tx, y0, W - 12, y1 - 1}, 13, k.ink, sel ? 600 : 400);
+            c.Text(r.name, {tx, y0, W - 12, y1 - 1}, 13, marked ? OnAccent() : k.ink, sel ? 600 : 400);
             if (r.kids && (hover || r.state & TVIS_EXPANDED))
-                c.Icon(r.state & TVIS_EXPANDED ? L"\uE70D" : L"\uE76C", {tx - 43, y0, tx - 27, y1}, 8, k.dim);
+                c.Icon(r.state & TVIS_EXPANDED ? L"\uE70D" : L"\uE76C", {tx - 43, y0, tx - 27, y1}, 8, marked ? OnAccent() : k.dim);
         }
         SCROLLINFO si{sizeof si, SIF_ALL};
         if (hover && GetScrollInfo(h, SB_VERT, &si) && si.nMax >= (int)si.nPage && si.nPage) {
@@ -1353,9 +1363,11 @@ static void FinderMessage(Finder& f, UINT m, WPARAM w) {
             break;
         case WM_DPICHANGED:
         case WM_THEMECHANGED:
+        case WM_SYSCOLORCHANGE:
         case WM_SETTINGCHANGE:
             // Uma troca de tema gera vários avisos seguidos: redesenha uma vez só.
             LoadAccent();
+            LoadContrast();
             if (f.bar)
                 SetTimer(f.bar, kRedrawTimer, 30, nullptr);
             else

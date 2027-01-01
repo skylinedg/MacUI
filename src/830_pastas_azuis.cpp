@@ -315,11 +315,15 @@ static LRESULT CALLBACK FrameProc(HWND h, UINT m, WPARAM w, LPARAM l, DWORD_PTR 
                 Update(f, true);
             return r;
         }
+        case WM_SYSCOLORCHANGE:
         case WM_SETTINGCHANGE:
         case WM_THEMECHANGED: {
             // Chegam várias vezes a cada troca de tema: só redesenha se a cor mudou.
             LRESULT r = DefSubclassProc(h, m, w, l);
-            if (f.styled && f.custom) {
+            LoadContrast();
+            if (f.contrast != g_hc.on) {  // um tema de contraste entrou ou saiu
+                Update(f, true);
+            } else if (f.styled && f.custom) {
                 SetTimer(f.overlay, 1, 100, nullptr);
             } else if (f.styled) {
                 bool changed = BarColor(h, f.active) != f.color;

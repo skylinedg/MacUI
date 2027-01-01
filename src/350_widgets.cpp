@@ -307,17 +307,17 @@ static PCWSTR WeatherText(int c, bool day) {
 
 // `light`: sobre um fundo claro, onde nuvem branca sumiria.
 static void DrawWeatherIcon(Canvas& c, float x, float y, int code, bool day, bool light = false) {
-    const auto cloud = C(light ? 0xA9B6C8 : 0xFFFFFF);
+    const auto cloud = Ink(C(light ? 0xA9B6C8 : 0xFFFFFF));
     if (code <= 2) {
         float sx = code == 0 ? x + 10 : x + 15, sy = code == 0 ? y + 9 : y + 6;
         if (day) {
             for (int i = 0; i < 8; i++) {
                 float a = i * 3.14159265f / 4;
-                c.Line(sx + 6.6f * cosf(a), sy + 6.6f * sinf(a), sx + 8.4f * cosf(a), sy + 8.4f * sinf(a), C(0xFFC93C), 1.5f);
+                c.Line(sx + 6.6f * cosf(a), sy + 6.6f * sinf(a), sx + 8.4f * cosf(a), sy + 8.4f * sinf(a), Ink(C(0xFFC93C)), 1.5f);
             }
-            c.Dot(sx, sy, 4.6f, C(0xFFC93C));
+            c.Dot(sx, sy, 4.6f, Ink(C(0xFFC93C)));
         } else {
-            c.Icon(L"\uE708", {sx - 9, sy - 9, sx + 9, sy + 9}, 14, C(light ? 0x8E7CD8 : 0xFFE08A));
+            c.Icon(L"\uE708", {sx - 9, sy - 9, sx + 9, sy + 9}, 14, Ink(C(light ? 0x8E7CD8 : 0xFFE08A)));
         }
     }
     if (code >= 1) {
@@ -328,7 +328,7 @@ static void DrawWeatherIcon(Canvas& c, float x, float y, int code, bool day, boo
     }
     if (code >= 51)
         for (int i = 0; i < 3; i++)
-            c.Line(x + 6 + i * 4.f, y + 18, x + 5 + i * 4.f, y + 21, code >= 95 ? C(light ? 0xF2A900 : 0xFFD23C) : C(light ? 0x2F86E0 : 0x9BD8FF), 1.5f);
+            c.Line(x + 6 + i * 4.f, y + 18, x + 5 + i * 4.f, y + 21, Ink(code >= 95 ? C(light ? 0xF2A900 : 0xFFD23C) : C(light ? 0x2F86E0 : 0x9BD8FF)), 1.5f);
 }
 
 // Os dias da previsão, de hoje em diante.
@@ -343,12 +343,12 @@ static std::vector<Forecast> NextDays(const Weather& v) {
 }
 
 static void WidgetFrame(Canvas& c) {
-    c.Stroke({.5f, .5f, kWidget - .5f, kWidget - .5f}, 18.5f, C(0xFFFFFF, .28f));
+    c.Stroke({.5f, .5f, kWidget - .5f, kWidget - .5f}, 18.5f, Ink(C(0xFFFFFF, .28f)));
 }
 
 static void PaintWidgets() {
     int px = (int)(kWidget * g_scale);
-    const auto w = C(0xFFFFFF), dim = C(0xFFFFFF, .6f);
+    const auto w = Ink(C(0xFFFFFF)), dim = Ink(C(0xFFFFFF, .6f));
     if (W1.hwnd) {
         Weather v;
         {
@@ -398,10 +398,10 @@ static void PaintWidgets() {
                 bool today = d == t.wDay;
                 if (today) {
                     float cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2 + .5f;
-                    c.Fill({cx - 7.5f, cy - 7.5f, cx + 7.5f, cy + 7.5f}, 4, w);
+                    c.Fill({cx - 7.5f, cy - 7.5f, cx + 7.5f, cy + 7.5f}, 4, g_hc.on ? C(AccentColor()) : w);
                 }
                 int weekday = (i + week) % 7;
-                c.Center(std::to_wstring(d), r, 10.5f, today ? C(0x24425E) : weekday == 0 || weekday == 6 ? dim : w, today ? 700 : 500);
+                c.Center(std::to_wstring(d), r, 10.5f, today ? (g_hc.on ? OnAccent() : C(0x24425E)) : weekday == 0 || weekday == 6 ? dim : w, today ? 700 : 500);
             }
         });
     }

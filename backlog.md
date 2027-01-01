@@ -697,9 +697,16 @@ Com os efeitos de animação desligados no Windows, Dock, painéis, widgets e ro
 
 **Prioridade 3, esforço 5.** A interface é desenhada diretamente e não se descreve ao Narrador. Barra, Dock e Central também não têm navegação completa por teclado. As áreas clicáveis dos painéis (`Panel::regs`) são um bom ponto de partida.
 
-### C-5. Alto contraste
+### C-5. Alto contraste (feito na 3.2)
 
-**Prioridade 2, esforço 2.** O mod não detecta os temas de contraste. No mínimo, trocar o vidro por fundo opaco e usar as cores do sistema.
+Com um tema de contraste do Windows ligado, o MacUI troca o vidro por um fundo opaco e usa as cores do tema (fundo, texto, texto esmaecido, destaque e link), com contorno no que antes se separava só pelo vidro ou pela sombra: barra, Dock, widgets, painéis, menus, Iniciar, busca, indicador de volume, alerta, Sobre, ilha, prévias do Dock, visualização rápida e o Explorador no estilo do Finder. Entra e sai sem reiniciar.
+
+- **O que o Windows desenha:** a barra de título e os botões dos apps, os menus de contexto dos apps e os painéis do ShellHost ficam como o próprio Windows os mostra nesses temas.
+- **Opções que esperam:** o modo (claro ou escuro) e o papel de parede das opções não são aplicados enquanto o tema está ligado; voltam quando ele sai.
+- **Cores que ficam:** os ícones dos apps, as capas e as pastas azuis continuam coloridos.
+- **Testes:** o estado e as cores vêm do sistema falso (cores dos temas Deserto e Aquático); nenhum tema de contraste foi ligado neste computador. As imagens `contraste_*` mostram as telas nos dois.
+
+**Falta conferir no computador:** ligar e desligar um tema de contraste com o MacUI instalado (Alt+Shift+Print), conferir os quatro temas do Windows, a barra de título e os menus dos apps, os painéis do Windows e o Explorador.
 
 ## Qualidade e distribuição
 

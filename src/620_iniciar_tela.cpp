@@ -267,7 +267,7 @@ static void AppCell(Canvas& c, const AppPtr& a, float x, float y, bool sel) {
     Panel& p = N.p;
     Rect r{x + 3, y + 1, x + kCell - 3, y + kCellH - 3};
     if (sel)
-        c.Fill(r, 13, p.Down(r) ? T.off : T.hover);
+        c.Plate(r, 13, p.Down(r) ? T.off : T.hover, true);
     else
         p.Light(r, 13, true);
     float t = 56, tx = x + (kCell - t) / 2;
@@ -282,18 +282,19 @@ static void HitRow(Canvas& c, const Hit& h, Rect r, bool sel) {
         c.Fill(r, 11, C(AccentColor()));
     else
         p.Light(r, 11);
-    auto col = sel ? C(0xFFFFFF) : T.text;
+    auto col = sel ? OnAccent() : T.text;
     Rect ic{r.left + 9, r.top + 6, r.left + 41, r.bottom - 6};
     if (h.app)
         AppTile(c, h.app, ic);
     else if (h.icon)
         DrawBitmap(c, *h.icon, {ic.left + 2, ic.top + 2, ic.right - 2, ic.bottom - 2});
     else if (h.glyph) {
-        c.Fill({ic.left + 1, ic.top + 1, ic.right - 1, ic.bottom - 1}, 7.5f, !h.copy.empty() ? C(0xFF9500) : h.kind == L"Web" ? C(0x34C759) : C(0x8E8E93));
-        c.Icon(h.glyph, ic, 15.5f, C(0xFFFFFF));
+        if (!g_hc.on)  // com contraste, só o desenho
+            c.Fill({ic.left + 1, ic.top + 1, ic.right - 1, ic.bottom - 1}, 7.5f, !h.copy.empty() ? C(0xFF9500) : h.kind == L"Web" ? C(0x34C759) : C(0x8E8E93));
+        c.Icon(h.glyph, ic, 15.5f, g_hc.on ? col : C(0xFFFFFF));
     }
     c.Text(h.title, {r.left + 52, r.top, r.right - 82, r.bottom - 1}, 14, col, 500);
-    c.Right(h.kind, {r.left, r.top, r.right - 14, r.bottom - 1}, 12, sel ? C(0xFFFFFF, .8f) : T.dim);
+    c.Right(h.kind, {r.left, r.top, r.right - 14, r.bottom - 1}, 12, sel ? OnAccent(.8f) : T.dim);
     std::function<void()> context;
     DWORD at = h.app || h.kind == L"Web" ? INVALID_FILE_ATTRIBUTES : GetFileAttributesW(h.target.c_str());
     if (h.app)
@@ -416,7 +417,7 @@ static void PaintStart(Canvas& c) {
     }
     // Campo de busca
     Rect box{22, 20, W - 22, 58};
-    c.Fill(box, 11, T.dark ? C(0xFFFFFF, .10f) : C(0xFFFFFF, .72f));
+    c.Plate(box, 11, T.dark ? C(0xFFFFFF, .10f) : C(0xFFFFFF, .72f));
     c.Stroke({box.left + .5f, box.top + .5f, box.right - .5f, box.bottom - .5f}, 10.5f, searching ? C(AccentColor(), .75f) : T.line, searching ? 1.6f : 1);
     c.Icon(L"\uE721", {box.left + 6, box.top, box.left + 38, box.bottom}, 14.5f, T.dim);
     N.q.Draw(c, {box.left + 40, box.top, box.right - 40, box.bottom - 1}, 14.5f, Tr(L"Buscar apps, ajustes e arquivos", L"Search apps, settings and files"), true, T.text, T.dim,
@@ -424,7 +425,7 @@ static void PaintStart(Canvas& c) {
     if (searching) {
         Rect x{box.right - 32, box.top + 7, box.right - 8, box.top + 31};
         c.Dot((x.left + x.right) / 2, (x.top + x.bottom) / 2, 8.5f, T.dim);
-        c.Icon(L"\uE711", x, 8, T.dark ? C(0x22252C) : C(0xFFFFFF));
+        c.Icon(L"\uE711", x, 8, Ground(T.dark ? C(0x22252C) : C(0xFFFFFF)));
         p.Add(x, [] { N.q.Set(L""); Search(); N.p.Paint(); });
     }
     const float foot = H - 58, x0 = (W - kCell * 6) / 2;
@@ -435,7 +436,7 @@ static void PaintStart(Canvas& c) {
         std::wstring t = N.all ? Tr(L"Fixados", L"Pinned") : Tr(L"Todos os Apps", L"All Apps");
         float tw = TextWidth(t, 12.5f, 500) + 34;
         Rect b{W - 24 - tw, 72, W - 24, 98};
-        c.Fill(b, 8, p.Hover(b) ? T.tileHot : T.off);
+        c.Plate(b, 8, p.Hover(b) ? T.tileHot : T.off, p.Hover(b));
         if (N.all)
             c.Icon(L"\uE76B", {b.left + 5, b.top, b.left + 21, b.bottom}, 9.5f, T.text);
         else

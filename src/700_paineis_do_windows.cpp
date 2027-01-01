@@ -71,6 +71,8 @@ static wuxm::Brush Glass(bool dark) {
 }
 
 static void Apply(wux::FrameworkElement const& e, Kind kind) {
+    if (ContrastOn())  // o painel fica como o Windows o desenha, nas cores do tema
+        return;
     LoadAccent();  // a cor do Windows pode ter mudado
     bool dark = e.ActualTheme() == wux::ElementTheme::Dark;
     Color edge = dark ? Color{0x30, 255, 255, 255} : Color{0xB0, 255, 255, 255};

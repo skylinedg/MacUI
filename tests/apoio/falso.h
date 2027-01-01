@@ -23,6 +23,8 @@ struct Sistema {
     RECT tela{0, 0, 1366, 768};
     float escala = 1;
     std::vector<Tela> outras;  // os outros monitores
+    bool contraste = false;    // um tema de contraste ligado, com as cores dele
+    COLORREF janela = 0, texto = 0, cinza = 0, destaque = 0, sobreDestaque = 0, link = 0;
     int bateria = 84;  // -1: computador sem bateria
     bool naTomada = false;
     int volume = 58;  // -1: sem saída de som
@@ -617,8 +619,37 @@ inline UINT WINAPI SendInput_(UINT n, LPINPUT, int) {
 }
 // Os ganchos de teclado e mouse nunca são instalados: os testes chamam as funções.
 inline HHOOK WINAPI SetWindowsHookExW_(int, HOOKPROC, HINSTANCE, DWORD) { return (HHOOK)1; }
+
+// Os temas de contraste "Deserto" (claro) e "Aquático" (escuro) do Windows. O estado e as
+// cores vêm daqui: o tema de verdade do computador nunca é lido nem trocado.
+inline void DefinirContraste(bool ligado, bool escuro = false) {
+    auto& s = S();
+    s.contraste = ligado;
+    s.janela = escuro ? RGB(0x20, 0x20, 0x20) : RGB(0xFF, 0xFA, 0xEF);
+    s.texto = escuro ? RGB(0xFF, 0xFF, 0xFF) : RGB(0x3D, 0x3D, 0x3D);
+    s.cinza = escuro ? RGB(0xA6, 0xA6, 0xA6) : RGB(0x67, 0x67, 0x67);
+    s.destaque = escuro ? RGB(0x8E, 0xE3, 0xF0) : RGB(0x90, 0x39, 0x09);
+    s.sobreDestaque = escuro ? RGB(0x26, 0x3B, 0x50) : RGB(0xFF, 0xF5, 0xE3);
+    s.link = escuro ? RGB(0x75, 0xE9, 0xFC) : RGB(0x1C, 0x5E, 0x75);
+}
+inline DWORD WINAPI GetSysColor_(int i) {
+    const auto& s = S();
+    switch (i) {
+        case COLOR_WINDOW: return s.janela;
+        case COLOR_WINDOWTEXT: return s.texto;
+        case COLOR_GRAYTEXT: return s.cinza;
+        case COLOR_HIGHLIGHT: return s.destaque;
+        case COLOR_HIGHLIGHTTEXT: return s.sobreDestaque;
+        case COLOR_HOTLIGHT: return s.link;
+    }
+    return GetSysColor(i);
+}
 inline BOOL WINAPI UnhookWindowsHookEx_(HHOOK) { return TRUE; }
 inline BOOL WINAPI SystemParametersInfoW_(UINT a, UINT b, PVOID c, UINT d) {
+    if (a == SPI_GETHIGHCONTRAST) {
+        ((HIGHCONTRASTW*)c)->dwFlags = S().contraste ? HCF_HIGHCONTRASTON : 0;
+        return TRUE;
+    }
     if (a == SPI_GETCLIENTAREAANIMATION) {
         *(BOOL*)c = S().animacoes;
         return TRUE;
@@ -899,6 +930,7 @@ extern "C" BOOLEAN WINAPI GetUserNameExW_(int, LPWSTR b, PULONG n) {
 #define SetWindowsHookExW falso::SetWindowsHookExW_
 #define UnhookWindowsHookEx falso::UnhookWindowsHookEx_
 #define SystemParametersInfoW falso::SystemParametersInfoW_
+#define GetSysColor falso::GetSysColor_
 #define GetSystemPowerStatus falso::GetSystemPowerStatus_
 #define GetAdaptersAddresses falso::GetAdaptersAddresses_
 #define BluetoothFindFirstRadio falso::BluetoothFindFirstRadio_

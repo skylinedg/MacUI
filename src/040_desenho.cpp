@@ -57,16 +57,54 @@ static UINT32 ReadableAccent(UINT32 rgb) {
     return Blend(rgb, to, high);
 }
 
+// Com um tema de contraste do Windows ligado, o vidro vira um fundo opaco e as cores são as
+// do sistema, escolhidas por quem montou o tema.
+struct Contrast {
+    std::atomic<bool> on;
+    std::atomic<UINT32> window, text, gray, highlight, highlightText, link;
+} g_hc;
+
+static bool ContrastOn() {
+    HIGHCONTRASTW hc{sizeof hc};
+    return SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof hc, &hc, 0) && (hc.dwFlags & HCF_HIGHCONTRASTON);
+}
+
+static UINT32 SysRgb(int index) {
+    const COLORREF c = GetSysColor(index);  // 0x00BBGGRR
+    return (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16 & 0xFF);
+}
+
+// Lê o estado e as cores; devolve se algo mudou.
+static bool LoadContrast() {
+    const bool on = ContrastOn();
+    bool changed = g_hc.on.exchange(on) != on;
+    std::atomic<UINT32>* to[] = {&g_hc.window, &g_hc.text, &g_hc.gray, &g_hc.highlight, &g_hc.highlightText, &g_hc.link};
+    const int from[] = {COLOR_WINDOW, COLOR_WINDOWTEXT, COLOR_GRAYTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_HOTLIGHT};
+    for (int i = 0; i < 6; i++) {
+        const UINT32 now = on ? SysRgb(from[i]) : 0;
+        changed |= to[i]->exchange(now) != now;
+    }
+    return changed;
+}
+
 // A cor dos controles ligados e do que está selecionado: o azul do MacUI ou, pela opção
 // `accentColor`, a cor de destaque do Windows.
 std::atomic<UINT32> g_accent{kMacBlue};
 std::atomic<bool> g_accentWindows;
-static UINT32 AccentColor() { return g_accent; }
+static UINT32 AccentColor() { return g_hc.on ? g_hc.highlight.load() : g_accent.load(); }
 // A mesma cor mais clara, para um link sobre vidro escuro.
 static UINT32 AccentLink() {
+    if (g_hc.on)
+        return g_hc.link;
     const UINT32 c = g_accent;
     return c == kMacBlue ? 0x4A9EFF : Blend(c, 0xFFFFFF, .26f);
 }
+
+// O que vai sobre a cor de destaque.
+static D2D1_COLOR_F OnAccent(float a = 1) { return g_hc.on ? C(g_hc.highlightText) : C(0xFFFFFF, a); }
+// Uma cor desenhada à mão: com contraste, passa a ser a do texto, ou a do fundo.
+static D2D1_COLOR_F Ink(D2D1_COLOR_F c) { return g_hc.on ? C(g_hc.text) : c; }
+static D2D1_COLOR_F Ground(D2D1_COLOR_F c) { return g_hc.on ? C(g_hc.window) : c; }
 
 static void LoadAccent() {
     DWORD v = 0, size = sizeof v;  // 0xAABBGGRR
@@ -219,6 +257,27 @@ struct Canvas {
     void Stroke(Rect r, float rad, D2D1_COLOR_F c, float w = 1) { dc->DrawRoundedRectangle({r, rad, rad}, Brush(c).get(), w); }
     void Dot(float x, float y, float r, D2D1_COLOR_F c) { dc->FillEllipse({{x, y}, r, r}, Brush(c).get()); }
     void HLine(float x0, float x1, float y, D2D1_COLOR_F c) { dc->FillRectangle({x0, y, x1, y + 1}, Brush(c).get()); }
+    // Um bloco ou botão. Com contraste não há tons: ele é o fundo com um contorno, que é o do
+    // destaque, e mais grosso, no que está sob o mouse ou escolhido.
+    void Plate(Rect r, float rad, D2D1_COLOR_F fill, bool hot = false) {
+        if (!g_hc.on)
+            return Fill(r, rad, fill);
+        const float w = hot ? 2.f : 1.f, o = w / 2;
+        Stroke({r.left + o, r.top + o, r.right - o, r.bottom - o}, std::max(0.f, rad - o), C(hot ? g_hc.highlight : g_hc.text), w);
+    }
+    // Sem o vidro, o contorno que separa do fundo um menu, uma prévia ou uma janela.
+    void Edge(float w, float h) {
+        if (g_hc.on)
+            Stroke({.5f, .5f, w - .5f, h - .5f}, 8, C(g_hc.text));
+    }
+    // O mesmo para um botão redondo; `on`: preenchido com o destaque.
+    void Disc(float x, float y, float r, D2D1_COLOR_F fill, bool on = false) {
+        if (!g_hc.on)
+            return Dot(x, y, r, fill);
+        Dot(x, y, r, C(on ? g_hc.highlight : g_hc.window));
+        if (!on)
+            dc->DrawEllipse({{x, y}, r - .5f, r - .5f}, Brush(C(g_hc.text)).get(), 1);
+    }
     void Line(float x0, float y0, float x1, float y1, D2D1_COLOR_F c, float w) {
         com_ptr<ID2D1StrokeStyle> st;
         G->d2d->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND), nullptr, 0, st.put());
@@ -283,12 +342,18 @@ static void DrawTrafficLights(Canvas& c, float x, float y, bool active, int hove
     for (int i = 0; i < 3; i++) {
         float cx = x + i * 20.f;
         bool on = (active || hover >= 0) && (i < 2 || zoom);
-        c.Dot(cx, y, 6.25f, on ? C(col[i]) : dark ? C(0x5A5D64) : C(0xCDD0D6));
-        if (on && pressed == i)
-            c.Dot(cx, y, 6.25f, C(0x000000, .22f));
-        if (!on || hover < 0)
+        if (g_hc.on) {  // sem as três cores: o contorno, e o sinal sempre à vista
+            c.Disc(cx, y, 6.25f, {}, on && hover == i);
+            if (!on)
+                c.Arc(cx, y, 5.75f, 1, C(g_hc.gray), 1.2f);
+        } else {
+            c.Dot(cx, y, 6.25f, on ? C(col[i]) : dark ? C(0x5A5D64) : C(0xCDD0D6));
+            if (on && pressed == i)
+                c.Dot(cx, y, 6.25f, C(0x000000, .22f));
+        }
+        if (!on || (hover < 0 && !g_hc.on))
             continue;
-        auto g = C(0x000000, .58f);
+        auto g = !g_hc.on ? C(0x000000, .58f) : C(hover == i ? g_hc.highlightText : g_hc.text);
         if (i == 0) {
             c.Line(cx - 2.3f, y - 2.3f, cx + 2.3f, y + 2.3f, g, 1.25f);
             c.Line(cx - 2.3f, y + 2.3f, cx + 2.3f, y - 2.3f, g, 1.25f);
@@ -453,9 +518,15 @@ struct TextField {
         float x0 = r.left - scroll, x = x0 + at, ax = x0 + TextWidth(s.substr(0, anchor), size);
         float cy = (r.top + r.bottom) / 2, hh = size * .72f;
         c.dc->PushAxisAlignedClip(r, D2D1_ANTIALIAS_MODE_ALIASED);
+        const Rect chosen{std::min(ax, x), cy - hh, std::max(ax, x), cy + hh};
         if (ax != x)
-            c.Fill({std::min(ax, x), cy - hh, std::max(ax, x), cy + hh}, 3, C(AccentColor(), .35f));
+            c.Fill(chosen, 3, C(AccentColor(), g_hc.on ? 1.f : .35f));
         c.Text(s, {x0, r.top, x0 + full + 8, r.bottom}, size, ink);
+        if (g_hc.on && ax != x) {  // o trecho selecionado, na cor que vai sobre o destaque
+            c.dc->PushAxisAlignedClip(chosen, D2D1_ANTIALIAS_MODE_ALIASED);
+            c.Text(s, {x0, r.top, x0 + full + 8, r.bottom}, size, OnAccent());
+            c.dc->PopAxisAlignedClip();
+        }
         if (focused && apart)
             *apart = {{x, cy - hh, x + 1.6f, cy + hh}, r, blink};
         else if (focused && blink)

@@ -53,7 +53,7 @@ static void ClosePopup() {
 }
 
 static void PaintPopup() {
-    float w = (P.rc.right - P.rc.left) / P.at.scale;
+    float w = (P.rc.right - P.rc.left) / P.at.scale, h = (P.rc.bottom - P.rc.top) / P.at.scale;
     P.win.Paint(P.rc.right - P.rc.left, P.rc.bottom - P.rc.top, [&](Canvas& c) {
         float y = kMenuPad;
         for (int i = 0; i < (int)P.items.size(); i++) {
@@ -65,15 +65,16 @@ static void PaintPopup() {
             }
             bool hot = i == P.hot && m.enabled;
             if (hot)
-                c.Fill({kMenuPad, y, w - kMenuPad, y + kMenuRow}, 6, C(AccentColor(), .92f));
-            auto col = hot ? C(0xFFFFFF) : m.enabled ? T.text : T.dim;
+                c.Fill({kMenuPad, y, w - kMenuPad, y + kMenuRow}, 6, C(AccentColor(), g_hc.on ? 1.f : .92f));
+            auto col = hot ? OnAccent() : m.enabled ? T.text : T.gray;
             if (m.checked)
                 c.Icon(L"\uE73E", {kMenuPad + 2, y, kMenuPad + 20, y + kMenuRow}, 10, col);
             c.Text(m.text, {kMenuPad + 21, y, w - 18, y + kMenuRow - 1}, 13.5f, col);
             if (!m.accel.empty())
-                c.Text(m.accel, {20, y, w - kMenuPad - 11, y + kMenuRow - 1}, 12.5f, hot ? C(0xFFFFFF, .85f) : T.dim, 400, DWRITE_TEXT_ALIGNMENT_TRAILING);
+                c.Text(m.accel, {20, y, w - kMenuPad - 11, y + kMenuRow - 1}, 12.5f, hot ? OnAccent(.85f) : m.enabled ? T.dim : T.gray, 400, DWRITE_TEXT_ALIGNMENT_TRAILING);
             y += kMenuRow;
         }
+        c.Edge(w, h);
     }, P.at.scale);
 }
 
@@ -327,20 +328,23 @@ static void PaintAbout() {
     float s = GetDpiForWindow(A.win.hwnd) / 96.f;
     A.win.Paint((int)(kAboutW * s), (int)(kAboutH * s), [&](Canvas& c) {
         // Reflexos em tom pastel, como na referência.
-        if (!T.dark) {
+        if (!T.dark && !g_hc.on) {
             auto g = c.Gradient({0, 40}, {kAboutW, kAboutH}, {{0, C(0xFFFFFF, .85f)}, {.22f, C(0xDDE3F4, .55f)}, {.45f, C(0xD9D3EC, .5f)}, {.62f, C(0xF3EFF3, .6f)}, {.8f, C(0xD6E4F3, .55f)}, {1, C(0xE0DCEE, .6f)}});
             c.dc->FillRectangle({0, 0, kAboutW, kAboutH}, g.get());
         }
-        c.dc->FillRectangle({0, 0, kAboutW, 36}, c.Brush(T.dark ? C(0xFFFFFF, .05f) : C(0xFFFFFF, .55f)).get());
-        c.dc->FillRectangle({0, 36, kAboutW, 37}, c.Brush(C(0x000000, .07f)).get());
+        if (!g_hc.on)
+            c.dc->FillRectangle({0, 0, kAboutW, 36}, c.Brush(T.dark ? C(0xFFFFFF, .05f) : C(0xFFFFFF, .55f)).get());
+        c.dc->FillRectangle({0, 36, kAboutW, 37}, c.Brush(Ink(C(0x000000, .07f))).get());
         DrawTrafficLights(c, 20, 18, A.active, A.hot >= 0 && A.hot < 3 ? A.hot : -1, -1, T.dark, false, false);
         c.Center(Tr(L"Sobre o Windows", L"About Windows"), {80, 0, kAboutW - 80, 36}, 14, T.text, 600);
 
         float mid = kAboutW / 2;
         Rect logo{mid - 61, 66, mid + 61, 188};
-        for (int i = 6; i > 0; i--)
+        for (int i = 6; i > 0 && !g_hc.on; i--)
             c.Fill({logo.left - i, logo.top + 2.f, logo.right + i, logo.bottom + 2.f + i}, 22.f + i, C(0x3C4670, .018f));
         DrawPanes(c, logo, 5, 22, 3, [&](ID2D1Geometry* g, Rect p, int i) {
+            if (g_hc.on)
+                return c.dc->FillGeometry(g, c.Brush(T.text).get());
             auto b = c.Gradient({p.left, p.top}, {p.right, p.bottom}, {{0, C(0xFFFFFF, .95f)}, {.55f, C(i & 1 ? 0xE2E6F4 : 0xE9E9F5, .92f)}, {1, C(0xD3D8EA, .92f)}});
             c.dc->FillGeometry(g, b.get());
             c.dc->DrawGeometry(g, c.Brush(C(0xFFFFFF)).get(), 1.4f);
@@ -358,10 +362,12 @@ static void PaintAbout() {
         PCWSTR label[] = {Tr(L"Atualização de Software…", L"Software Update…"), Tr(L"Relatório do Sistema…", L"System Report…")};
         for (int i = 0; i < 2; i++) {
             Rect r = kAboutBtn[i];
-            c.Fill({r.left, r.top + 1, r.right, r.bottom + 1}, 6, C(0x000000, .12f));
-            c.Fill(r, 6, T.dark ? A.hot == 10 + i ? C(0x6B6F78) : C(0x5B5E66) : A.hot == 10 + i ? C(0xF2F4F8) : C(0xFFFFFF));
+            if (!g_hc.on)
+                c.Fill({r.left, r.top + 1, r.right, r.bottom + 1}, 6, C(0x000000, .12f));
+            c.Plate(r, 6, T.dark ? A.hot == 10 + i ? C(0x6B6F78) : C(0x5B5E66) : A.hot == 10 + i ? C(0xF2F4F8) : C(0xFFFFFF), A.hot == 10 + i);
             c.Center(label[i], r, 13.5f, T.text);
         }
+        c.Edge(kAboutW, kAboutH);
     }, s);
 }
 

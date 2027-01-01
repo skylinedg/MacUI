@@ -412,16 +412,19 @@ static SIZE LookSize(const LookContent& c, const RECT& work, float scale) {
 }
 
 static void LookPaint(Canvas& c, const LookWindow& v, float W, float H) {
+    LoadContrast();
     const bool dark = AppsDark();
-    const auto ink = dark ? C(0xFFFFFF, .92f) : C(0x16181D, .94f), dim = dark ? C(0xFFFFFF, .55f) : C(0x16181D, .56f);
-    const auto back = dark ? C(0x232428) : C(0xF6F7FA), paper = dark ? C(0x1B1C1F) : C(0xFFFFFF), line = dark ? C(0xFFFFFF, .10f) : C(0x000000, .10f);
+    const auto ink = Ink(dark ? C(0xFFFFFF, .92f) : C(0x16181D, .94f)), dim = Ink(dark ? C(0xFFFFFF, .55f) : C(0x16181D, .56f));
+    const auto back = Ground(dark ? C(0x232428) : C(0xF6F7FA)), paper = Ground(dark ? C(0x1B1C1F) : C(0xFFFFFF));
+    const auto line = Ink(dark ? C(0xFFFFFF, .10f) : C(0x000000, .10f));
     c.dc->Clear(back);
     const LookContent& k = v.c;
     // Cabeçalho: fechar, nome e detalhes.
-    c.Dot(20, kLookHead / 2, 6.5f, C(0xFF5F57));
-    if (v.hot) {
-        c.Line(17.4f, kLookHead / 2 - 2.6f, 22.6f, kLookHead / 2 + 2.6f, C(0x000000, .6f), 1.3f);
-        c.Line(17.4f, kLookHead / 2 + 2.6f, 22.6f, kLookHead / 2 - 2.6f, C(0x000000, .6f), 1.3f);
+    c.Disc(20, kLookHead / 2, 6.5f, C(0xFF5F57), v.hot);
+    if (v.hot || g_hc.on) {
+        const auto cross = !g_hc.on ? C(0x000000, .6f) : v.hot ? OnAccent() : ink;
+        c.Line(17.4f, kLookHead / 2 - 2.6f, 22.6f, kLookHead / 2 + 2.6f, cross, 1.3f);
+        c.Line(17.4f, kLookHead / 2 + 2.6f, 22.6f, kLookHead / 2 - 2.6f, cross, 1.3f);
     }
     std::wstring detail = k.detail;
     if (k.pages > 1)
@@ -463,6 +466,7 @@ static void LookPaint(Canvas& c, const LookWindow& v, float W, float H) {
         const float x = roundf((W - w) / 2 * v.scale) / v.scale, y = roundf((body.top + (H - body.top - h) / 2) * v.scale) / v.scale;
         target->DrawBitmap(picture.get(), D2D1::RectF(x, y, x + w, y + h), 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
     }
+    c.Edge(W, H);
 }
 
 static void LookRepaint(HWND h) { InvalidateRect(h, nullptr, FALSE); }

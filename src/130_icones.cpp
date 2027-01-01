@@ -28,6 +28,8 @@ static void TileBase(Canvas& c, D2D1_COLOR_F top, D2D1_COLOR_F bottom) {
 }
 
 static void GlassTile(Canvas& c) {
+    if (g_hc.on)  // sem vidro: o contorno, e o desenho na cor do texto
+        return c.Stroke({3.5f, 3.5f, 96.5f, 96.5f}, kTileR - 1.5f, C(g_hc.text), 3);
     auto g = c.Gradient({0, 0}, {100, 100}, {{0, C(0xFFFFFF, .42f)}, {.5f, C(0xFFFFFF, .16f)}, {1, C(0xFFFFFF, .30f)}});
     c.dc->FillRoundedRectangle({kTile, kTileR, kTileR}, g.get());
     c.Stroke({2.7f, 2.7f, 97.3f, 97.3f}, kTileR - .7f, C(0xFFFFFF, .55f), 1.4f);
@@ -63,6 +65,8 @@ static void DrawStart(Canvas& c) {
     GlassTile(c);
     DrawPanes(c, {17, 17, 83, 83}, 4, 13, 2.5f, [&](ID2D1Geometry* g, Rect p, int) {
         auto b = c.Gradient({p.left, p.top}, {p.right, p.bottom}, {{0, C(0xFFFFFF, .98f)}, {1, C(0xDCE8FA, .86f)}});
+        if (g_hc.on)
+            return c.dc->FillGeometry(g, c.Brush(C(g_hc.text)).get());
         c.dc->FillGeometry(g, b.get());
     });
 }
@@ -96,9 +100,12 @@ static void DrawStore(Canvas& c) {
         s->AddLine({63, 38});
         s->EndFigure(D2D1_FIGURE_END_OPEN);
     });
-    c.dc->DrawGeometry(handle.get(), c.Brush(C(0xF4F8FF)).get(), 4.5f);
+    c.dc->DrawGeometry(handle.get(), c.Brush(Ink(C(0xF4F8FF))).get(), 4.5f);
     auto g = c.Gradient({0, 34}, {0, 82}, {{0, C(0xFFFFFF)}, {1, C(0xE3EAF5)}});
-    c.dc->FillRoundedRectangle({{19, 34, 81, 82}, 9, 9}, g.get());
+    if (g_hc.on)
+        c.dc->FillRoundedRectangle({{19, 34, 81, 82}, 9, 9}, c.Brush(C(g_hc.text)).get());
+    else
+        c.dc->FillRoundedRectangle({{19, 34, 81, 82}, 9, 9}, g.get());
     const UINT32 col[] = {0xF25022, 0x7FBA00, 0x00A4EF, 0xFFB900};
     for (int i = 0; i < 4; i++) {
         int column = i & 1, row = i / 2;
@@ -169,10 +176,16 @@ static void DrawTrash(Canvas& c, bool full) {
         c.dc->GetTransform(&old);
         for (auto& q : p) {
             c.dc->SetTransform(D2D1::Matrix3x2F::Rotation(q[3], {q[0], q[1] + q[2]}) * *D2D1::Matrix3x2F::ReinterpretBaseType(&old));
-            c.Fill({q[0] - q[2], q[1] - 6, q[0] + q[2], q[1] + 34}, 3, C(0xFAFBFD));
-            c.Stroke({q[0] - q[2], q[1] - 6, q[0] + q[2], q[1] + 34}, 3, C(0xB4BECB), .8f);
+            c.Fill({q[0] - q[2], q[1] - 6, q[0] + q[2], q[1] + 34}, 3, Ground(C(0xFAFBFD)));
+            c.Stroke({q[0] - q[2], q[1] - 6, q[0] + q[2], q[1] + 34}, 3, Ink(C(0xB4BECB)), g_hc.on ? 3.f : .8f);
         }
         c.dc->SetTransform(old);
+    }
+    if (g_hc.on) {  // a lixeira em contorno; o que há nela aparece por cima da borda
+        c.dc->FillGeometry(body.get(), c.Brush(C(g_hc.window)).get());
+        c.dc->DrawGeometry(body.get(), c.Brush(C(g_hc.text)).get(), 4);
+        c.dc->DrawEllipse({{50, 19}, 40, 6}, c.Brush(C(g_hc.text)).get(), 4);
+        return;
     }
     auto g = c.Gradient({10, 0}, {90, 0}, {{0, C(0xE4EBF4, .92f)}, {.3f, C(0xFFFFFF, .80f)}, {.7f, C(0xD5DEEA, .78f)}, {1, C(0xB9C5D4, .92f)}});
     c.dc->FillGeometry(body.get(), g.get());

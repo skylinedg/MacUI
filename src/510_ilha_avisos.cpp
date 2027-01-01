@@ -730,9 +730,12 @@ static LRESULT IslandProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 }
 
 static void IslandTheme() {
+    if (!I.shape)
+        return;
+    // Preta nos dois modos; com um tema de contraste, o fundo dele com o contorno do texto.
+    I.shape.FillBrush(G->comp.CreateColorBrush(Opaque(g_hc.on ? g_hc.window.load() : 0)));
     // Sobre um fundo escuro, um fio claro separa o preto do que está atrás.
-    if (I.shape)
-        I.shape.StrokeBrush(G->comp.CreateColorBrush({(BYTE)(T.dark ? 40 : 22), 255, 255, 255}));
+    I.shape.StrokeBrush(G->comp.CreateColorBrush(g_hc.on ? Opaque(g_hc.text) : winrt::Windows::UI::Color{(BYTE)(T.dark ? 40 : 22), 255, 255, 255}));
 }
 
 static void CreateIsland() {
@@ -755,7 +758,6 @@ static void CreateIsland() {
     I.anim = c.CreatePropertySet();
     I.anim.InsertVector2(L"Size", {0, 0});
     I.shape = c.CreateSpriteShape(I.geo);
-    I.shape.FillBrush(c.CreateColorBrush({255, 0, 0, 0}));  // preta nos dois modos
     I.shape.StrokeThickness(std::max(1.f, floorf(g_scale)));
     IslandTheme();
     I.back.Size({(float)I.W, (float)I.H});

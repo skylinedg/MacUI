@@ -128,8 +128,8 @@ static void DrawBadge(Canvas& c, int n) {
     std::wstring t = n > 99 ? L"99+" : std::to_wstring(n);
     const float h = 42, w = std::min(100.f, std::max(h, TextWidth(t, 27, 600) + 18));
     Rect r{100 - w, 0, 100, h};
-    c.Fill(r, h / 2, C(0xFF3B30));
-    c.Center(t, {r.left, r.top, r.right, r.bottom - 2}, 27, C(0xFFFFFF), 600);
+    c.Fill(r, h / 2, g_hc.on ? C(AccentColor()) : C(0xFF3B30));
+    c.Center(t, {r.left, r.top, r.right, r.bottom - 2}, 27, OnAccent(), 600);
 }
 
 static float IconPx() { return S.iconSize * D.at.scale * D.fit; }
@@ -148,7 +148,7 @@ static void PaintDockIcon(Canvas& c, DockItem& it) {
         DrawTrash(c, D.trashFull);
     else if (!it.app || !DrawKnownApp(c, it.app->key)) {
         if (it.app && !it.app->icon && it.app->dockIcon == App::Asked)
-            c.Fill(kTile, kTileR, T.off);
+            c.Plate(kTile, kTileR, T.off);
         else
             DrawAppTile(c, it.app ? it.app->icon.get() : nullptr);
     }
@@ -161,7 +161,7 @@ static void DrawItem(DockItem& it) {
     if (it.kind == Kind::Sep) {
         it.surf.Draw(4, (int)DockHeight(), 1, [&](Canvas& c) {
             float h = DockHeight();
-            c.dc->FillRectangle({1, h * .2f, 1 + std::max(1.f, D.at.scale), h * .8f}, c.Brush(C(0x0A2A5A, .35f)).get());
+            c.dc->FillRectangle({1, h * .2f, 1 + std::max(1.f, D.at.scale), h * .8f}, c.Brush(Ink(C(0x0A2A5A, .35f))).get());
         });
         it.vis.Size({4, DockHeight()});
     } else {
@@ -354,8 +354,8 @@ static void PaintTip() {
         D.tipFor = i;
         D.tipText = text;
         D.tipSurf.Draw((int)ceilf(tw * D.at.scale), (int)ceilf(th * D.at.scale), D.at.scale, [&](Canvas& c) {
-            c.Fill({.5f, .5f, tw - .5f, th - .5f}, 7, T.dark ? C(0x2E323A, .96f) : C(0xF7F9FC, .96f));
-            c.Stroke({.5f, .5f, tw - .5f, th - .5f}, 7, C(0x000000, .12f));
+            c.Fill({.5f, .5f, tw - .5f, th - .5f}, 7, Ground(T.dark ? C(0x2E323A, .96f) : C(0xF7F9FC, .96f)));
+            c.Stroke({.5f, .5f, tw - .5f, th - .5f}, 7, Ink(C(0x000000, .12f)));
             c.Center(text, {0, 0, tw, th - 1}, 13.5f, T.text);
         });
         D.tip.Size({(float)D.tipSurf.w, (float)D.tipSurf.h});

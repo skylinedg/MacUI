@@ -209,8 +209,10 @@ static void CreateUi() {
 // novo o espaço deles na tela, o que redimensiona todas as janelas maximizadas.
 static void ApplyTheme() {
     const UINT32 accent = AccentColor();
+    const bool was = g_hc.on;
     LoadAccent();
-    if (!G || (T.dark == SystemDark() && accent == AccentColor()))
+    const bool contrast = LoadContrast();  // ligado, desligado ou com outras cores
+    if (!G || (!contrast && T.system == SystemDark() && accent == AccentColor()))
         return;
     LoadTheme();
     for (BarWin* b : Bars())
@@ -224,6 +226,10 @@ static void ApplyTheme() {
     if (D.win.hwnd) {
         D.win.SetTint(T.dock);
         PaintDockFrame();
+        if (contrast)  // o selo, o separador e o bloco de espera têm cor própria
+            for (auto& i : D.items)
+                if (i->drawn)
+                    DrawItem(*i);
         D.tipFor = -1;
         DockLayout();
     }
@@ -238,10 +244,14 @@ static void ApplyTheme() {
         PaintPopup();
     }
     IslandTheme();
+    if (contrast)
+        IslandUpdate(true);
     if (A.win.hwnd) {
         A.win.SetTint(T.about);
         PaintAbout();
     }
+    if (was && !g_hc.on)  // a aparência e o papel de parede ficaram esperando
+        ApplyLook();
 }
 
 static void Rebuild() {
@@ -575,12 +585,16 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 UpdateStatus(NEWS_CLOCK);
                 PaintWidgets();
                 RepaintDates();
-            } else if (l && !wcscmp((PCWSTR)l, L"ImmersiveColorSet")) {  // o modo ou a cor de destaque
-                const bool mode = T.dark != SystemDark();
+            } else if (w == SPI_SETHIGHCONTRAST || (l && !wcscmp((PCWSTR)l, L"ImmersiveColorSet"))) {  // o contraste, o modo ou a cor de destaque
+                const bool mode = T.system != SystemDark();
                 ApplyTheme();
                 if (mode && S.wallpaper == L"bloom")
                     std::thread(ApplyLookWorker, -1, S.wallpaper).detach();
             }
+            return 0;
+        case WM_SYSCOLORCHANGE:  // um tema de contraste entrou, saiu ou mudou de cores
+        case WM_THEMECHANGED:
+            ApplyTheme();
             return 0;
         case WM_APP_STOP:
             DestroyWindow(h);

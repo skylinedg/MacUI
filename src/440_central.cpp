@@ -267,31 +267,48 @@ static void OnSystemState() {
 }
 
 static void Tile(Canvas& c, Rect r, bool hot = false, float rad = 15) {
-    c.Fill({r.left, r.top + 1, r.right, r.bottom + 1}, rad, C(0x000000, T.dark ? .10f : .05f));
-    c.Fill(r, rad, hot ? T.tileHot : T.tile);
+    if (!g_hc.on)
+        c.Fill({r.left, r.top + 1, r.right, r.bottom + 1}, rad, C(0x000000, T.dark ? .10f : .05f));
+    c.Plate(r, rad, hot ? T.tileHot : T.tile, hot);
 }
 
 static void RoundIcon(Canvas& c, float cx, float cy, float rad, PCWSTR glyph, bool on, UINT32 color = AccentColor()) {
-    c.Dot(cx, cy, rad, on ? C(color) : T.off);
-    c.Icon(glyph, {cx - rad, cy - rad, cx + rad, cy + rad}, rad * 1.02f, on ? C(0xFFFFFF) : T.text);
+    c.Disc(cx, cy, rad, on ? C(color) : T.off, on);
+    c.Icon(glyph, {cx - rad, cy - rad, cx + rad, cy + rad}, rad * 1.02f, on ? OnAccent() : T.text);
 }
 
 static void Switch(Canvas& c, Rect r, bool on) {
     float h = r.bottom - r.top, rad = h / 2;
-    c.Fill(r, rad, on ? C(AccentColor()) : T.dark ? C(0xFFFFFF, .22f) : C(0x10131A, .16f));
     float x = on ? r.right - rad : r.left + rad;
+    if (g_hc.on) {
+        if (on)
+            c.Fill(r, rad, C(AccentColor()));
+        else
+            c.Plate(r, rad, {});
+        c.Dot(x, r.top + rad, rad - 3, on ? OnAccent() : T.text);
+        return;
+    }
+    c.Fill(r, rad, on ? C(AccentColor()) : T.dark ? C(0xFFFFFF, .22f) : C(0x10131A, .16f));
     c.Dot(x, r.top + rad + .7f, rad - 1.6f, C(0x000000, .14f));
     c.Dot(x, r.top + rad, rad - 2, C(0xFFFFFF));
 }
 
 static void Slider(Canvas& c, Panel& p, Rect r, float v, PCWSTR glyph, std::function<void(float)> set) {
     float h = r.bottom - r.top, rad = h / 2, knob = r.left + rad + (r.right - r.left - h) * std::clamp(v, 0.f, 1.f);
-    c.Fill(r, rad, T.dark ? C(0xFFFFFF, .13f) : C(0x10131A, .10f));
-    c.Fill({r.left, r.top, knob + rad, r.bottom}, rad, C(0xFFFFFF, T.dark ? .92f : 1));
-    c.Dot(knob, r.top + rad + .8f, rad, C(0x000000, .10f));
-    c.Dot(knob, r.top + rad, rad - .5f, C(0xFFFFFF));
-    c.Stroke({knob - rad + .5f, r.top + .5f, knob + rad - .5f, r.bottom - .5f}, rad, C(0x000000, .10f), .8f);
-    c.Icon(glyph, {r.left + 3, r.top, r.left + 23, r.bottom}, 12.5f, C(0x3A3F48));
+    if (g_hc.on) {
+        c.Plate(r, rad, {});
+        c.Fill({r.left, r.top, knob + rad, r.bottom}, rad, C(AccentColor()));
+        c.Dot(knob, r.top + rad, rad - .5f, T.text);
+    } else {
+        c.Fill(r, rad, T.dark ? C(0xFFFFFF, .13f) : C(0x10131A, .10f));
+        c.Fill({r.left, r.top, knob + rad, r.bottom}, rad, C(0xFFFFFF, T.dark ? .92f : 1));
+        c.Dot(knob, r.top + rad + .8f, rad, C(0x000000, .10f));
+        c.Dot(knob, r.top + rad, rad - .5f, C(0xFFFFFF));
+        c.Stroke({knob - rad + .5f, r.top + .5f, knob + rad - .5f, r.bottom - .5f}, rad, C(0x000000, .10f), .8f);
+    }
+    // Com contraste, o ícone fica sobre o botão ou sobre o trecho preenchido.
+    const auto mark = !g_hc.on ? C(0x3A3F48) : knob - r.left < rad * 1.6f ? C(g_hc.window) : OnAccent();
+    c.Icon(glyph, {r.left + 3, r.top, r.left + 23, r.bottom}, 12.5f, mark);
     // A área útil desconta as metades do botão, para o cursor ficar sobre ele.
     p.Add({r.left + rad, r.top - 5, r.right - rad, r.bottom + 5}, nullptr, set);
     p.Add({r.left, r.top - 5, r.left + rad, r.bottom + 5}, [set] { set(0); Q.p.Paint(); });
@@ -374,7 +391,7 @@ static void PaintMain(Canvas& c) {
         float cy = net.top + 28 + i * 47.f;
         Rect text{net.left + 46, cy - 20, net.right - 4, cy + 20};
         if (p.Hover(text))
-            c.Fill({text.left - 3, text.top + 2, text.right, text.bottom - 2}, 9, T.hover);
+            c.Plate({text.left - 3, text.top + 2, text.right, text.bottom - 2}, 9, T.hover, true);
         RoundIcon(c, net.left + 27, cy, 15, r.glyph, r.on, i == 2 ? 0xFF9F0A : AccentColor());
         c.Text(r.name, {text.left + 2, cy - 17, text.right - 4, cy}, 13, T.text, 600);
         c.Text(r.sub, {text.left + 2, cy - 1, text.right - 4, cy + 15}, 11, T.dim);
@@ -403,13 +420,13 @@ static void PaintMain(Canvas& c) {
         float cx = (r.left + r.right) / 2;
         if (on)
             c.Dot(cx, r.top + 22, 14, C(AccentColor()));
-        c.Icon(glyph, {r.left, r.top + 8, r.right, r.top + 36}, 17, on ? C(0xFFFFFF) : T.text);
+        c.Icon(glyph, {r.left, r.top + 8, r.right, r.top + 36}, 17, on ? OnAccent() : T.text);
         c.Center(a, {r.left, r.top + (b ? 38.f : 43.f), r.right, r.top + (b ? 52.f : 57.f)}, 10.5f, T.text, 500);
         if (b)
             c.Center(b, {r.left, r.top + 50, r.right, r.top + 64}, 10.5f, T.text, 500);
         p.Add(r, f);
     };
-    small({x2, y + 80, x2 + sq, y + 150}, L"\uE793", Tr(L"Modo", L"Dark"), Tr(L"Escuro", L"Mode"), T.dark, [] {
+    small({x2, y + 80, x2 + sq, y + 150}, L"\uE793", Tr(L"Modo", L"Dark"), Tr(L"Escuro", L"Mode"), T.system, [] {
         ToggleDark();
     });
     small({x2 + sq + gap, y + 80, W - pad, y + 150}, L"\uE722", Tr(L"Captura", L"Screen"), Tr(L"de Tela", L"Capture"), false, [] {
@@ -430,8 +447,9 @@ static void PaintMain(Canvas& c) {
     c.Text(Tr(L"Som", L"Sound"), {snd.left + 14, snd.top + 7, snd.right, snd.top + 25}, 13, T.text, 600);
     Slider(c, p, {snd.left + 12, snd.top + 29, snd.right - 46, snd.top + 51}, B.muted ? 0 : std::max(0, B.volume) / 100.f, VolumeGlyph(), SetVolume);
     Rect out{snd.right - 38, snd.top + 27, snd.right - 12, snd.top + 53};
-    c.Dot((out.left + out.right) / 2, (out.top + out.bottom) / 2, 13, p.Hover(out) ? T.hover : T.off);
-    c.Icon(L"\uE7F5", out, 13, T.text);
+    const bool overOut = p.Hover(out);
+    c.Disc((out.left + out.right) / 2, (out.top + out.bottom) / 2, 13, overOut ? T.hover : T.off, overOut);
+    c.Icon(L"\uE7F5", out, 13, overOut && g_hc.on ? OnAccent() : T.text);
     p.Add(out, [] { GoPage(PAGE_SOUND); });
     y += 62 + gap;
     // Mídia
@@ -441,7 +459,7 @@ static void PaintMain(Canvas& c) {
     if (Y.media && Y.art)
         c.Clip(art, 7, [&] { DrawBitmap(c, *Y.art, art, true); });
     else {
-        c.Fill(art, 7, T.off);
+        c.Plate(art, 7, T.off);
         c.Icon(L"\uE8D6", art, 20, T.dim);
     }
     if (Y.media) {
@@ -451,7 +469,7 @@ static void PaintMain(Canvas& c) {
         for (int i = 0; i < 3; i++) {
             Rect b{med.right - 98 + i * 30.f, med.top + 18, med.right - 68 + i * 30.f, med.top + 48};
             if (p.Hover(b))
-                c.Fill(b, 8, T.hover);
+                c.Plate(b, 8, T.hover, true);
             c.Icon(g[i], b, i == 1 ? 18.f : 15.f, T.text);
             p.Add(b, [i] { MediaCommand(i); });
         }
@@ -489,7 +507,7 @@ static void PageHead(Canvas& c, const std::wstring& title, int state, std::funct
     if (Q.sub) {
         Rect b{10, 14, 38, 42};
         if (p.Hover(b))
-            c.Fill(b, 8, T.hover);
+            c.Plate(b, 8, T.hover, true);
         c.Icon(L"\uE76B", b, 13, T.text);
         p.Add(b, back ? back : [] { GoPage(PAGE_MAIN); });
         x = 44;
@@ -509,7 +527,7 @@ static void PageLink(Canvas& c, PCWSTR text, PCWSTR target) {
     Rect r{8, p.h - 39, p.w - 8, p.h - 8};
     if (p.Hover(r))
         c.Fill(r, 9, C(AccentColor()));
-    c.Text(text, {18, r.top, r.right - 8, r.bottom}, 13, p.Hover(r) ? C(0xFFFFFF) : T.text);
+    c.Text(text, {18, r.top, r.right - 8, r.bottom}, 13, p.Hover(r) ? OnAccent() : T.text);
     p.Add(r, [t = std::wstring(target)] {
         CloseControl();
         Open(t);
@@ -520,7 +538,7 @@ static Rect PageRow(Canvas& c, float y, PCWSTR glyph, bool on, const std::wstrin
     Panel& p = Q.p;
     Rect r{8, y, p.w - 8, y + 34};
     if (act && p.Hover(r))
-        c.Fill(r, 9, T.hover);
+        c.Plate(r, 9, T.hover, true);
     RoundIcon(c, 28, y + 17, 12.5f, glyph, on);
     c.Text(name, {49, y, p.w - 8 - right, y + 34}, 13, T.text, on ? 600 : 400);
     if (act)
@@ -615,7 +633,7 @@ static void PaintWifiKey(Canvas& c) {
 
     // Só pontos: a senha nunca é desenhada.
     const Rect f{16, 88, p.w - 16, 122}, in{f.left + 11, f.top, f.right - 11, f.bottom};
-    c.Fill(f, 8, T.dark ? C(0xFFFFFF, .08f) : C(0x000000, .05f));
+    c.Plate(f, 8, T.dark ? C(0xFFFFFF, .08f) : C(0x000000, .05f));
     c.Stroke({f.left + .75f, f.top + .75f, f.right - .75f, f.bottom - .75f}, 7.25f, C(AccentColor(), .8f), 1.5f);
     const float cy = (f.top + f.bottom) / 2, step = 9;
     const float x0 = in.left - std::max(0.f, g_key.key.n * step + 3 - (in.right - in.left));  // o fim fica à vista
@@ -634,16 +652,21 @@ static void PaintWifiKey(Canvas& c) {
                     : g_key.state == KeyAsk::BLOCKED ? Tr(L"O Windows não aceitou a conexão.", L"Windows didn't accept the connection.")
                     : valid ? L"" : Tr(L"Pelo menos 8 caracteres", L"At least 8 characters");
     c.Text(status, {16, 128, p.w - 16, 148}, 11.5f,
-           g_key.state == KeyAsk::REFUSED || g_key.state == KeyAsk::BLOCKED ? (T.dark ? C(0xFF6B61) : C(0xC9251B)) : T.dim);
+           g_key.state == KeyAsk::REFUSED || g_key.state == KeyAsk::BLOCKED ? Ink(T.dark ? C(0xFF6B61) : C(0xC9251B)) : T.dim);
 
     const float mid = p.w / 2;
     const Rect cancel{16, 154, mid - 4, 184}, join{mid + 4, 154, p.w - 16, 184};
-    c.Fill(cancel, 8, p.Hover(cancel) ? T.tileHot : T.off);
+    c.Plate(cancel, 8, p.Hover(cancel) ? T.tileHot : T.off, p.Hover(cancel));
     c.Center(Tr(L"Cancelar", L"Cancel"), cancel, 13, T.text, 600);
     p.Add(cancel, BackToNetworks);
     const bool ready = valid && !joining;
-    c.Fill(join, 8, ready ? C(p.Hover(join) ? Blend(AccentColor(), 0xFFFFFF, .13f) : AccentColor()) : T.off);
-    c.Center(Tr(L"Conectar", L"Connect"), join, 13, ready ? C(0xFFFFFF) : T.dim, 600);
+    if (ready)
+        c.Fill(join, 8, C(p.Hover(join) && !g_hc.on ? Blend(AccentColor(), 0xFFFFFF, .13f) : AccentColor()));
+    else
+        c.Plate(join, 8, T.off);
+    if (g_hc.on && ready && p.Hover(join))
+        c.Plate(join, 8, {});
+    c.Center(Tr(L"Conectar", L"Connect"), join, 13, ready ? OnAccent() : T.gray, 600);
     if (ready)
         p.Add(join, SendKey);
 
@@ -671,7 +694,7 @@ static void PaintWifi(Canvas& c) {
                     Join(n);
                 CloseControl();
             });
-            if (n.bars < 4)  // o sinal que falta aparece apagado
+            if (n.bars < 4 && !g_hc.on)  // o sinal que falta aparece apagado
                 c.Icon(L"\uE701", {15.5f, r.top + 4.5f, 40.5f, r.top + 29.5f}, 12.75f, n.connected ? C(0xFFFFFF, .4f) : faint);
             if (n.secure)
                 c.Icon(L"\uE72E", {r.right - 34, r.top, r.right - 10, r.bottom}, 11.5f, T.dim);
@@ -682,8 +705,10 @@ static void PaintWifi(Canvas& c) {
 
 // Anel com a carga: verde, ou vermelho quando está acabando.
 static void BatteryRing(Canvas& c, float x, float y, int level) {
-    auto col = level <= 20 ? C(0xFF3B30) : T.dark ? C(0x30D158) : C(0x34C759), track = col;
+    auto col = Ink(level <= 20 ? C(0xFF3B30) : T.dark ? C(0x30D158) : C(0x34C759)), track = col;
     track.a = .24f;
+    if (g_hc.on)
+        track = T.gray;
     c.Arc(x, y, 9.5f, 1, track, 3.4f);
     c.Arc(x, y, 9.5f, std::max(level, 2) / 100.f, col, 3.4f);
 }
@@ -706,7 +731,7 @@ static void PaintBluetooth(Canvas& c) {
             }, right);
             if (d.battery >= 0) {
                 BatteryRing(c, r.right - 20, (r.top + r.bottom) / 2, d.battery);
-                c.Right(std::to_wstring(d.battery) + L"%", {r.left, r.top, r.right - 38, r.bottom}, 12, d.battery <= 20 ? C(0xFF3B30) : T.dim, 600);
+                c.Right(std::to_wstring(d.battery) + L"%", {r.left, r.top, r.right - 38, r.bottom}, 12, d.battery <= 20 ? Ink(C(0xFF3B30)) : T.dim, 600);
             } else if (d.on) {
                 c.Right(Tr(L"Conectado", L"Connected"), {r.left, r.top, r.right - 10, r.bottom}, 11, T.dim);
             }
@@ -761,11 +786,11 @@ static void PaintAudioApps(Canvas& c, float top) {
             if (r.app) {
                 AppTile(c, r.app, icon);
             } else {
-                c.Fill(icon, 7, T.off);
+                c.Plate(icon, 7, T.off);
                 c.Icon(r.system ? L"\uE770" : L"\uECAA", icon, 15, T.text);
             }
             if (r.a.muted) {  // o selo de mudo, no canto do ícone
-                c.Dot(42, y + 34, 8.5f, T.dark ? C(0x3A3F4A) : C(0xFFFFFF));
+                c.Disc(42, y + 34, 8.5f, T.dark ? C(0x3A3F4A) : C(0xFFFFFF));
                 c.Icon(L"\uE74F", {34, y + 26, 50, y + 42}, 10, T.text);
             }
             p.Add(hit, [key, mute = !r.a.muted] {
@@ -825,9 +850,9 @@ static void PaintBattery(Canvas& c) {
     PageHead(c, Tr(L"Bateria", L"Battery"), -1, nullptr);
     c.Right(B.battery >= 0 ? std::to_wstring(B.battery) + L"%" : L"—", {0, 14, Q.p.w - 16, 42}, 14, T.dim, 600);
     Rect bar{16, 68, Q.p.w - 16, 78};
-    c.Fill(bar, 5, T.off);
+    c.Plate(bar, 5, T.off);
     float w = (bar.right - bar.left) * std::max(0, B.battery) / 100;
-    c.Fill({bar.left, bar.top, bar.left + std::max(10.f, w), bar.bottom}, 5, B.battery <= 20 && !B.charging ? C(0xFF3B30) : C(0x34C759));
+    c.Fill({bar.left, bar.top, bar.left + std::max(10.f, w), bar.bottom}, 5, Ink(B.battery <= 20 && !B.charging ? C(0xFF3B30) : C(0x34C759)));
     c.Text(std::wstring(Tr(L"Fonte de alimentação: ", L"Power source: ")) + (B.charging ? Tr(L"Adaptador", L"Power Adapter") : Tr(L"Bateria", L"Battery")), {16, 86, Q.p.w - 12, 108}, 13, T.text);
     std::wstring t = B.charging ? (B.battery >= 99 ? Tr(L"Totalmente carregada", L"Fully charged") : ps.BatteryFlag & 8 ? Tr(L"Carregando", L"Charging") : Tr(L"Conectada, sem carregar", L"Plugged in, not charging")) : Tr(L"Calculando o tempo restante…", L"Calculating time remaining…");
     if (!B.charging && ps.BatteryLifeTime != (DWORD)-1)
@@ -893,7 +918,7 @@ static void PaintCalendar(Canvas& c) {
     FILETIME ft;
     SystemTimeToFileTime(&first, &ft);
     FileTimeToSystemTime(&ft, &first);
-    c.Text(DateText(now, L"dddd", L"dddd", L"dddd"), {18, 13, p.w, 33}, 13, C(AccentColor()), 600);
+    c.Text(DateText(now, L"dddd", L"dddd", L"dddd"), {18, 13, p.w, 33}, 13, Ink(C(AccentColor())), 600);
     c.Text(DateText(now, L"d 'de' MMMM", L"MMMM d", L"d MMMM"), {18, 31, p.w, 58}, 20, T.text, 700);
     c.HLine(14, p.w - 14, 67, T.line);
     c.Text(DateText(first, L"MMMM 'de' yyyy", L"MMMM yyyy", L"MMMM yyyy"), {18, 75, p.w - 96, 99}, 13.5f, T.text, 600);
@@ -901,7 +926,7 @@ static void PaintCalendar(Canvas& c) {
     for (int i = 0; i < 3; i++) {
         Rect r{p.w - 92 + i * 27.f, 75, p.w - 66 + i * 27.f, 99};
         if (p.Hover(r))
-            c.Fill(r, 7, T.hover);
+            c.Plate(r, 7, T.hover, true);
         if (nav[i])
             c.Icon(nav[i], r, 11, T.text);
         else
@@ -922,16 +947,16 @@ static void PaintCalendar(Canvas& c) {
         int column = i % 7, row = i / 7;
         Rect r{x0 + column * cw, y0 + row * rh, x0 + (column + 1) * cw, y0 + (row + 1) * rh};
         if (today)
-            c.Dot((r.left + r.right) / 2, (r.top + r.bottom) / 2, 13.5f, C(0xFF3B30));
+            c.Dot((r.left + r.right) / 2, (r.top + r.bottom) / 2, 13.5f, g_hc.on ? C(AccentColor()) : C(0xFF3B30));
         int weekday = (i + week) % 7;
-        auto col = today ? C(0xFFFFFF) : !in ? D2D1_COLOR_F{T.text.r, T.text.g, T.text.b, .25f} : weekday == 0 || weekday == 6 ? T.dim : T.text;
+        auto col = today ? OnAccent() : !in ? (g_hc.on ? T.gray : D2D1_COLOR_F{T.text.r, T.text.g, T.text.b, .25f}) : weekday == 0 || weekday == 6 ? T.dim : T.text;
         c.Center(std::to_wstring(in ? d : d < 1 ? prev + d : d - n), {r.left, r.top - 1, r.right, r.bottom}, 13, col, today ? 700 : 400);
     }
     c.HLine(14, p.w - 14, p.h - 45, T.line);
     Rect r{8, p.h - 39, p.w - 8, p.h - 8};
     if (p.Hover(r))
         c.Fill(r, 9, C(AccentColor()));
-    c.Text(Tr(L"Mostrar Notificações…", L"Show Notifications…"), {18, r.top, r.right - 8, r.bottom}, 13, p.Hover(r) ? C(0xFFFFFF) : T.text);
+    c.Text(Tr(L"Mostrar Notificações…", L"Show Notifications…"), {18, r.top, r.right - 8, r.bottom}, 13, p.Hover(r) ? OnAccent() : T.text);
     p.Add(r, [] {
         CloseControl();
         SendChord({VK_LWIN, 'N'});

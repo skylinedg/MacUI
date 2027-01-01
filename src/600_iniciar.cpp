@@ -171,7 +171,7 @@ static void AppTile(Canvas& c, const AppPtr& a, Rect r) {
         if (im)
             DrawAppTile(c, im);
         else
-            c.Fill(kTile, kTileR, T.off);
+            c.Plate(kTile, kTileR, T.off);
     }
     c.dc->SetTransform(old);
 }

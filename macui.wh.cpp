@@ -1733,16 +1733,54 @@ static UINT32 ReadableAccent(UINT32 rgb) {
     return Blend(rgb, to, high);
 }
 
+// Com um tema de contraste do Windows ligado, o vidro vira um fundo opaco e as cores são as
+// do sistema, escolhidas por quem montou o tema.
+struct Contrast {
+    std::atomic<bool> on;
+    std::atomic<UINT32> window, text, gray, highlight, highlightText, link;
+} g_hc;
+
+static bool ContrastOn() {
+    HIGHCONTRASTW hc{sizeof hc};
+    return SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof hc, &hc, 0) && (hc.dwFlags & HCF_HIGHCONTRASTON);
+}
+
+static UINT32 SysRgb(int index) {
+    const COLORREF c = GetSysColor(index);  // 0x00BBGGRR
+    return (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16 & 0xFF);
+}
+
+// Lê o estado e as cores; devolve se algo mudou.
+static bool LoadContrast() {
+    const bool on = ContrastOn();
+    bool changed = g_hc.on.exchange(on) != on;
+    std::atomic<UINT32>* to[] = {&g_hc.window, &g_hc.text, &g_hc.gray, &g_hc.highlight, &g_hc.highlightText, &g_hc.link};
+    const int from[] = {COLOR_WINDOW, COLOR_WINDOWTEXT, COLOR_GRAYTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_HOTLIGHT};
+    for (int i = 0; i < 6; i++) {
+        const UINT32 now = on ? SysRgb(from[i]) : 0;
+        changed |= to[i]->exchange(now) != now;
+    }
+    return changed;
+}
+
 // A cor dos controles ligados e do que está selecionado: o azul do MacUI ou, pela opção
 // `accentColor`, a cor de destaque do Windows.
 std::atomic<UINT32> g_accent{kMacBlue};
 std::atomic<bool> g_accentWindows;
-static UINT32 AccentColor() { return g_accent; }
+static UINT32 AccentColor() { return g_hc.on ? g_hc.highlight.load() : g_accent.load(); }
 // A mesma cor mais clara, para um link sobre vidro escuro.
 static UINT32 AccentLink() {
+    if (g_hc.on)
+        return g_hc.link;
     const UINT32 c = g_accent;
     return c == kMacBlue ? 0x4A9EFF : Blend(c, 0xFFFFFF, .26f);
 }
+
+// O que vai sobre a cor de destaque.
+static D2D1_COLOR_F OnAccent(float a = 1) { return g_hc.on ? C(g_hc.highlightText) : C(0xFFFFFF, a); }
+// Uma cor desenhada à mão: com contraste, passa a ser a do texto, ou a do fundo.
+static D2D1_COLOR_F Ink(D2D1_COLOR_F c) { return g_hc.on ? C(g_hc.text) : c; }
+static D2D1_COLOR_F Ground(D2D1_COLOR_F c) { return g_hc.on ? C(g_hc.window) : c; }
 
 static void LoadAccent() {
     DWORD v = 0, size = sizeof v;  // 0xAABBGGRR
@@ -1895,6 +1933,27 @@ struct Canvas {
     void Stroke(Rect r, float rad, D2D1_COLOR_F c, float w = 1) { dc->DrawRoundedRectangle({r, rad, rad}, Brush(c).get(), w); }
     void Dot(float x, float y, float r, D2D1_COLOR_F c) { dc->FillEllipse({{x, y}, r, r}, Brush(c).get()); }
     void HLine(float x0, float x1, float y, D2D1_COLOR_F c) { dc->FillRectangle({x0, y, x1, y + 1}, Brush(c).get()); }
+    // Um bloco ou botão. Com contraste não há tons: ele é o fundo com um contorno, que é o do
+    // destaque, e mais grosso, no que está sob o mouse ou escolhido.
+    void Plate(Rect r, float rad, D2D1_COLOR_F fill, bool hot = false) {
+        if (!g_hc.on)
+            return Fill(r, rad, fill);
+        const float w = hot ? 2.f : 1.f, o = w / 2;
+        Stroke({r.left + o, r.top + o, r.right - o, r.bottom - o}, std::max(0.f, rad - o), C(hot ? g_hc.highlight : g_hc.text), w);
+    }
+    // Sem o vidro, o contorno que separa do fundo um menu, uma prévia ou uma janela.
+    void Edge(float w, float h) {
+        if (g_hc.on)
+            Stroke({.5f, .5f, w - .5f, h - .5f}, 8, C(g_hc.text));
+    }
+    // O mesmo para um botão redondo; `on`: preenchido com o destaque.
+    void Disc(float x, float y, float r, D2D1_COLOR_F fill, bool on = false) {
+        if (!g_hc.on)
+            return Dot(x, y, r, fill);
+        Dot(x, y, r, C(on ? g_hc.highlight : g_hc.window));
+        if (!on)
+            dc->DrawEllipse({{x, y}, r - .5f, r - .5f}, Brush(C(g_hc.text)).get(), 1);
+    }
     void Line(float x0, float y0, float x1, float y1, D2D1_COLOR_F c, float w) {
         com_ptr<ID2D1StrokeStyle> st;
         G->d2d->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND), nullptr, 0, st.put());
@@ -1959,12 +2018,18 @@ static void DrawTrafficLights(Canvas& c, float x, float y, bool active, int hove
     for (int i = 0; i < 3; i++) {
         float cx = x + i * 20.f;
         bool on = (active || hover >= 0) && (i < 2 || zoom);
-        c.Dot(cx, y, 6.25f, on ? C(col[i]) : dark ? C(0x5A5D64) : C(0xCDD0D6));
-        if (on && pressed == i)
-            c.Dot(cx, y, 6.25f, C(0x000000, .22f));
-        if (!on || hover < 0)
+        if (g_hc.on) {  // sem as três cores: o contorno, e o sinal sempre à vista
+            c.Disc(cx, y, 6.25f, {}, on && hover == i);
+            if (!on)
+                c.Arc(cx, y, 5.75f, 1, C(g_hc.gray), 1.2f);
+        } else {
+            c.Dot(cx, y, 6.25f, on ? C(col[i]) : dark ? C(0x5A5D64) : C(0xCDD0D6));
+            if (on && pressed == i)
+                c.Dot(cx, y, 6.25f, C(0x000000, .22f));
+        }
+        if (!on || (hover < 0 && !g_hc.on))
             continue;
-        auto g = C(0x000000, .58f);
+        auto g = !g_hc.on ? C(0x000000, .58f) : C(hover == i ? g_hc.highlightText : g_hc.text);
         if (i == 0) {
             c.Line(cx - 2.3f, y - 2.3f, cx + 2.3f, y + 2.3f, g, 1.25f);
             c.Line(cx - 2.3f, y + 2.3f, cx + 2.3f, y - 2.3f, g, 1.25f);
@@ -2129,9 +2194,15 @@ struct TextField {
         float x0 = r.left - scroll, x = x0 + at, ax = x0 + TextWidth(s.substr(0, anchor), size);
         float cy = (r.top + r.bottom) / 2, hh = size * .72f;
         c.dc->PushAxisAlignedClip(r, D2D1_ANTIALIAS_MODE_ALIASED);
+        const Rect chosen{std::min(ax, x), cy - hh, std::max(ax, x), cy + hh};
         if (ax != x)
-            c.Fill({std::min(ax, x), cy - hh, std::max(ax, x), cy + hh}, 3, C(AccentColor(), .35f));
+            c.Fill(chosen, 3, C(AccentColor(), g_hc.on ? 1.f : .35f));
         c.Text(s, {x0, r.top, x0 + full + 8, r.bottom}, size, ink);
+        if (g_hc.on && ax != x) {  // o trecho selecionado, na cor que vai sobre o destaque
+            c.dc->PushAxisAlignedClip(chosen, D2D1_ANTIALIAS_MODE_ALIASED);
+            c.Text(s, {x0, r.top, x0 + full + 8, r.bottom}, size, OnAccent());
+            c.dc->PopAxisAlignedClip();
+        }
         if (focused && apart)
             *apart = {{x, cy - hh, x + 1.6f, cy + hh}, r, blink};
         else if (focused && blink)
@@ -2160,9 +2231,11 @@ struct Settings {
 } S;
 
 struct Theme {
-    bool dark = false;
+    bool dark = false;    // o vidro é escuro (com contraste: o fundo do tema é escuro)
+    bool system = false;  // o modo do Windows
     winrt::Windows::UI::Color bar, dock, menu, about, panel, widget;
     D2D1_COLOR_F text, dim, hover, line;
+    D2D1_COLOR_F gray;  // o que está desligado ou não pode ser clicado
     D2D1_COLOR_F tile, tileHot, off, edge;  // blocos e bordas dos painéis
 } T;
 
@@ -2273,9 +2346,26 @@ static std::wstring RegStringLM(PCWSTR key, PCWSTR name) {
     return b;
 }
 
+static winrt::Windows::UI::Color Opaque(UINT32 rgb) {
+    return {255, (uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb};
+}
+
 static void LoadTheme() {
-    T.dark = SystemDark();
+    T.system = SystemDark();
     LoadAccent();
+    LoadContrast();
+    if (g_hc.on) {
+        // Um fundo opaco no lugar do vidro. Não há tons: o texto secundário é o texto, e o que
+        // seria um bloco mais claro vira contorno (veja Canvas::Plate).
+        const UINT32 back = g_hc.window;
+        T.dark = Luminance(back) < .18f;
+        T.bar = T.dock = T.menu = T.about = T.panel = T.widget = Opaque(back);
+        T.text = T.dim = T.line = T.edge = C(g_hc.text);
+        T.gray = C(g_hc.gray);
+        T.hover = T.tile = T.tileHot = T.off = C(back, 0);
+        return;
+    }
+    T.dark = T.system;
     if (T.dark) {
         T.bar = {150, 20, 22, 28};
         T.dock = {120, 38, 42, 52};
@@ -2307,6 +2397,7 @@ static void LoadTheme() {
         T.off = C(0x10131A, .11f);
         T.edge = C(0xFFFFFF, .75f);
     }
+    T.gray = T.dim;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -2708,7 +2799,8 @@ static int WantedDark() {
 
 static void ApplyLookWorker(int dark, std::wstring wp) {
     std::lock_guard lock(g_lookLock);
-    if (g_stopping)
+    // Com um tema de contraste, o modo e o papel de parede são os dele: nada é trocado.
+    if (g_stopping || ContrastOn())
         return;
     bool changed = false;
     if (dark >= 0) {
@@ -3132,6 +3224,8 @@ static void TileBase(Canvas& c, D2D1_COLOR_F top, D2D1_COLOR_F bottom) {
 }
 
 static void GlassTile(Canvas& c) {
+    if (g_hc.on)  // sem vidro: o contorno, e o desenho na cor do texto
+        return c.Stroke({3.5f, 3.5f, 96.5f, 96.5f}, kTileR - 1.5f, C(g_hc.text), 3);
     auto g = c.Gradient({0, 0}, {100, 100}, {{0, C(0xFFFFFF, .42f)}, {.5f, C(0xFFFFFF, .16f)}, {1, C(0xFFFFFF, .30f)}});
     c.dc->FillRoundedRectangle({kTile, kTileR, kTileR}, g.get());
     c.Stroke({2.7f, 2.7f, 97.3f, 97.3f}, kTileR - .7f, C(0xFFFFFF, .55f), 1.4f);
@@ -3167,6 +3261,8 @@ static void DrawStart(Canvas& c) {
     GlassTile(c);
     DrawPanes(c, {17, 17, 83, 83}, 4, 13, 2.5f, [&](ID2D1Geometry* g, Rect p, int) {
         auto b = c.Gradient({p.left, p.top}, {p.right, p.bottom}, {{0, C(0xFFFFFF, .98f)}, {1, C(0xDCE8FA, .86f)}});
+        if (g_hc.on)
+            return c.dc->FillGeometry(g, c.Brush(C(g_hc.text)).get());
         c.dc->FillGeometry(g, b.get());
     });
 }
@@ -3200,9 +3296,12 @@ static void DrawStore(Canvas& c) {
         s->AddLine({63, 38});
         s->EndFigure(D2D1_FIGURE_END_OPEN);
     });
-    c.dc->DrawGeometry(handle.get(), c.Brush(C(0xF4F8FF)).get(), 4.5f);
+    c.dc->DrawGeometry(handle.get(), c.Brush(Ink(C(0xF4F8FF))).get(), 4.5f);
     auto g = c.Gradient({0, 34}, {0, 82}, {{0, C(0xFFFFFF)}, {1, C(0xE3EAF5)}});
-    c.dc->FillRoundedRectangle({{19, 34, 81, 82}, 9, 9}, g.get());
+    if (g_hc.on)
+        c.dc->FillRoundedRectangle({{19, 34, 81, 82}, 9, 9}, c.Brush(C(g_hc.text)).get());
+    else
+        c.dc->FillRoundedRectangle({{19, 34, 81, 82}, 9, 9}, g.get());
     const UINT32 col[] = {0xF25022, 0x7FBA00, 0x00A4EF, 0xFFB900};
     for (int i = 0; i < 4; i++) {
         int column = i & 1, row = i / 2;
@@ -3273,10 +3372,16 @@ static void DrawTrash(Canvas& c, bool full) {
         c.dc->GetTransform(&old);
         for (auto& q : p) {
             c.dc->SetTransform(D2D1::Matrix3x2F::Rotation(q[3], {q[0], q[1] + q[2]}) * *D2D1::Matrix3x2F::ReinterpretBaseType(&old));
-            c.Fill({q[0] - q[2], q[1] - 6, q[0] + q[2], q[1] + 34}, 3, C(0xFAFBFD));
-            c.Stroke({q[0] - q[2], q[1] - 6, q[0] + q[2], q[1] + 34}, 3, C(0xB4BECB), .8f);
+            c.Fill({q[0] - q[2], q[1] - 6, q[0] + q[2], q[1] + 34}, 3, Ground(C(0xFAFBFD)));
+            c.Stroke({q[0] - q[2], q[1] - 6, q[0] + q[2], q[1] + 34}, 3, Ink(C(0xB4BECB)), g_hc.on ? 3.f : .8f);
         }
         c.dc->SetTransform(old);
+    }
+    if (g_hc.on) {  // a lixeira em contorno; o que há nela aparece por cima da borda
+        c.dc->FillGeometry(body.get(), c.Brush(C(g_hc.window)).get());
+        c.dc->DrawGeometry(body.get(), c.Brush(C(g_hc.text)).get(), 4);
+        c.dc->DrawEllipse({{50, 19}, 40, 6}, c.Brush(C(g_hc.text)).get(), 4);
+        return;
     }
     auto g = c.Gradient({10, 0}, {90, 0}, {{0, C(0xE4EBF4, .92f)}, {.3f, C(0xFFFFFF, .80f)}, {.7f, C(0xD5DEEA, .78f)}, {1, C(0xB9C5D4, .92f)}});
     c.dc->FillGeometry(body.get(), g.get());
@@ -3376,7 +3481,7 @@ static void ClosePopup() {
 }
 
 static void PaintPopup() {
-    float w = (P.rc.right - P.rc.left) / P.at.scale;
+    float w = (P.rc.right - P.rc.left) / P.at.scale, h = (P.rc.bottom - P.rc.top) / P.at.scale;
     P.win.Paint(P.rc.right - P.rc.left, P.rc.bottom - P.rc.top, [&](Canvas& c) {
         float y = kMenuPad;
         for (int i = 0; i < (int)P.items.size(); i++) {
@@ -3388,15 +3493,16 @@ static void PaintPopup() {
             }
             bool hot = i == P.hot && m.enabled;
             if (hot)
-                c.Fill({kMenuPad, y, w - kMenuPad, y + kMenuRow}, 6, C(AccentColor(), .92f));
-            auto col = hot ? C(0xFFFFFF) : m.enabled ? T.text : T.dim;
+                c.Fill({kMenuPad, y, w - kMenuPad, y + kMenuRow}, 6, C(AccentColor(), g_hc.on ? 1.f : .92f));
+            auto col = hot ? OnAccent() : m.enabled ? T.text : T.gray;
             if (m.checked)
                 c.Icon(L"\uE73E", {kMenuPad + 2, y, kMenuPad + 20, y + kMenuRow}, 10, col);
             c.Text(m.text, {kMenuPad + 21, y, w - 18, y + kMenuRow - 1}, 13.5f, col);
             if (!m.accel.empty())
-                c.Text(m.accel, {20, y, w - kMenuPad - 11, y + kMenuRow - 1}, 12.5f, hot ? C(0xFFFFFF, .85f) : T.dim, 400, DWRITE_TEXT_ALIGNMENT_TRAILING);
+                c.Text(m.accel, {20, y, w - kMenuPad - 11, y + kMenuRow - 1}, 12.5f, hot ? OnAccent(.85f) : m.enabled ? T.dim : T.gray, 400, DWRITE_TEXT_ALIGNMENT_TRAILING);
             y += kMenuRow;
         }
+        c.Edge(w, h);
     }, P.at.scale);
 }
 
@@ -3650,20 +3756,23 @@ static void PaintAbout() {
     float s = GetDpiForWindow(A.win.hwnd) / 96.f;
     A.win.Paint((int)(kAboutW * s), (int)(kAboutH * s), [&](Canvas& c) {
         // Reflexos em tom pastel, como na referência.
-        if (!T.dark) {
+        if (!T.dark && !g_hc.on) {
             auto g = c.Gradient({0, 40}, {kAboutW, kAboutH}, {{0, C(0xFFFFFF, .85f)}, {.22f, C(0xDDE3F4, .55f)}, {.45f, C(0xD9D3EC, .5f)}, {.62f, C(0xF3EFF3, .6f)}, {.8f, C(0xD6E4F3, .55f)}, {1, C(0xE0DCEE, .6f)}});
             c.dc->FillRectangle({0, 0, kAboutW, kAboutH}, g.get());
         }
-        c.dc->FillRectangle({0, 0, kAboutW, 36}, c.Brush(T.dark ? C(0xFFFFFF, .05f) : C(0xFFFFFF, .55f)).get());
-        c.dc->FillRectangle({0, 36, kAboutW, 37}, c.Brush(C(0x000000, .07f)).get());
+        if (!g_hc.on)
+            c.dc->FillRectangle({0, 0, kAboutW, 36}, c.Brush(T.dark ? C(0xFFFFFF, .05f) : C(0xFFFFFF, .55f)).get());
+        c.dc->FillRectangle({0, 36, kAboutW, 37}, c.Brush(Ink(C(0x000000, .07f))).get());
         DrawTrafficLights(c, 20, 18, A.active, A.hot >= 0 && A.hot < 3 ? A.hot : -1, -1, T.dark, false, false);
         c.Center(Tr(L"Sobre o Windows", L"About Windows"), {80, 0, kAboutW - 80, 36}, 14, T.text, 600);
 
         float mid = kAboutW / 2;
         Rect logo{mid - 61, 66, mid + 61, 188};
-        for (int i = 6; i > 0; i--)
+        for (int i = 6; i > 0 && !g_hc.on; i--)
             c.Fill({logo.left - i, logo.top + 2.f, logo.right + i, logo.bottom + 2.f + i}, 22.f + i, C(0x3C4670, .018f));
         DrawPanes(c, logo, 5, 22, 3, [&](ID2D1Geometry* g, Rect p, int i) {
+            if (g_hc.on)
+                return c.dc->FillGeometry(g, c.Brush(T.text).get());
             auto b = c.Gradient({p.left, p.top}, {p.right, p.bottom}, {{0, C(0xFFFFFF, .95f)}, {.55f, C(i & 1 ? 0xE2E6F4 : 0xE9E9F5, .92f)}, {1, C(0xD3D8EA, .92f)}});
             c.dc->FillGeometry(g, b.get());
             c.dc->DrawGeometry(g, c.Brush(C(0xFFFFFF)).get(), 1.4f);
@@ -3681,10 +3790,12 @@ static void PaintAbout() {
         PCWSTR label[] = {Tr(L"Atualização de Software…", L"Software Update…"), Tr(L"Relatório do Sistema…", L"System Report…")};
         for (int i = 0; i < 2; i++) {
             Rect r = kAboutBtn[i];
-            c.Fill({r.left, r.top + 1, r.right, r.bottom + 1}, 6, C(0x000000, .12f));
-            c.Fill(r, 6, T.dark ? A.hot == 10 + i ? C(0x6B6F78) : C(0x5B5E66) : A.hot == 10 + i ? C(0xF2F4F8) : C(0xFFFFFF));
+            if (!g_hc.on)
+                c.Fill({r.left, r.top + 1, r.right, r.bottom + 1}, 6, C(0x000000, .12f));
+            c.Plate(r, 6, T.dark ? A.hot == 10 + i ? C(0x6B6F78) : C(0x5B5E66) : A.hot == 10 + i ? C(0xF2F4F8) : C(0xFFFFFF), A.hot == 10 + i);
             c.Center(label[i], r, 13.5f, T.text);
         }
+        c.Edge(kAboutW, kAboutH);
     }, s);
 }
 
@@ -5105,12 +5216,12 @@ static void PaintBar(BarWin& v) {
         auto slot = [&](int id, float x0, float x1) {
             v.hit[id] = {x0, 0, x1, H};
             if (open == id || panel == id || (v.hot == id && P.id < 0))
-                c.Fill({x0, 3.5f, x1, H - 3.5f}, 6, T.hover);
+                c.Plate({x0, 3.5f, x1, H - 3.5f}, 6, T.hover, true);
             return Rect{x0, 0, x1, H - 1};
         };
         // Logo
         Rect r = slot(B_LOGO, 13, 43);
-        if (open != B_LOGO && v.hot != B_LOGO)
+        if (open != B_LOGO && v.hot != B_LOGO && !g_hc.on)
             c.Fill({13, 3.5f, 43, H - 3.5f}, 6, C(0x1C3A5E, T.dark ? .3f : .08f));
         DrawPanes(c, {20, H / 2 - 8, 36, H / 2 + 8}, 1.4f, 2, .5f, [&](ID2D1Geometry* g, Rect, int) { c.dc->FillGeometry(g, c.Brush(T.text).get()); });
 
@@ -5153,7 +5264,7 @@ static void PaintBar(BarWin& v) {
         if (shown < kMenus) {
             Rect m = slot(B_MORE, x, x + more);
             if (open >= B_FILE + shown && open <= B_HELP)  // um dos menus recolhidos está aberto
-                c.Fill({x, 3.5f, x + more, H - 3.5f}, 6, T.hover);
+                c.Plate({x, 3.5f, x + more, H - 3.5f}, 6, T.hover, true);
             c.Center(L"»", m, 17, T.text);
             x += more;
         }
@@ -5193,7 +5304,7 @@ static void PaintBar(BarWin& v) {
         r = place(B_CONTROL, 34);
         float cx = (r.left + r.right) / 2, cy = H / 2;
         c.Fill({cx - 7.5f, cy - 7, cx + 7.5f, cy - .8f}, 3.1f, T.text);
-        c.Dot(cx + 4.3f, cy - 3.9f, 1.9f, T.dark ? C(0x20242C) : C(0xF2F6FB));
+        c.Dot(cx + 4.3f, cy - 3.9f, 1.9f, Ground(T.dark ? C(0x20242C) : C(0xF2F6FB)));
         c.Stroke({cx - 6.9f, cy + 1.6f, cx + 6.9f, cy + 6.6f}, 2.5f, T.text, 1.3f);
         c.Dot(cx - 4.2f, cy + 4.1f, 1.7f, T.text);
         if (hasSearch)
@@ -5209,15 +5320,15 @@ static void PaintBar(BarWin& v) {
             float bx = r.right - 33, by = H / 2 - 6;
             c.Stroke({bx + .5f, by + .5f, bx + 22.5f, by + 11.5f}, 3.4f, T.dim, 1);
             c.Fill({bx + 24, by + 4, bx + 25.6f, by + 8}, .8f, T.dim);
-            auto col = B.battery <= 20 && !B.charging ? C(0xFF3B30) : T.text;
+            auto col = Ink(B.battery <= 20 && !B.charging ? C(0xFF3B30) : T.text);
             c.Fill({bx + 2, by + 2, bx + 2 + std::max(2.f, 19.f * B.battery / 100), by + 10}, 2, col);
             if (B.charging)
-                c.Icon(L"\uE945", {bx, by, bx + 23, by + 12}, 10, B.battery > 45 ? (T.dark ? C(0x20242C) : C(0xFFFFFF)) : T.text);
+                c.Icon(L"\uE945", {bx, by, bx + 23, by + 12}, 10, B.battery > 45 ? Ground(T.dark ? C(0x20242C) : C(0xFFFFFF)) : T.text);
         }
         if (hasBt)
-            c.Icon(L"\uE702", place(B_BT, 30), 15, B.bt ? T.text : T.dim);
+            c.Icon(L"\uE702", place(B_BT, 30), 15, B.bt ? T.text : T.gray);
         if (hasNet)
-            c.Icon(B.net == 1 ? L"\uE701" : B.net == 2 ? L"\uE839" : L"\uF384", place(B_NET, 34), 16.5f, B.net ? T.text : T.dim);
+            c.Icon(B.net == 1 ? L"\uE701" : B.net == 2 ? L"\uE839" : L"\uF384", place(B_NET, 34), 16.5f, B.net ? T.text : T.gray);
     }, scale);
 }
 
@@ -5669,8 +5780,8 @@ static void DrawBadge(Canvas& c, int n) {
     std::wstring t = n > 99 ? L"99+" : std::to_wstring(n);
     const float h = 42, w = std::min(100.f, std::max(h, TextWidth(t, 27, 600) + 18));
     Rect r{100 - w, 0, 100, h};
-    c.Fill(r, h / 2, C(0xFF3B30));
-    c.Center(t, {r.left, r.top, r.right, r.bottom - 2}, 27, C(0xFFFFFF), 600);
+    c.Fill(r, h / 2, g_hc.on ? C(AccentColor()) : C(0xFF3B30));
+    c.Center(t, {r.left, r.top, r.right, r.bottom - 2}, 27, OnAccent(), 600);
 }
 
 static float IconPx() { return S.iconSize * D.at.scale * D.fit; }
@@ -5689,7 +5800,7 @@ static void PaintDockIcon(Canvas& c, DockItem& it) {
         DrawTrash(c, D.trashFull);
     else if (!it.app || !DrawKnownApp(c, it.app->key)) {
         if (it.app && !it.app->icon && it.app->dockIcon == App::Asked)
-            c.Fill(kTile, kTileR, T.off);
+            c.Plate(kTile, kTileR, T.off);
         else
             DrawAppTile(c, it.app ? it.app->icon.get() : nullptr);
     }
@@ -5702,7 +5813,7 @@ static void DrawItem(DockItem& it) {
     if (it.kind == Kind::Sep) {
         it.surf.Draw(4, (int)DockHeight(), 1, [&](Canvas& c) {
             float h = DockHeight();
-            c.dc->FillRectangle({1, h * .2f, 1 + std::max(1.f, D.at.scale), h * .8f}, c.Brush(C(0x0A2A5A, .35f)).get());
+            c.dc->FillRectangle({1, h * .2f, 1 + std::max(1.f, D.at.scale), h * .8f}, c.Brush(Ink(C(0x0A2A5A, .35f))).get());
         });
         it.vis.Size({4, DockHeight()});
     } else {
@@ -5895,8 +6006,8 @@ static void PaintTip() {
         D.tipFor = i;
         D.tipText = text;
         D.tipSurf.Draw((int)ceilf(tw * D.at.scale), (int)ceilf(th * D.at.scale), D.at.scale, [&](Canvas& c) {
-            c.Fill({.5f, .5f, tw - .5f, th - .5f}, 7, T.dark ? C(0x2E323A, .96f) : C(0xF7F9FC, .96f));
-            c.Stroke({.5f, .5f, tw - .5f, th - .5f}, 7, C(0x000000, .12f));
+            c.Fill({.5f, .5f, tw - .5f, th - .5f}, 7, Ground(T.dark ? C(0x2E323A, .96f) : C(0xF7F9FC, .96f)));
+            c.Stroke({.5f, .5f, tw - .5f, th - .5f}, 7, Ink(C(0x000000, .12f)));
             c.Center(text, {0, 0, tw, th - 1}, 13.5f, T.text);
         });
         D.tip.Size({(float)D.tipSurf.w, (float)D.tipSurf.h});
@@ -6526,8 +6637,8 @@ static void PaintGhost(POINT p) {
     g.Paint(pw, ph, [&](Canvas& c) {
         if (say) {
             Rect r{(w - lw) / 2 + .5f, .5f, (w + lw) / 2 - .5f, lh - .5f};
-            c.Fill(r, 7, T.dark ? C(0x2E323A, .96f) : C(0xF7F9FC, .96f));
-            c.Stroke(r, 7, C(0x000000, .12f));
+            c.Fill(r, 7, Ground(T.dark ? C(0x2E323A, .96f) : C(0xF7F9FC, .96f)));
+            c.Stroke(r, 7, Ink(C(0x000000, .12f)));
             c.Center(label, {0, 0, w, lh - 1}, 13.5f, T.text);
         }
         D2D1_MATRIX_3X2_F old;
@@ -6693,16 +6804,16 @@ static void PeekPaint() {
             auto& k = g_peek.cards[i];
             const bool hot = i == g_peek.hot;
             if (hot)
-                c.Fill(k.card, 8, T.hover);
+                c.Plate(k.card, 8, T.hover, true);
             const float cx = (k.close.left + k.close.right) / 2, cy = (k.close.top + k.close.bottom) / 2;
             const bool red = hot && g_peek.onClose;
-            c.Dot(cx, cy, 7.5f, red ? C(0xFF5F57) : T.off);
-            const auto x = red ? C(0x000000, .65f) : T.text;
+            c.Disc(cx, cy, 7.5f, red ? C(0xFF5F57) : T.off, red);
+            const auto x = !red ? T.text : g_hc.on ? OnAccent() : C(0x000000, .65f);
             c.Line(cx - 2.7f, cy - 2.7f, cx + 2.7f, cy + 2.7f, x, 1.4f);
             c.Line(cx - 2.7f, cy + 2.7f, cx + 2.7f, cy - 2.7f, x, 1.4f);
             c.Text(k.title, {k.close.right + 6, k.card.top, k.card.right - 8, k.card.top + kPeekHead - 1}, 12.5f, T.text);
             if (!k.live) {
-                c.Fill(k.picture, 6, T.off);
+                c.Plate(k.picture, 6, T.off);
                 const float mx = (k.picture.left + k.picture.right) / 2, my = (k.picture.top + k.picture.bottom) / 2 - (k.minimized ? 8 : 0);
                 const float s = std::min(56.f, (k.picture.bottom - k.picture.top) * .55f);
                 D2D1_MATRIX_3X2_F old;
@@ -6721,6 +6832,7 @@ static void PeekPaint() {
                                           std::to_wstring(g_peek.more));
             c.Center(t, {0, g_peek.h - kPeekEdge - kPeekMore, g_peek.w, g_peek.h - kPeekEdge}, 12, T.dim);
         }
+        c.Edge(g_peek.w, g_peek.h);
     }, D.at.scale);
 }
 
@@ -7522,13 +7634,16 @@ static void PaintDockFrame() {
     int bw = (int)(rad * 2 + 8), bh = (int)DockHeight(), dp = (int)ceilf(5 * D.at.scale);
     D.borderSurf.Draw(bw, bh, 1, [&](Canvas& cv) {
         float o = D.at.scale * .5f;
+        const D2D1_ROUNDED_RECT edge{{o, o, bw - o, bh - o}, rad - o, rad - o};
+        if (g_hc.on)
+            return cv.dc->DrawRoundedRectangle(edge, cv.Brush(T.edge).get(), D.at.scale);
         auto g = cv.Gradient({0, 0}, {0, (float)bh}, {{0, C(0xFFFFFF, T.dark ? .35f : .65f)}, {.5f, C(0xFFFFFF, .2f)}, {1, C(0xFFFFFF, .35f)}});
-        cv.dc->DrawRoundedRectangle({{o, o, bw - o, bh - o}, rad - o, rad - o}, g.get(), D.at.scale);
+        cv.dc->DrawRoundedRectangle(edge, g.get(), D.at.scale);
     });
-    D.dotSurf.Draw(dp, dp, 1, [&](Canvas& cv) { cv.Dot(dp / 2.f, dp / 2.f, 2.1f * D.at.scale, T.dark ? C(0xFFFFFF, .85f) : C(0x0B1B33, .75f)); });
+    D.dotSurf.Draw(dp, dp, 1, [&](Canvas& cv) { cv.Dot(dp / 2.f, dp / 2.f, 2.1f * D.at.scale, Ink(T.dark ? C(0xFFFFFF, .85f) : C(0x0B1B33, .75f))); });
     float m = 40 * D.at.scale, H = DockHeight();
     D.shadowSurf.Draw((int)(bw + m * 2), (int)(H + m * 2), 1, [&](Canvas& cv) {
-        for (int i = 14; i >= 0; i--) {
+        for (int i = 14; i >= 0 && !g_hc.on; i--) {
             float e = i * 2.f * D.at.scale;
             cv.Fill({m - e, m - e + 6 * D.at.scale, m + bw + e, m + H + e + 4 * D.at.scale}, rad + e, C(0x04142E, .011f));
         }
@@ -8069,17 +8184,17 @@ static PCWSTR WeatherText(int c, bool day) {
 
 // `light`: sobre um fundo claro, onde nuvem branca sumiria.
 static void DrawWeatherIcon(Canvas& c, float x, float y, int code, bool day, bool light = false) {
-    const auto cloud = C(light ? 0xA9B6C8 : 0xFFFFFF);
+    const auto cloud = Ink(C(light ? 0xA9B6C8 : 0xFFFFFF));
     if (code <= 2) {
         float sx = code == 0 ? x + 10 : x + 15, sy = code == 0 ? y + 9 : y + 6;
         if (day) {
             for (int i = 0; i < 8; i++) {
                 float a = i * 3.14159265f / 4;
-                c.Line(sx + 6.6f * cosf(a), sy + 6.6f * sinf(a), sx + 8.4f * cosf(a), sy + 8.4f * sinf(a), C(0xFFC93C), 1.5f);
+                c.Line(sx + 6.6f * cosf(a), sy + 6.6f * sinf(a), sx + 8.4f * cosf(a), sy + 8.4f * sinf(a), Ink(C(0xFFC93C)), 1.5f);
             }
-            c.Dot(sx, sy, 4.6f, C(0xFFC93C));
+            c.Dot(sx, sy, 4.6f, Ink(C(0xFFC93C)));
         } else {
-            c.Icon(L"\uE708", {sx - 9, sy - 9, sx + 9, sy + 9}, 14, C(light ? 0x8E7CD8 : 0xFFE08A));
+            c.Icon(L"\uE708", {sx - 9, sy - 9, sx + 9, sy + 9}, 14, Ink(C(light ? 0x8E7CD8 : 0xFFE08A)));
         }
     }
     if (code >= 1) {
@@ -8090,7 +8205,7 @@ static void DrawWeatherIcon(Canvas& c, float x, float y, int code, bool day, boo
     }
     if (code >= 51)
         for (int i = 0; i < 3; i++)
-            c.Line(x + 6 + i * 4.f, y + 18, x + 5 + i * 4.f, y + 21, code >= 95 ? C(light ? 0xF2A900 : 0xFFD23C) : C(light ? 0x2F86E0 : 0x9BD8FF), 1.5f);
+            c.Line(x + 6 + i * 4.f, y + 18, x + 5 + i * 4.f, y + 21, Ink(code >= 95 ? C(light ? 0xF2A900 : 0xFFD23C) : C(light ? 0x2F86E0 : 0x9BD8FF)), 1.5f);
 }
 
 // Os dias da previsão, de hoje em diante.
@@ -8105,12 +8220,12 @@ static std::vector<Forecast> NextDays(const Weather& v) {
 }
 
 static void WidgetFrame(Canvas& c) {
-    c.Stroke({.5f, .5f, kWidget - .5f, kWidget - .5f}, 18.5f, C(0xFFFFFF, .28f));
+    c.Stroke({.5f, .5f, kWidget - .5f, kWidget - .5f}, 18.5f, Ink(C(0xFFFFFF, .28f)));
 }
 
 static void PaintWidgets() {
     int px = (int)(kWidget * g_scale);
-    const auto w = C(0xFFFFFF), dim = C(0xFFFFFF, .6f);
+    const auto w = Ink(C(0xFFFFFF)), dim = Ink(C(0xFFFFFF, .6f));
     if (W1.hwnd) {
         Weather v;
         {
@@ -8160,10 +8275,10 @@ static void PaintWidgets() {
                 bool today = d == t.wDay;
                 if (today) {
                     float cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2 + .5f;
-                    c.Fill({cx - 7.5f, cy - 7.5f, cx + 7.5f, cy + 7.5f}, 4, w);
+                    c.Fill({cx - 7.5f, cy - 7.5f, cx + 7.5f, cy + 7.5f}, 4, g_hc.on ? C(AccentColor()) : w);
                 }
                 int weekday = (i + week) % 7;
-                c.Center(std::to_wstring(d), r, 10.5f, today ? C(0x24425E) : weekday == 0 || weekday == 6 ? dim : w, today ? 700 : 500);
+                c.Center(std::to_wstring(d), r, 10.5f, today ? (g_hc.on ? OnAccent() : C(0x24425E)) : weekday == 0 || weekday == 6 ? dim : w, today ? 700 : 500);
             }
         });
     }
@@ -8226,14 +8341,16 @@ struct PanelLayer {
     wuc::SpriteVisual vis{nullptr};
     Surface surf;
 
-    void Show(GlassWin& win, float s, bool above, const Rect& r, const Rect& clip, float radius, D2D1_COLOR_F color) {
+    void Show(GlassWin& win, float s, bool above, const Rect& r, const Rect& clip, float radius, D2D1_COLOR_F color, float line = 0) {
         int x0 = (int)floorf(r.left * s), y0 = (int)floorf(r.top * s), x1 = (int)ceilf(r.right * s), y1 = (int)ceilf(r.bottom * s);
         surf.Draw(x1 - x0, y1 - y0, s, [&](Canvas& c) {
             D2D1_MATRIX_3X2_F t;
             c.dc->GetTransform(&t);
             c.dc->SetTransform(D2D1::Matrix3x2F::Translation(-x0 / s, -y0 / s) * *(D2D1::Matrix3x2F*)&t);
             c.dc->PushAxisAlignedClip(clip, D2D1_ANTIALIAS_MODE_ALIASED);
-            if (radius > 0)
+            if (line > 0)
+                c.Stroke({r.left + line / 2, r.top + line / 2, r.right - line / 2, r.bottom - line / 2}, std::max(0.f, radius - line / 2), color, line);
+            else if (radius > 0)
                 c.Fill(r, radius, color);
             else
                 c.dc->FillRectangle(r, c.Brush(color).get());
@@ -8411,7 +8528,7 @@ struct Panel {
             return;
         }
         float bh = std::max(36.f, view * view / (limit + view)), by = roll.view.top + 3 + (view - 6 - bh) * scroll / limit;
-        roll.thumb.Show(win, s, true, {w - 9, by, w - 5, by + bh}, {0, 0, w, h}, 2, C(T.dark ? 0xFFFFFF : 0x000000, .28f));
+        roll.thumb.Show(win, s, true, {w - 9, by, w - 5, by + bh}, {0, 0, w, h}, 2, Ink(C(T.dark ? 0xFFFFFF : 0x000000, .28f)));
     }
     // A lista andou: move a folha, e só redesenha quando ela acaba ou o realce muda de item.
     void Scrolled() {
@@ -8437,7 +8554,9 @@ struct Panel {
         Rect r = lit->r;
         if (lit->rolls)
             r.top -= slid, r.bottom -= slid;
-        lamp.Show(win, at.scale, false, r, lit->rolls ? roll.view : lit->clip, lit->radius, pressed && lit->pressable ? T.off : T.hover);
+        // Com contraste não há um tom para o realce: ele é um contorno na cor de destaque.
+        lamp.Show(win, at.scale, false, r, lit->rolls ? roll.view : lit->clip, lit->radius,
+                  g_hc.on ? C(AccentColor()) : pressed && lit->pressable ? T.off : T.hover, g_hc.on ? 2.f : 0.f);
     }
     // O mouse ou a lista andaram: redesenha só se o desenho depende do ponto novo; senão,
     // move o realce.
@@ -8472,7 +8591,7 @@ struct Panel {
             paint(c);
             float o = .5f / at.scale;
             c.Stroke({o, o, w - o, h - o}, radius - o, T.edge, 1 / at.scale);
-            if (T.dark)
+            if (T.dark && !g_hc.on)
                 c.Stroke({-o, -o, w + o, h + o}, radius + o, C(0x000000, .35f), 1 / at.scale);
         }, at.scale);
         PaintRoll();
@@ -8508,6 +8627,11 @@ struct Panel {
         bool nine = pw + 2 * m >= sw && ph + 2 * m >= sh;  // um painel minúsculo é desenhado inteiro
         float key = nine ? (radius * 1000 + s) * (T.dark ? -1 : 1) : 0;
         shadow.Size({(float)pw + 2 * m, (float)ph + 2 * m});
+        if (g_hc.on) {  // um fundo opaco com contorno não tem sombra
+            shadow.Brush(nullptr);
+            shadowFor = 0;
+            return;
+        }
         if (nine && key == shadowFor)
             return;
         shadowFor = key;
@@ -10825,31 +10949,48 @@ static void OnSystemState() {
 }
 
 static void Tile(Canvas& c, Rect r, bool hot = false, float rad = 15) {
-    c.Fill({r.left, r.top + 1, r.right, r.bottom + 1}, rad, C(0x000000, T.dark ? .10f : .05f));
-    c.Fill(r, rad, hot ? T.tileHot : T.tile);
+    if (!g_hc.on)
+        c.Fill({r.left, r.top + 1, r.right, r.bottom + 1}, rad, C(0x000000, T.dark ? .10f : .05f));
+    c.Plate(r, rad, hot ? T.tileHot : T.tile, hot);
 }
 
 static void RoundIcon(Canvas& c, float cx, float cy, float rad, PCWSTR glyph, bool on, UINT32 color = AccentColor()) {
-    c.Dot(cx, cy, rad, on ? C(color) : T.off);
-    c.Icon(glyph, {cx - rad, cy - rad, cx + rad, cy + rad}, rad * 1.02f, on ? C(0xFFFFFF) : T.text);
+    c.Disc(cx, cy, rad, on ? C(color) : T.off, on);
+    c.Icon(glyph, {cx - rad, cy - rad, cx + rad, cy + rad}, rad * 1.02f, on ? OnAccent() : T.text);
 }
 
 static void Switch(Canvas& c, Rect r, bool on) {
     float h = r.bottom - r.top, rad = h / 2;
-    c.Fill(r, rad, on ? C(AccentColor()) : T.dark ? C(0xFFFFFF, .22f) : C(0x10131A, .16f));
     float x = on ? r.right - rad : r.left + rad;
+    if (g_hc.on) {
+        if (on)
+            c.Fill(r, rad, C(AccentColor()));
+        else
+            c.Plate(r, rad, {});
+        c.Dot(x, r.top + rad, rad - 3, on ? OnAccent() : T.text);
+        return;
+    }
+    c.Fill(r, rad, on ? C(AccentColor()) : T.dark ? C(0xFFFFFF, .22f) : C(0x10131A, .16f));
     c.Dot(x, r.top + rad + .7f, rad - 1.6f, C(0x000000, .14f));
     c.Dot(x, r.top + rad, rad - 2, C(0xFFFFFF));
 }
 
 static void Slider(Canvas& c, Panel& p, Rect r, float v, PCWSTR glyph, std::function<void(float)> set) {
     float h = r.bottom - r.top, rad = h / 2, knob = r.left + rad + (r.right - r.left - h) * std::clamp(v, 0.f, 1.f);
-    c.Fill(r, rad, T.dark ? C(0xFFFFFF, .13f) : C(0x10131A, .10f));
-    c.Fill({r.left, r.top, knob + rad, r.bottom}, rad, C(0xFFFFFF, T.dark ? .92f : 1));
-    c.Dot(knob, r.top + rad + .8f, rad, C(0x000000, .10f));
-    c.Dot(knob, r.top + rad, rad - .5f, C(0xFFFFFF));
-    c.Stroke({knob - rad + .5f, r.top + .5f, knob + rad - .5f, r.bottom - .5f}, rad, C(0x000000, .10f), .8f);
-    c.Icon(glyph, {r.left + 3, r.top, r.left + 23, r.bottom}, 12.5f, C(0x3A3F48));
+    if (g_hc.on) {
+        c.Plate(r, rad, {});
+        c.Fill({r.left, r.top, knob + rad, r.bottom}, rad, C(AccentColor()));
+        c.Dot(knob, r.top + rad, rad - .5f, T.text);
+    } else {
+        c.Fill(r, rad, T.dark ? C(0xFFFFFF, .13f) : C(0x10131A, .10f));
+        c.Fill({r.left, r.top, knob + rad, r.bottom}, rad, C(0xFFFFFF, T.dark ? .92f : 1));
+        c.Dot(knob, r.top + rad + .8f, rad, C(0x000000, .10f));
+        c.Dot(knob, r.top + rad, rad - .5f, C(0xFFFFFF));
+        c.Stroke({knob - rad + .5f, r.top + .5f, knob + rad - .5f, r.bottom - .5f}, rad, C(0x000000, .10f), .8f);
+    }
+    // Com contraste, o ícone fica sobre o botão ou sobre o trecho preenchido.
+    const auto mark = !g_hc.on ? C(0x3A3F48) : knob - r.left < rad * 1.6f ? C(g_hc.window) : OnAccent();
+    c.Icon(glyph, {r.left + 3, r.top, r.left + 23, r.bottom}, 12.5f, mark);
     // A área útil desconta as metades do botão, para o cursor ficar sobre ele.
     p.Add({r.left + rad, r.top - 5, r.right - rad, r.bottom + 5}, nullptr, set);
     p.Add({r.left, r.top - 5, r.left + rad, r.bottom + 5}, [set] { set(0); Q.p.Paint(); });
@@ -10932,7 +11073,7 @@ static void PaintMain(Canvas& c) {
         float cy = net.top + 28 + i * 47.f;
         Rect text{net.left + 46, cy - 20, net.right - 4, cy + 20};
         if (p.Hover(text))
-            c.Fill({text.left - 3, text.top + 2, text.right, text.bottom - 2}, 9, T.hover);
+            c.Plate({text.left - 3, text.top + 2, text.right, text.bottom - 2}, 9, T.hover, true);
         RoundIcon(c, net.left + 27, cy, 15, r.glyph, r.on, i == 2 ? 0xFF9F0A : AccentColor());
         c.Text(r.name, {text.left + 2, cy - 17, text.right - 4, cy}, 13, T.text, 600);
         c.Text(r.sub, {text.left + 2, cy - 1, text.right - 4, cy + 15}, 11, T.dim);
@@ -10961,13 +11102,13 @@ static void PaintMain(Canvas& c) {
         float cx = (r.left + r.right) / 2;
         if (on)
             c.Dot(cx, r.top + 22, 14, C(AccentColor()));
-        c.Icon(glyph, {r.left, r.top + 8, r.right, r.top + 36}, 17, on ? C(0xFFFFFF) : T.text);
+        c.Icon(glyph, {r.left, r.top + 8, r.right, r.top + 36}, 17, on ? OnAccent() : T.text);
         c.Center(a, {r.left, r.top + (b ? 38.f : 43.f), r.right, r.top + (b ? 52.f : 57.f)}, 10.5f, T.text, 500);
         if (b)
             c.Center(b, {r.left, r.top + 50, r.right, r.top + 64}, 10.5f, T.text, 500);
         p.Add(r, f);
     };
-    small({x2, y + 80, x2 + sq, y + 150}, L"\uE793", Tr(L"Modo", L"Dark"), Tr(L"Escuro", L"Mode"), T.dark, [] {
+    small({x2, y + 80, x2 + sq, y + 150}, L"\uE793", Tr(L"Modo", L"Dark"), Tr(L"Escuro", L"Mode"), T.system, [] {
         ToggleDark();
     });
     small({x2 + sq + gap, y + 80, W - pad, y + 150}, L"\uE722", Tr(L"Captura", L"Screen"), Tr(L"de Tela", L"Capture"), false, [] {
@@ -10988,8 +11129,9 @@ static void PaintMain(Canvas& c) {
     c.Text(Tr(L"Som", L"Sound"), {snd.left + 14, snd.top + 7, snd.right, snd.top + 25}, 13, T.text, 600);
     Slider(c, p, {snd.left + 12, snd.top + 29, snd.right - 46, snd.top + 51}, B.muted ? 0 : std::max(0, B.volume) / 100.f, VolumeGlyph(), SetVolume);
     Rect out{snd.right - 38, snd.top + 27, snd.right - 12, snd.top + 53};
-    c.Dot((out.left + out.right) / 2, (out.top + out.bottom) / 2, 13, p.Hover(out) ? T.hover : T.off);
-    c.Icon(L"\uE7F5", out, 13, T.text);
+    const bool overOut = p.Hover(out);
+    c.Disc((out.left + out.right) / 2, (out.top + out.bottom) / 2, 13, overOut ? T.hover : T.off, overOut);
+    c.Icon(L"\uE7F5", out, 13, overOut && g_hc.on ? OnAccent() : T.text);
     p.Add(out, [] { GoPage(PAGE_SOUND); });
     y += 62 + gap;
     // Mídia
@@ -10999,7 +11141,7 @@ static void PaintMain(Canvas& c) {
     if (Y.media && Y.art)
         c.Clip(art, 7, [&] { DrawBitmap(c, *Y.art, art, true); });
     else {
-        c.Fill(art, 7, T.off);
+        c.Plate(art, 7, T.off);
         c.Icon(L"\uE8D6", art, 20, T.dim);
     }
     if (Y.media) {
@@ -11009,7 +11151,7 @@ static void PaintMain(Canvas& c) {
         for (int i = 0; i < 3; i++) {
             Rect b{med.right - 98 + i * 30.f, med.top + 18, med.right - 68 + i * 30.f, med.top + 48};
             if (p.Hover(b))
-                c.Fill(b, 8, T.hover);
+                c.Plate(b, 8, T.hover, true);
             c.Icon(g[i], b, i == 1 ? 18.f : 15.f, T.text);
             p.Add(b, [i] { MediaCommand(i); });
         }
@@ -11047,7 +11189,7 @@ static void PageHead(Canvas& c, const std::wstring& title, int state, std::funct
     if (Q.sub) {
         Rect b{10, 14, 38, 42};
         if (p.Hover(b))
-            c.Fill(b, 8, T.hover);
+            c.Plate(b, 8, T.hover, true);
         c.Icon(L"\uE76B", b, 13, T.text);
         p.Add(b, back ? back : [] { GoPage(PAGE_MAIN); });
         x = 44;
@@ -11067,7 +11209,7 @@ static void PageLink(Canvas& c, PCWSTR text, PCWSTR target) {
     Rect r{8, p.h - 39, p.w - 8, p.h - 8};
     if (p.Hover(r))
         c.Fill(r, 9, C(AccentColor()));
-    c.Text(text, {18, r.top, r.right - 8, r.bottom}, 13, p.Hover(r) ? C(0xFFFFFF) : T.text);
+    c.Text(text, {18, r.top, r.right - 8, r.bottom}, 13, p.Hover(r) ? OnAccent() : T.text);
     p.Add(r, [t = std::wstring(target)] {
         CloseControl();
         Open(t);
@@ -11078,7 +11220,7 @@ static Rect PageRow(Canvas& c, float y, PCWSTR glyph, bool on, const std::wstrin
     Panel& p = Q.p;
     Rect r{8, y, p.w - 8, y + 34};
     if (act && p.Hover(r))
-        c.Fill(r, 9, T.hover);
+        c.Plate(r, 9, T.hover, true);
     RoundIcon(c, 28, y + 17, 12.5f, glyph, on);
     c.Text(name, {49, y, p.w - 8 - right, y + 34}, 13, T.text, on ? 600 : 400);
     if (act)
@@ -11173,7 +11315,7 @@ static void PaintWifiKey(Canvas& c) {
 
     // Só pontos: a senha nunca é desenhada.
     const Rect f{16, 88, p.w - 16, 122}, in{f.left + 11, f.top, f.right - 11, f.bottom};
-    c.Fill(f, 8, T.dark ? C(0xFFFFFF, .08f) : C(0x000000, .05f));
+    c.Plate(f, 8, T.dark ? C(0xFFFFFF, .08f) : C(0x000000, .05f));
     c.Stroke({f.left + .75f, f.top + .75f, f.right - .75f, f.bottom - .75f}, 7.25f, C(AccentColor(), .8f), 1.5f);
     const float cy = (f.top + f.bottom) / 2, step = 9;
     const float x0 = in.left - std::max(0.f, g_key.key.n * step + 3 - (in.right - in.left));  // o fim fica à vista
@@ -11192,16 +11334,21 @@ static void PaintWifiKey(Canvas& c) {
                     : g_key.state == KeyAsk::BLOCKED ? Tr(L"O Windows não aceitou a conexão.", L"Windows didn't accept the connection.")
                     : valid ? L"" : Tr(L"Pelo menos 8 caracteres", L"At least 8 characters");
     c.Text(status, {16, 128, p.w - 16, 148}, 11.5f,
-           g_key.state == KeyAsk::REFUSED || g_key.state == KeyAsk::BLOCKED ? (T.dark ? C(0xFF6B61) : C(0xC9251B)) : T.dim);
+           g_key.state == KeyAsk::REFUSED || g_key.state == KeyAsk::BLOCKED ? Ink(T.dark ? C(0xFF6B61) : C(0xC9251B)) : T.dim);
 
     const float mid = p.w / 2;
     const Rect cancel{16, 154, mid - 4, 184}, join{mid + 4, 154, p.w - 16, 184};
-    c.Fill(cancel, 8, p.Hover(cancel) ? T.tileHot : T.off);
+    c.Plate(cancel, 8, p.Hover(cancel) ? T.tileHot : T.off, p.Hover(cancel));
     c.Center(Tr(L"Cancelar", L"Cancel"), cancel, 13, T.text, 600);
     p.Add(cancel, BackToNetworks);
     const bool ready = valid && !joining;
-    c.Fill(join, 8, ready ? C(p.Hover(join) ? Blend(AccentColor(), 0xFFFFFF, .13f) : AccentColor()) : T.off);
-    c.Center(Tr(L"Conectar", L"Connect"), join, 13, ready ? C(0xFFFFFF) : T.dim, 600);
+    if (ready)
+        c.Fill(join, 8, C(p.Hover(join) && !g_hc.on ? Blend(AccentColor(), 0xFFFFFF, .13f) : AccentColor()));
+    else
+        c.Plate(join, 8, T.off);
+    if (g_hc.on && ready && p.Hover(join))
+        c.Plate(join, 8, {});
+    c.Center(Tr(L"Conectar", L"Connect"), join, 13, ready ? OnAccent() : T.gray, 600);
     if (ready)
         p.Add(join, SendKey);
 
@@ -11229,7 +11376,7 @@ static void PaintWifi(Canvas& c) {
                     Join(n);
                 CloseControl();
             });
-            if (n.bars < 4)  // o sinal que falta aparece apagado
+            if (n.bars < 4 && !g_hc.on)  // o sinal que falta aparece apagado
                 c.Icon(L"\uE701", {15.5f, r.top + 4.5f, 40.5f, r.top + 29.5f}, 12.75f, n.connected ? C(0xFFFFFF, .4f) : faint);
             if (n.secure)
                 c.Icon(L"\uE72E", {r.right - 34, r.top, r.right - 10, r.bottom}, 11.5f, T.dim);
@@ -11240,8 +11387,10 @@ static void PaintWifi(Canvas& c) {
 
 // Anel com a carga: verde, ou vermelho quando está acabando.
 static void BatteryRing(Canvas& c, float x, float y, int level) {
-    auto col = level <= 20 ? C(0xFF3B30) : T.dark ? C(0x30D158) : C(0x34C759), track = col;
+    auto col = Ink(level <= 20 ? C(0xFF3B30) : T.dark ? C(0x30D158) : C(0x34C759)), track = col;
     track.a = .24f;
+    if (g_hc.on)
+        track = T.gray;
     c.Arc(x, y, 9.5f, 1, track, 3.4f);
     c.Arc(x, y, 9.5f, std::max(level, 2) / 100.f, col, 3.4f);
 }
@@ -11264,7 +11413,7 @@ static void PaintBluetooth(Canvas& c) {
             }, right);
             if (d.battery >= 0) {
                 BatteryRing(c, r.right - 20, (r.top + r.bottom) / 2, d.battery);
-                c.Right(std::to_wstring(d.battery) + L"%", {r.left, r.top, r.right - 38, r.bottom}, 12, d.battery <= 20 ? C(0xFF3B30) : T.dim, 600);
+                c.Right(std::to_wstring(d.battery) + L"%", {r.left, r.top, r.right - 38, r.bottom}, 12, d.battery <= 20 ? Ink(C(0xFF3B30)) : T.dim, 600);
             } else if (d.on) {
                 c.Right(Tr(L"Conectado", L"Connected"), {r.left, r.top, r.right - 10, r.bottom}, 11, T.dim);
             }
@@ -11319,11 +11468,11 @@ static void PaintAudioApps(Canvas& c, float top) {
             if (r.app) {
                 AppTile(c, r.app, icon);
             } else {
-                c.Fill(icon, 7, T.off);
+                c.Plate(icon, 7, T.off);
                 c.Icon(r.system ? L"\uE770" : L"\uECAA", icon, 15, T.text);
             }
             if (r.a.muted) {  // o selo de mudo, no canto do ícone
-                c.Dot(42, y + 34, 8.5f, T.dark ? C(0x3A3F4A) : C(0xFFFFFF));
+                c.Disc(42, y + 34, 8.5f, T.dark ? C(0x3A3F4A) : C(0xFFFFFF));
                 c.Icon(L"\uE74F", {34, y + 26, 50, y + 42}, 10, T.text);
             }
             p.Add(hit, [key, mute = !r.a.muted] {
@@ -11383,9 +11532,9 @@ static void PaintBattery(Canvas& c) {
     PageHead(c, Tr(L"Bateria", L"Battery"), -1, nullptr);
     c.Right(B.battery >= 0 ? std::to_wstring(B.battery) + L"%" : L"—", {0, 14, Q.p.w - 16, 42}, 14, T.dim, 600);
     Rect bar{16, 68, Q.p.w - 16, 78};
-    c.Fill(bar, 5, T.off);
+    c.Plate(bar, 5, T.off);
     float w = (bar.right - bar.left) * std::max(0, B.battery) / 100;
-    c.Fill({bar.left, bar.top, bar.left + std::max(10.f, w), bar.bottom}, 5, B.battery <= 20 && !B.charging ? C(0xFF3B30) : C(0x34C759));
+    c.Fill({bar.left, bar.top, bar.left + std::max(10.f, w), bar.bottom}, 5, Ink(B.battery <= 20 && !B.charging ? C(0xFF3B30) : C(0x34C759)));
     c.Text(std::wstring(Tr(L"Fonte de alimentação: ", L"Power source: ")) + (B.charging ? Tr(L"Adaptador", L"Power Adapter") : Tr(L"Bateria", L"Battery")), {16, 86, Q.p.w - 12, 108}, 13, T.text);
     std::wstring t = B.charging ? (B.battery >= 99 ? Tr(L"Totalmente carregada", L"Fully charged") : ps.BatteryFlag & 8 ? Tr(L"Carregando", L"Charging") : Tr(L"Conectada, sem carregar", L"Plugged in, not charging")) : Tr(L"Calculando o tempo restante…", L"Calculating time remaining…");
     if (!B.charging && ps.BatteryLifeTime != (DWORD)-1)
@@ -11451,7 +11600,7 @@ static void PaintCalendar(Canvas& c) {
     FILETIME ft;
     SystemTimeToFileTime(&first, &ft);
     FileTimeToSystemTime(&ft, &first);
-    c.Text(DateText(now, L"dddd", L"dddd", L"dddd"), {18, 13, p.w, 33}, 13, C(AccentColor()), 600);
+    c.Text(DateText(now, L"dddd", L"dddd", L"dddd"), {18, 13, p.w, 33}, 13, Ink(C(AccentColor())), 600);
     c.Text(DateText(now, L"d 'de' MMMM", L"MMMM d", L"d MMMM"), {18, 31, p.w, 58}, 20, T.text, 700);
     c.HLine(14, p.w - 14, 67, T.line);
     c.Text(DateText(first, L"MMMM 'de' yyyy", L"MMMM yyyy", L"MMMM yyyy"), {18, 75, p.w - 96, 99}, 13.5f, T.text, 600);
@@ -11459,7 +11608,7 @@ static void PaintCalendar(Canvas& c) {
     for (int i = 0; i < 3; i++) {
         Rect r{p.w - 92 + i * 27.f, 75, p.w - 66 + i * 27.f, 99};
         if (p.Hover(r))
-            c.Fill(r, 7, T.hover);
+            c.Plate(r, 7, T.hover, true);
         if (nav[i])
             c.Icon(nav[i], r, 11, T.text);
         else
@@ -11480,16 +11629,16 @@ static void PaintCalendar(Canvas& c) {
         int column = i % 7, row = i / 7;
         Rect r{x0 + column * cw, y0 + row * rh, x0 + (column + 1) * cw, y0 + (row + 1) * rh};
         if (today)
-            c.Dot((r.left + r.right) / 2, (r.top + r.bottom) / 2, 13.5f, C(0xFF3B30));
+            c.Dot((r.left + r.right) / 2, (r.top + r.bottom) / 2, 13.5f, g_hc.on ? C(AccentColor()) : C(0xFF3B30));
         int weekday = (i + week) % 7;
-        auto col = today ? C(0xFFFFFF) : !in ? D2D1_COLOR_F{T.text.r, T.text.g, T.text.b, .25f} : weekday == 0 || weekday == 6 ? T.dim : T.text;
+        auto col = today ? OnAccent() : !in ? (g_hc.on ? T.gray : D2D1_COLOR_F{T.text.r, T.text.g, T.text.b, .25f}) : weekday == 0 || weekday == 6 ? T.dim : T.text;
         c.Center(std::to_wstring(in ? d : d < 1 ? prev + d : d - n), {r.left, r.top - 1, r.right, r.bottom}, 13, col, today ? 700 : 400);
     }
     c.HLine(14, p.w - 14, p.h - 45, T.line);
     Rect r{8, p.h - 39, p.w - 8, p.h - 8};
     if (p.Hover(r))
         c.Fill(r, 9, C(AccentColor()));
-    c.Text(Tr(L"Mostrar Notificações…", L"Show Notifications…"), {18, r.top, r.right - 8, r.bottom}, 13, p.Hover(r) ? C(0xFFFFFF) : T.text);
+    c.Text(Tr(L"Mostrar Notificações…", L"Show Notifications…"), {18, r.top, r.right - 8, r.bottom}, 13, p.Hover(r) ? OnAccent() : T.text);
     p.Add(r, [] {
         CloseControl();
         SendChord({VK_LWIN, 'N'});
@@ -11731,13 +11880,17 @@ static void IslandText(Canvas& c, const std::wstring& s, Rect r, float size, D2D
     c.dc->DrawTextLayout({r.left, r.top}, l.get(), c.Brush(col).get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
 }
 
+// A ilha é preta, e o que vai nela é branco em vários tons. Com um tema de contraste ela é da
+// cor de fundo do sistema: os textos passam à cor do texto, e os blocos, a contornos.
+static D2D1_COLOR_F Lit(float a) { return Ink(C(0xFFFFFF, a)); }
+
 static void IslandArt(Canvas& c, Rect r, float radius) {
     if (g_track.art) {
         c.Clip(r, radius, [&] { DrawBitmap(c, *g_track.art, r, true); });
         return;
     }
-    c.Fill(r, radius, C(0xFFFFFF, .14f));
-    c.Icon(L"\uE8D6", r, (r.right - r.left) * .5f, C(0xFFFFFF, .8f));
+    c.Plate(r, radius, C(0xFFFFFF, .14f));
+    c.Icon(L"\uE8D6", r, (r.right - r.left) * .5f, Lit(.8f));
 }
 
 // Onde a onda fica em cada estado, em DIP dentro do conteúdo.
@@ -11807,21 +11960,21 @@ static void NoteIcon(Canvas& c, const NoteCard& n, Rect r) {
             return;
         }
     float x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2, radius = (r.right - r.left) / 2;
-    c.Dot(x, y, radius, C(0xFFFFFF, .14f));
-    c.Icon(L"\uEA8F", r, radius, C(0xFFFFFF, .92f));
+    c.Disc(x, y, radius, C(0xFFFFFF, .14f));
+    c.Icon(L"\uEA8F", r, radius, Lit(.92f));
 }
 
 // O botão de dispensar. Vem antes da área que abre o app, para vencer no clique.
 static void NoteClose(Canvas& c, float x, float y, uint32_t id) {
     bool hot = I.hot == (int)I.regs.size();
-    c.Dot(x, y, 10, C(0xFFFFFF, hot ? .30f : .12f));
-    c.Icon(L"\uE711", {x - 10, y - 10, x + 10, y + 10}, 9, C(0xFFFFFF, hot ? .96f : .70f));
+    c.Disc(x, y, 10, C(0xFFFFFF, hot ? .30f : .12f), hot);
+    c.Icon(L"\uE711", {x - 10, y - 10, x + 10, y + 10}, 9, hot && g_hc.on ? OnAccent() : Lit(hot ? .96f : .70f));
     I.regs.push_back({{x - 12, y - 12, x + 12, y + 12}, [id] { NoteDismiss(id); }, {}, {}});
 }
 
 static void DrawNotes(Canvas& c, const IslandEvent& e, D2D1_SIZE_F size) {
     const float W = size.width, H = size.height;
-    const D2D1_COLOR_F white = C(0xFFFFFF, .96f), soft = C(0xFFFFFF, .62f);
+    const D2D1_COLOR_F white = Lit(.96f), soft = Lit(.62f);
     if (NoteAlone(e.cards)) {
         const NoteCard& n = *e.cards.front();
         NoteText w = NoteWords(n, (int)e.cards.size());
@@ -11835,7 +11988,7 @@ static void DrawNotes(Canvas& c, const IslandEvent& e, D2D1_SIZE_F size) {
         } else {
             IslandText(c, w.head, {62, 8, W - 40, 26}, 11.5f, soft, 600);
             IslandText(c, w.title, {62, 26, W - 16, 46}, 13.5f, white, 600);
-            IslandText(c, w.text, {62, 47, W - 14, H - 6}, 12.5f, C(0xFFFFFF, .74f), 400, true);
+            IslandText(c, w.text, {62, 47, W - 14, H - 6}, 12.5f, Lit(.74f), 400, true);
         }
         NoteClose(c, W - 22, 20, n.id);
         I.regs.push_back({{0, 0, W, H}, [id = n.id] { NoteOpen(id); }, {}, {}});
@@ -11850,14 +12003,14 @@ static void DrawNotes(Canvas& c, const IslandEvent& e, D2D1_SIZE_F size) {
         NoteText w = NoteWords(*r.card, r.same);
         // O botão de dispensar e a linha, nesta ordem.
         if (I.hot == (int)I.regs.size() || I.hot == (int)I.regs.size() + 1)
-            c.Fill({8, y, W - 8, y + 40}, 12, C(0xFFFFFF, .10f));
+            c.Plate({8, y, W - 8, y + 40}, 12, C(0xFFFFFF, .10f), true);
         NoteClose(c, W - 24, y + 20, r.card->id);
         I.regs.push_back({{8, y, W - 8, y + 40}, [id = r.card->id] { NoteOpen(id); }, {}, {}});
         NoteIcon(c, *r.card, {16, y + 8, 40, y + 32});
         float right = W - 42;
         if (r.same > 1 && !NoteBare(*r.card)) {
             Rect pill{right - 24, y + 4, right - 2, y + 20};
-            c.Fill(pill, 8, C(0xFFFFFF, .18f));
+            c.Plate(pill, 8, C(0xFFFFFF, .18f));
             c.Center(std::to_wstring(r.same), {pill.left, pill.top - 1, pill.right, pill.bottom}, 11, white, 600);
             right = pill.left - 4;
         }
@@ -11879,23 +12032,31 @@ static void DrawNotes(Canvas& c, const IslandEvent& e, D2D1_SIZE_F size) {
 // Uma pergunta: o que vai acontecer, escrito por inteiro, e dois botões.
 static void DrawPrompt(Canvas& c, const IslandEvent& e, D2D1_SIZE_F size) {
     const float W = size.width, H = size.height;
-    const D2D1_COLOR_F white = C(0xFFFFFF, .96f);
-    c.Dot(31, 27, 15, C(0xFFFFFF, .14f));
+    const D2D1_COLOR_F white = Lit(.96f);
+    c.Disc(31, 27, 15, C(0xFFFFFF, .14f));
     c.Icon(e.glyph, {16, 12, 46, 42}, 15, white);
     IslandText(c, e.title, {56, 15, W - 16, 40}, 14, white, 600);
     // 18,2 e não 18: assim nenhuma letra cai no meio de um pixel a 150%, onde o arredondamento varia.
-    IslandText(c, e.text, {18.2f, 48, W - 17.8f, H - 46}, 12.5f, C(0xFFFFFF, .74f), 400, true);
-    auto button = [&](float right, PCWSTR label, D2D1_COLOR_F fill, const std::function<void()>& click) {
+    IslandText(c, e.text, {18.2f, 48, W - 17.8f, H - 46}, 12.5f, Lit(.74f), 400, true);
+    // `main`: o botão que faz o que a pergunta propõe, na cor de destaque.
+    auto button = [&](float right, PCWSTR label, bool main, const std::function<void()>& click) {
         Rect r{right - TextWidth(label, 12.5f, 600) - 30, H - 42, right, H - 14};
-        c.Fill(r, 14, fill);
-        if (I.hot == (int)I.regs.size())
-            c.Fill(r, 14, C(0xFFFFFF, .14f));
-        c.Center(label, {r.left, r.top - 1, r.right, r.bottom}, 12.5f, white, 600);
+        if (main)
+            c.Fill(r, 14, C(AccentColor()));
+        else
+            c.Plate(r, 14, C(0xFFFFFF, .17f));
+        if (I.hot == (int)I.regs.size()) {
+            if (g_hc.on)
+                c.Plate(r, 14, {}, !main);
+            else
+                c.Fill(r, 14, C(0xFFFFFF, .14f));
+        }
+        c.Center(label, {r.left, r.top - 1, r.right, r.bottom}, 12.5f, main && g_hc.on ? OnAccent() : white, 600);
         I.regs.push_back({r, click, {}, {}});
         return r.left - 8;
     };
-    float left = button(W - 14, e.ok, C(AccentColor()), e.act);
-    button(left, e.no, C(0xFFFFFF, .17f), e.refuse);
+    float left = button(W - 14, e.ok, true, e.act);
+    button(left, e.no, false, e.refuse);
 }
 
 static D2D1_SIZE_F IslandSize(IslandView v) {
@@ -11924,13 +12085,13 @@ static void NoticeBattery(const std::vector<std::pair<GUID, int>>& found);
 // Um aviso do sistema: ícone, duas linhas e, à direita, a bateria ou um botão.
 static void DrawNotice(Canvas& c, const IslandEvent& e, D2D1_SIZE_F size) {
     const float W = size.width, H = size.height, mid = H / 2;
-    const D2D1_COLOR_F white = C(0xFFFFFF, .96f), soft = C(0xFFFFFF, .62f), red = C(0xFF453A);
-    c.Dot(31, mid, 17, e.warn ? C(0xFF453A, .24f) : C(0xFFFFFF, .14f));
+    const D2D1_COLOR_F white = Lit(.96f), soft = Lit(.62f), red = Ink(C(0xFF453A));
+    c.Disc(31, mid, 17, e.warn ? C(0xFF453A, .24f) : C(0xFFFFFF, .14f));
     c.Icon(e.glyph, {14, mid - 17, 48, mid + 17}, 17, e.warn ? red : e.dim ? soft : white);
     float right = W - 16;
     if (e.act) {
         Rect r{W - 72, mid - 13, W - 15, mid + 13};
-        c.Fill(r, 13, C(0xFFFFFF, I.hot == (int)I.regs.size() ? .30f : .17f));
+        c.Plate(r, 13, C(0xFFFFFF, I.hot == (int)I.regs.size() ? .30f : .17f), I.hot == (int)I.regs.size());
         c.Center(Tr(L"Abrir", L"Open"), {r.left, r.top - 1, r.right, r.bottom}, 12.5f, white, 600);
         I.regs.push_back({r, e.act, {}, {}});
         right = r.left - 8;
@@ -11949,7 +12110,7 @@ static void DrawNotice(Canvas& c, const IslandEvent& e, D2D1_SIZE_F size) {
 
 static void DrawIsland(Canvas& c, IslandView v, D2D1_SIZE_F size) {
     const float W = size.width, H = size.height;
-    const D2D1_COLOR_F white = C(0xFFFFFF, .96f), soft = C(0xFFFFFF, .62f);
+    const D2D1_COLOR_F white = Lit(.96f), soft = Lit(.62f);
     auto add = [&](Rect r, std::function<void()> click, std::function<void(float)> drag = {}) {
         I.regs.push_back({r, std::move(click), std::move(drag), {}});
     };
@@ -11967,7 +12128,7 @@ static void DrawIsland(Canvas& c, IslandView v, D2D1_SIZE_F size) {
         int level = bright ? g_brightShown : B.muted ? 0 : std::max(0, B.volume);
         c.Icon(bright ? L"\uE706" : VolumeGlyph(), {14, 0, 46, H}, 20, white);
         Rect r{56, H / 2 - 3, W - 70, H / 2 + 3};
-        c.Fill(r, 3, C(0xFFFFFF, .24f));
+        c.Plate(r, 3, C(0xFFFFFF, .24f));
         if (level)
             c.Fill({r.left, r.top, r.left + std::max(6.f, (r.right - r.left) * level / 100), r.bottom}, 3, white);
         bool muted = !bright && (B.muted || B.volume < 0);
@@ -11983,9 +12144,10 @@ static void DrawIsland(Canvas& c, IslandView v, D2D1_SIZE_F size) {
         for (int i = 0; i < 3; i++) {
             float cx = W / 2 + (i - 1) * 64.f, cy = 106;
             Rect r{cx - 24, cy - 20, cx + 24, cy + 20};
-            if (I.hot == (int)I.regs.size())
-                c.Dot(cx, cy, 20, C(0xFFFFFF, .14f));
-            c.Icon(glyphs[i], r, i == 1 ? 24.f : 19.f, white);
+            const bool over = I.hot == (int)I.regs.size();
+            if (over)
+                c.Disc(cx, cy, 20, C(0xFFFFFF, .14f), true);
+            c.Icon(glyphs[i], r, i == 1 ? 24.f : 19.f, over && g_hc.on ? OnAccent() : white);
             add(r, [i] {
                 if (i == 1) {  // mostra na hora; a confirmação vem com o aviso do Windows
                     g_island.Media(true, !g_island.playing, GetTickCount64());
@@ -12064,7 +12226,8 @@ static void IslandPaint(IslandView v) {
     l.hasBars = bars;
     float bw = std::max(1.f, floorf(2.4f * g_scale)), step = (area.right - area.left - 2.4f) / (kBars - 1) * g_scale;
     float bh = (area.bottom - area.top) * g_scale;
-    auto brush = G->comp.CreateColorBrush({255, (BYTE)(g_track.tint.r * 255), (BYTE)(g_track.tint.g * 255), (BYTE)(g_track.tint.b * 255)});
+    const D2D1_COLOR_F tint = Ink(g_track.tint);
+    auto brush = G->comp.CreateColorBrush({255, (BYTE)(tint.r * 255 + .001f), (BYTE)(tint.g * 255 + .001f), (BYTE)(tint.b * 255 + .001f)});
     const float still[] = {.45f, .8f, 1, .65f, .4f};
     for (int i = 0; i < kBars; i++) {
         auto& b = l.bars[i];
@@ -13049,9 +13212,12 @@ static LRESULT IslandProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 }
 
 static void IslandTheme() {
+    if (!I.shape)
+        return;
+    // Preta nos dois modos; com um tema de contraste, o fundo dele com o contorno do texto.
+    I.shape.FillBrush(G->comp.CreateColorBrush(Opaque(g_hc.on ? g_hc.window.load() : 0)));
     // Sobre um fundo escuro, um fio claro separa o preto do que está atrás.
-    if (I.shape)
-        I.shape.StrokeBrush(G->comp.CreateColorBrush({(BYTE)(T.dark ? 40 : 22), 255, 255, 255}));
+    I.shape.StrokeBrush(G->comp.CreateColorBrush(g_hc.on ? Opaque(g_hc.text) : winrt::Windows::UI::Color{(BYTE)(T.dark ? 40 : 22), 255, 255, 255}));
 }
 
 static void CreateIsland() {
@@ -13074,7 +13240,6 @@ static void CreateIsland() {
     I.anim = c.CreatePropertySet();
     I.anim.InsertVector2(L"Size", {0, 0});
     I.shape = c.CreateSpriteShape(I.geo);
-    I.shape.FillBrush(c.CreateColorBrush({255, 0, 0, 0}));  // preta nos dois modos
     I.shape.StrokeThickness(std::max(1.f, floorf(g_scale)));
     IslandTheme();
     I.back.Size({(float)I.W, (float)I.H});
@@ -13232,7 +13397,7 @@ static void ShowOsd(bool bright) {
         int v = g_osdBright ? g_brightShown : B.muted ? 0 : std::max(0, B.volume);
         c.Icon(g_osdBright ? L"\uE706" : VolumeGlyph(), {14, 0, 46, g_osd.h}, 20, T.text);
         Rect r{56, g_osd.h / 2 - 3.5f, g_osd.w - 58, g_osd.h / 2 + 3.5f};
-        c.Fill(r, 3.5f, T.off);
+        c.Plate(r, 3.5f, T.off);
         if (v)
             c.Fill({r.left, r.top, r.left + std::max(7.f, (r.right - r.left) * v / 100), r.bottom}, 3.5f, T.text);
         c.Right(std::to_wstring(v), {0, 0, g_osd.w - 18, g_osd.h - 1}, 13.5f, T.text, 600);
@@ -13268,7 +13433,7 @@ static void Alert(const std::wstring& title, const std::wstring& text, const std
     g_alert.paint = [=](Canvas& c) {
         Rect logo{w / 2 - 27, 20, w / 2 + 27, 74};
         DrawPanes(c, logo, 2.6f, 10, 1.6f, [&](ID2D1Geometry* g, Rect p, int) {
-            auto b = c.Gradient({p.left, p.top}, {p.right, p.bottom}, {{0, C(0x5AC8FA)}, {1, C(0x0A7AFF)}});
+            auto b = c.Gradient({p.left, p.top}, {p.right, p.bottom}, {{0, Ink(C(0x5AC8FA))}, {1, Ink(C(0x0A7AFF))}});
             c.dc->FillGeometry(g, b.get());
         });
         c.Wrap(title, {20, 86, w - 20, 86 + th + 4}, 14, T.text, 700);
@@ -13277,8 +13442,13 @@ static void Alert(const std::wstring& title, const std::wstring& text, const std
         for (int i = only ? 1 : 0; i < 2; i++) {
             Rect r{only ? 16 : i ? w / 2 + 5 : 16, y, i ? w - 16 : w / 2 - 5, y + 32};
             bool down = g_alert.Down(r), hot = g_alert.Hover(r);
-            c.Fill(r, 8, i ? C(down ? Blend(AccentColor(), 0x000000, .2f) : hot ? Blend(AccentColor(), 0xFFFFFF, .13f) : AccentColor()) : hot ? T.tileHot : T.off);
-            c.Center(i ? ok : Tr(L"Cancelar", L"Cancel"), {r.left, r.top, r.right, r.bottom - 1}, 13, i ? C(0xFFFFFF) : T.text, 600);
+            if (!i)
+                c.Plate(r, 8, hot ? T.tileHot : T.off, hot);
+            else
+                c.Fill(r, 8, C(g_hc.on ? AccentColor() : down ? Blend(AccentColor(), 0x000000, .2f) : hot ? Blend(AccentColor(), 0xFFFFFF, .13f) : AccentColor()));
+            if (g_hc.on && i && hot)
+                c.Plate(r, 8, {});
+            c.Center(i ? ok : Tr(L"Cancelar", L"Cancel"), {r.left, r.top, r.right, r.bottom - 1}, 13, i ? OnAccent() : T.text, 600);
             g_alert.Add(r, [done, i] { done(i); });
         }
     };
@@ -13495,7 +13665,7 @@ static void AppTile(Canvas& c, const AppPtr& a, Rect r) {
         if (im)
             DrawAppTile(c, im);
         else
-            c.Fill(kTile, kTileR, T.off);
+            c.Plate(kTile, kTileR, T.off);
     }
     c.dc->SetTransform(old);
 }
@@ -14581,7 +14751,7 @@ static void AppCell(Canvas& c, const AppPtr& a, float x, float y, bool sel) {
     Panel& p = N.p;
     Rect r{x + 3, y + 1, x + kCell - 3, y + kCellH - 3};
     if (sel)
-        c.Fill(r, 13, p.Down(r) ? T.off : T.hover);
+        c.Plate(r, 13, p.Down(r) ? T.off : T.hover, true);
     else
         p.Light(r, 13, true);
     float t = 56, tx = x + (kCell - t) / 2;
@@ -14596,18 +14766,19 @@ static void HitRow(Canvas& c, const Hit& h, Rect r, bool sel) {
         c.Fill(r, 11, C(AccentColor()));
     else
         p.Light(r, 11);
-    auto col = sel ? C(0xFFFFFF) : T.text;
+    auto col = sel ? OnAccent() : T.text;
     Rect ic{r.left + 9, r.top + 6, r.left + 41, r.bottom - 6};
     if (h.app)
         AppTile(c, h.app, ic);
     else if (h.icon)
         DrawBitmap(c, *h.icon, {ic.left + 2, ic.top + 2, ic.right - 2, ic.bottom - 2});
     else if (h.glyph) {
-        c.Fill({ic.left + 1, ic.top + 1, ic.right - 1, ic.bottom - 1}, 7.5f, !h.copy.empty() ? C(0xFF9500) : h.kind == L"Web" ? C(0x34C759) : C(0x8E8E93));
-        c.Icon(h.glyph, ic, 15.5f, C(0xFFFFFF));
+        if (!g_hc.on)  // com contraste, só o desenho
+            c.Fill({ic.left + 1, ic.top + 1, ic.right - 1, ic.bottom - 1}, 7.5f, !h.copy.empty() ? C(0xFF9500) : h.kind == L"Web" ? C(0x34C759) : C(0x8E8E93));
+        c.Icon(h.glyph, ic, 15.5f, g_hc.on ? col : C(0xFFFFFF));
     }
     c.Text(h.title, {r.left + 52, r.top, r.right - 82, r.bottom - 1}, 14, col, 500);
-    c.Right(h.kind, {r.left, r.top, r.right - 14, r.bottom - 1}, 12, sel ? C(0xFFFFFF, .8f) : T.dim);
+    c.Right(h.kind, {r.left, r.top, r.right - 14, r.bottom - 1}, 12, sel ? OnAccent(.8f) : T.dim);
     std::function<void()> context;
     DWORD at = h.app || h.kind == L"Web" ? INVALID_FILE_ATTRIBUTES : GetFileAttributesW(h.target.c_str());
     if (h.app)
@@ -14730,7 +14901,7 @@ static void PaintStart(Canvas& c) {
     }
     // Campo de busca
     Rect box{22, 20, W - 22, 58};
-    c.Fill(box, 11, T.dark ? C(0xFFFFFF, .10f) : C(0xFFFFFF, .72f));
+    c.Plate(box, 11, T.dark ? C(0xFFFFFF, .10f) : C(0xFFFFFF, .72f));
     c.Stroke({box.left + .5f, box.top + .5f, box.right - .5f, box.bottom - .5f}, 10.5f, searching ? C(AccentColor(), .75f) : T.line, searching ? 1.6f : 1);
     c.Icon(L"\uE721", {box.left + 6, box.top, box.left + 38, box.bottom}, 14.5f, T.dim);
     N.q.Draw(c, {box.left + 40, box.top, box.right - 40, box.bottom - 1}, 14.5f, Tr(L"Buscar apps, ajustes e arquivos", L"Search apps, settings and files"), true, T.text, T.dim,
@@ -14738,7 +14909,7 @@ static void PaintStart(Canvas& c) {
     if (searching) {
         Rect x{box.right - 32, box.top + 7, box.right - 8, box.top + 31};
         c.Dot((x.left + x.right) / 2, (x.top + x.bottom) / 2, 8.5f, T.dim);
-        c.Icon(L"\uE711", x, 8, T.dark ? C(0x22252C) : C(0xFFFFFF));
+        c.Icon(L"\uE711", x, 8, Ground(T.dark ? C(0x22252C) : C(0xFFFFFF)));
         p.Add(x, [] { N.q.Set(L""); Search(); N.p.Paint(); });
     }
     const float foot = H - 58, x0 = (W - kCell * 6) / 2;
@@ -14749,7 +14920,7 @@ static void PaintStart(Canvas& c) {
         std::wstring t = N.all ? Tr(L"Fixados", L"Pinned") : Tr(L"Todos os Apps", L"All Apps");
         float tw = TextWidth(t, 12.5f, 500) + 34;
         Rect b{W - 24 - tw, 72, W - 24, 98};
-        c.Fill(b, 8, p.Hover(b) ? T.tileHot : T.off);
+        c.Plate(b, 8, p.Hover(b) ? T.tileHot : T.off, p.Hover(b));
         if (N.all)
             c.Icon(L"\uE76B", {b.left + 5, b.top, b.left + 21, b.bottom}, 9.5f, T.text);
         else
@@ -15627,8 +15798,10 @@ static void CreateUi() {
 // novo o espaço deles na tela, o que redimensiona todas as janelas maximizadas.
 static void ApplyTheme() {
     const UINT32 accent = AccentColor();
+    const bool was = g_hc.on;
     LoadAccent();
-    if (!G || (T.dark == SystemDark() && accent == AccentColor()))
+    const bool contrast = LoadContrast();  // ligado, desligado ou com outras cores
+    if (!G || (!contrast && T.system == SystemDark() && accent == AccentColor()))
         return;
     LoadTheme();
     for (BarWin* b : Bars())
@@ -15642,6 +15815,10 @@ static void ApplyTheme() {
     if (D.win.hwnd) {
         D.win.SetTint(T.dock);
         PaintDockFrame();
+        if (contrast)  // o selo, o separador e o bloco de espera têm cor própria
+            for (auto& i : D.items)
+                if (i->drawn)
+                    DrawItem(*i);
         D.tipFor = -1;
         DockLayout();
     }
@@ -15656,10 +15833,14 @@ static void ApplyTheme() {
         PaintPopup();
     }
     IslandTheme();
+    if (contrast)
+        IslandUpdate(true);
     if (A.win.hwnd) {
         A.win.SetTint(T.about);
         PaintAbout();
     }
+    if (was && !g_hc.on)  // a aparência e o papel de parede ficaram esperando
+        ApplyLook();
 }
 
 static void Rebuild() {
@@ -15993,12 +16174,16 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 UpdateStatus(NEWS_CLOCK);
                 PaintWidgets();
                 RepaintDates();
-            } else if (l && !wcscmp((PCWSTR)l, L"ImmersiveColorSet")) {  // o modo ou a cor de destaque
-                const bool mode = T.dark != SystemDark();
+            } else if (w == SPI_SETHIGHCONTRAST || (l && !wcscmp((PCWSTR)l, L"ImmersiveColorSet"))) {  // o contraste, o modo ou a cor de destaque
+                const bool mode = T.system != SystemDark();
                 ApplyTheme();
                 if (mode && S.wallpaper == L"bloom")
                     std::thread(ApplyLookWorker, -1, S.wallpaper).detach();
             }
+            return 0;
+        case WM_SYSCOLORCHANGE:  // um tema de contraste entrou, saiu ou mudou de cores
+        case WM_THEMECHANGED:
+            ApplyTheme();
             return 0;
         case WM_APP_STOP:
             DestroyWindow(h);
@@ -16198,6 +16383,8 @@ static wuxm::Brush Glass(bool dark) {
 }
 
 static void Apply(wux::FrameworkElement const& e, Kind kind) {
+    if (ContrastOn())  // o painel fica como o Windows o desenha, nas cores do tema
+        return;
     LoadAccent();  // a cor do Windows pode ter mudado
     bool dark = e.ActualTheme() == wux::ElementTheme::Dark;
     Color edge = dark ? Color{0x30, 255, 255, 255} : Color{0xB0, 255, 255, 255};
@@ -16770,6 +16957,7 @@ struct Frame {
     bool active = false;
     bool styled = false;   // a janela usa a barra de título padrão
     bool colored = false;  // DWMWA_CAPTION_COLOR foi alterado
+    bool contrast = false;  // visto com um tema de contraste na última atualização
     COLORREF color = 0;    // a última cor aplicada
     bool busy = false;
     bool explorer = false;
@@ -16808,6 +16996,7 @@ static COLORREF HexSetting(PCWSTR name, COLORREF def) {
 static bool KeepsButtons(DWORD pid);
 
 static void LoadSettings() {
+    LoadContrast();
     g_set.light = HexSetting(L"lightColor", RGB(0xF6, 0xF7, 0xFA));
     g_set.dark = HexSetting(L"darkColor", RGB(0x2B, 0x2D, 0x32));
     g_set.title = Wh_GetIntSetting(L"showTitle");
@@ -17260,6 +17449,16 @@ static void Update(Frame& f, bool repaint) {
         return;
     }
     f.busy = true;
+    f.contrast = g_hc.on;
+    if (f.contrast) {  // a barra de título e os botões são os do Windows, nas cores do tema
+        if (!g_host)
+            RemoveOverlay(f);
+        else if (f.overlay)  // de fora, ela só se esconde: o temporizador dela a traz de volta
+            ShowWindow(f.overlay, SW_HIDE);
+        f.rc = {};
+        f.busy = false;
+        return;
+    }
     RECT r{};
     bool standard = !g_host && g_set.buttons && TitleRect(f.hwnd, &r), custom = !standard && g_set.buttons && CustomRect(f, &r);
     if (f.overlay && (standard ? f.custom : !f.custom) && (standard || custom))
@@ -17850,6 +18049,9 @@ static bool ShellMenus(HWND owner) {
 }
 
 static void OpenMenu(HWND owner, HMENU menu) {
+    LoadContrast();
+    if (g_hc.on)  // o menu fica como o Windows o desenha, nas cores do tema
+        return;
     auto* p = FindPopup(menu);
     if (!p) {
         p = new Popup;
@@ -18318,6 +18520,11 @@ struct FinderLook {
 };
 
 static FinderLook Look() {
+    if (g_hc.on) {  // o fundo e o texto do tema; os realces viram contornos (Canvas::Plate)
+        const UINT32 back = g_hc.window;
+        const auto ink = C(g_hc.text), none = C(back, 0);
+        return {Luminance(back) < .18f, back, back, ink, ink, C(g_hc.gray), none, none, ink};
+    }
     if (AppsDark())
         return {true, 0x232428, 0x191919, C(0xFFFFFF, .92f), C(0xFFFFFF, .52f), C(0xFFFFFF, .24f), C(0xFFFFFF, .09f), C(0xFFFFFF, .10f), C(0xFFFFFF, .09f)};
     return {false, 0xEFF0F4, 0xFFFFFF, C(0x16181D, .94f), C(0x16181D, .54f), C(0x16181D, .26f), C(0x16181D, .07f), C(0x16181D, .065f), C(0x000000, .09f)};
@@ -18544,12 +18751,12 @@ static void DrawFinder(Finder& f, Canvas& c, float W, float H) {
     auto ink = f.active ? k.ink : k.dim;
     float x = std::max(side, 78.f) + 12;
     // Voltar e avançar
-    c.Fill({x, 11, x + 66, 41}, 15, k.fill);
+    c.Plate({x, 11, x + 66, 41}, 15, k.fill);
     for (int i = 0; i < 2; i++) {
         bool on = i ? f.forward : f.back;
         Rect r{x + i * 33.f, 11, x + 33 + i * 33.f, 41};
         if (on && hot(FA_BACK + i))
-            c.Fill({r.left + 2, r.top + 2, r.right - 2, r.bottom - 2}, 13, k.hover);
+            c.Plate({r.left + 2, r.top + 2, r.right - 2, r.bottom - 2}, 13, k.hover, true);
         c.Icon(i ? L"\uE76C" : L"\uE76B", r, 13, on ? ink : k.faint);
         if (on)
             add(r, FA_BACK + i);
@@ -18564,7 +18771,7 @@ static void DrawFinder(Finder& f, Canvas& c, float W, float H) {
     if (f.field == 2)
         sw = std::max(sw, 190.f);
     Rect sr{right - sw, 11, right, 41};
-    c.Fill(sr, 15, hot(FA_SEARCH) && sw < 40 ? k.hover : k.fill);
+    c.Plate(sr, 15, hot(FA_SEARCH) && sw < 40 ? k.hover : k.fill, hot(FA_SEARCH) && sw < 40);
     bool typing = f.field == 2, results = !f.home.empty();
     if (typing)
         c.Stroke({sr.left + 1, sr.top + 1, sr.right - 1, sr.bottom - 1}, 14, C(AccentColor(), .8f), 2);
@@ -18596,7 +18803,7 @@ static void DrawFinder(Finder& f, Canvas& c, float W, float H) {
             continue;
         Rect r{right - 34, 11, right, 41};
         if (t.on && hot(t.id))
-            c.Fill(r, 15, k.hover);
+            c.Plate(r, 15, k.hover, true);
         c.Icon(t.glyph, r, 16, t.on ? ink : k.faint);
         if (t.on)
             add(r, t.id);
@@ -18606,20 +18813,22 @@ static void DrawFinder(Finder& f, Canvas& c, float W, float H) {
         const PCWSTR g[] = {L"\uE8A9", L"\uE8FD", nullptr, L"\uE8B9"};
         right -= 6;
         Rect box{right - 136, 11, right, 41};
-        c.Fill(box, 15, k.fill);
+        c.Plate(box, 15, k.fill);
         for (int i = 0; i < 4; i++) {
             Rect r{box.left + i * 34, 11, box.left + (i + 1) * 34, 41};
-            if (f.view == FA_ICONS + i)
-                c.Fill({r.left + 2, r.top + 2, r.right - 2, r.bottom - 2}, 13, k.dark ? C(0xFFFFFF, .16f) : C(0xFFFFFF));
+            const bool chosen = f.view == FA_ICONS + i;
+            const auto mark = chosen && g_hc.on ? OnAccent() : ink;
+            if (chosen)
+                c.Fill({r.left + 2, r.top + 2, r.right - 2, r.bottom - 2}, 13, g_hc.on ? C(AccentColor()) : k.dark ? C(0xFFFFFF, .16f) : C(0xFFFFFF));
             else if (hot(FA_ICONS + i))
-                c.Fill({r.left + 2, r.top + 2, r.right - 2, r.bottom - 2}, 13, k.hover);
+                c.Plate({r.left + 2, r.top + 2, r.right - 2, r.bottom - 2}, 13, k.hover, true);
             if (g[i]) {
-                c.Icon(g[i], r, 15, ink);
+                c.Icon(g[i], r, 15, mark);
             } else {
                 float x0 = r.left + 9.5f, y0 = 19.5f;
-                c.Stroke({x0, y0, x0 + 15, y0 + 13}, 2.5f, ink, 1.15f);
+                c.Stroke({x0, y0, x0 + 15, y0 + 13}, 2.5f, mark, 1.15f);
                 for (float d : {5.f, 10.f})
-                    c.Line(x0 + d, y0, x0 + d, y0 + 13, ink, 1.15f);
+                    c.Line(x0 + d, y0, x0 + d, y0 + 13, mark, 1.15f);
             }
             add(r, FA_ICONS + i);
         }
@@ -18629,14 +18838,14 @@ static void DrawFinder(Finder& f, Canvas& c, float W, float H) {
     // Título ou edição do caminho
     if (editing) {
         Rect r{x - 6, 11, right, 41};
-        c.Fill(r, 9, k.fill);
+        c.Plate(r, 9, k.fill);
         c.Stroke({r.left + 1, r.top + 1, r.right - 1, r.bottom - 1}, 8, C(AccentColor(), .8f), 2);
         Rect tr{r.left + 11, r.top, r.right - 10, r.bottom - 1};
         c.Clip(tr, 0, [&] { f.text.Draw(c, tr, 13, Tr(L"Ir para a pasta…", L"Go to folder…"), true, k.ink, k.dim); });
     } else if (right - x > 40) {
         float tw = std::min(TextWidth(f.title, 15, 700), right - x);
         if (hot(FA_TITLE))
-            c.Fill({x - 8, 7, x + std::max(tw, 60.f) + 10, 45}, 9, k.hover);
+            c.Plate({x - 8, 7, x + std::max(tw, 60.f) + 10, 45}, 9, k.hover, true);
         c.Text(f.title, {x, 9, right, 29}, 15, ink, 700);
         c.Text(f.info, {x, 27, right, 43}, 11, k.dim);
         add({x - 8, 7, x + std::max(tw, 60.f) + 10, 45}, FA_TITLE);
@@ -18650,7 +18859,7 @@ static void DrawFinder(Finder& f, Canvas& c, float W, float H) {
     for (size_t i = 0; i < f.tabs.size(); i++) {
         Rect r{8 + i * w + 2, kBarH + 3, 8 + (i + 1) * w - 2, H - 5};
         bool cur = f.tabs[i] == f.tab, over = hot(FA_TAB + (int)i) || hot(FA_TABCLOSE + (int)i);
-        c.Fill(r, 13, cur ? (k.dark ? C(0xFFFFFF, .15f) : C(0xFFFFFF)) : over ? k.hover : k.fill);
+        c.Plate(r, 13, cur ? (k.dark ? C(0xFFFFFF, .15f) : C(0xFFFFFF)) : over ? k.hover : k.fill, cur || over);
         WCHAR t[260]{};
         InternalGetWindowText(f.tabs[i], t, 260);
         c.Center(t, {r.left + 26, r.top, r.right - 26, r.bottom - 1}, 12, cur ? k.ink : k.dim, cur ? 600 : 400);
@@ -18658,14 +18867,14 @@ static void DrawFinder(Finder& f, Canvas& c, float W, float H) {
         if (over) {
             Rect x2{r.left + 4, r.top + 3, r.left + 24, r.bottom - 3};
             if (hot(FA_TABCLOSE + (int)i))
-                c.Fill(x2, 10, k.hover);
+                c.Plate(x2, 10, k.hover, true);
             c.Icon(L"\uE711", x2, 8, k.ink);
             add(x2, FA_TABCLOSE + (int)i);
         }
     }
     Rect plus{W - 38, kBarH + 3, W - 10, H - 5};
     if (hot(FA_NEWTAB))
-        c.Fill(plus, 13, k.hover);
+        c.Plate(plus, 13, k.hover, true);
     c.Icon(L"\uE710", plus, 12, k.ink);
     add(plus, FA_NEWTAB);
 }
@@ -19035,7 +19244,7 @@ static PCWSTR TipText(const Finder& f) {
 
 static void AddTip(Finder& f) {
     f.tip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_NOPREFIX | TTS_ALWAYSTIP, 0, 0, 0, 0, f.bar, nullptr, g_inst, nullptr);
-    if (AppsDark())
+    if (AppsDark() && !g_hc.on)
         SetWindowTheme(f.tip, L"DarkMode_Explorer", nullptr);
     TTTOOLINFOW t{sizeof t};
     t.uFlags = TTF_SUBCLASS;
@@ -19314,14 +19523,17 @@ static void PaintTree(HWND h, HDC out, HTREEITEM hover) {
             }
             bool sel = r.state & TVIS_SELECTED, drop = r.state & TVIS_DROPHILITED;
             Rect pill{8, y0 + 1, W - 8, y1 - 1};
-            if (sel || drop)
+            const bool marked = g_hc.on && (sel || drop);  // o destaque cheio, com o texto que vai sobre ele
+            if (marked)
+                c.Fill(pill, 7, C(AccentColor()));
+            else if (sel || drop)
                 c.Fill(pill, 7, drop ? C(AccentColor(), .35f) : k.dark ? C(0xFFFFFF, .13f) : C(0x16181D, .10f));
             else if (r.item == hover)
-                c.Fill(pill, 7, k.hover);
+                c.Plate(pill, 7, k.hover, true);
             PCWSTR g = SideGlyph(r.name, r.image == folderIcon);
             Rect ir{tx - 27, y0, tx - 5, y1};
             if (g) {
-                c.Icon(g, ir, 15.5f, C(AccentColor()));
+                c.Icon(g, ir, 15.5f, marked ? OnAccent() : C(AccentColor()));
             } else if (images) {
                 int iw = 16, ih = 16;
                 ImageList_GetIconSize(images, &iw, &ih);
@@ -19335,9 +19547,9 @@ static void PaintTree(HWND h, HDC out, HTREEITEM hover) {
                 if (b)
                     c.dc->DrawBitmap(b.get(), Rect{cx - 8, cy - 8, cx + 8, cy + 8});
             }
-            c.Text(r.name, {tx, y0, W - 12, y1 - 1}, 13, k.ink, sel ? 600 : 400);
+            c.Text(r.name, {tx, y0, W - 12, y1 - 1}, 13, marked ? OnAccent() : k.ink, sel ? 600 : 400);
             if (r.kids && (hover || r.state & TVIS_EXPANDED))
-                c.Icon(r.state & TVIS_EXPANDED ? L"\uE70D" : L"\uE76C", {tx - 43, y0, tx - 27, y1}, 8, k.dim);
+                c.Icon(r.state & TVIS_EXPANDED ? L"\uE70D" : L"\uE76C", {tx - 43, y0, tx - 27, y1}, 8, marked ? OnAccent() : k.dim);
         }
         SCROLLINFO si{sizeof si, SIF_ALL};
         if (hover && GetScrollInfo(h, SB_VERT, &si) && si.nMax >= (int)si.nPage && si.nPage) {
@@ -19636,9 +19848,11 @@ static void FinderMessage(Finder& f, UINT m, WPARAM w) {
             break;
         case WM_DPICHANGED:
         case WM_THEMECHANGED:
+        case WM_SYSCOLORCHANGE:
         case WM_SETTINGCHANGE:
             // Uma troca de tema gera vários avisos seguidos: redesenha uma vez só.
             LoadAccent();
+            LoadContrast();
             if (f.bar)
                 SetTimer(f.bar, kRedrawTimer, 30, nullptr);
             else
@@ -20061,16 +20275,19 @@ static SIZE LookSize(const LookContent& c, const RECT& work, float scale) {
 }
 
 static void LookPaint(Canvas& c, const LookWindow& v, float W, float H) {
+    LoadContrast();
     const bool dark = AppsDark();
-    const auto ink = dark ? C(0xFFFFFF, .92f) : C(0x16181D, .94f), dim = dark ? C(0xFFFFFF, .55f) : C(0x16181D, .56f);
-    const auto back = dark ? C(0x232428) : C(0xF6F7FA), paper = dark ? C(0x1B1C1F) : C(0xFFFFFF), line = dark ? C(0xFFFFFF, .10f) : C(0x000000, .10f);
+    const auto ink = Ink(dark ? C(0xFFFFFF, .92f) : C(0x16181D, .94f)), dim = Ink(dark ? C(0xFFFFFF, .55f) : C(0x16181D, .56f));
+    const auto back = Ground(dark ? C(0x232428) : C(0xF6F7FA)), paper = Ground(dark ? C(0x1B1C1F) : C(0xFFFFFF));
+    const auto line = Ink(dark ? C(0xFFFFFF, .10f) : C(0x000000, .10f));
     c.dc->Clear(back);
     const LookContent& k = v.c;
     // Cabeçalho: fechar, nome e detalhes.
-    c.Dot(20, kLookHead / 2, 6.5f, C(0xFF5F57));
-    if (v.hot) {
-        c.Line(17.4f, kLookHead / 2 - 2.6f, 22.6f, kLookHead / 2 + 2.6f, C(0x000000, .6f), 1.3f);
-        c.Line(17.4f, kLookHead / 2 + 2.6f, 22.6f, kLookHead / 2 - 2.6f, C(0x000000, .6f), 1.3f);
+    c.Disc(20, kLookHead / 2, 6.5f, C(0xFF5F57), v.hot);
+    if (v.hot || g_hc.on) {
+        const auto cross = !g_hc.on ? C(0x000000, .6f) : v.hot ? OnAccent() : ink;
+        c.Line(17.4f, kLookHead / 2 - 2.6f, 22.6f, kLookHead / 2 + 2.6f, cross, 1.3f);
+        c.Line(17.4f, kLookHead / 2 + 2.6f, 22.6f, kLookHead / 2 - 2.6f, cross, 1.3f);
     }
     std::wstring detail = k.detail;
     if (k.pages > 1)
@@ -20112,6 +20329,7 @@ static void LookPaint(Canvas& c, const LookWindow& v, float W, float H) {
         const float x = roundf((W - w) / 2 * v.scale) / v.scale, y = roundf((body.top + (H - body.top - h) / 2) * v.scale) / v.scale;
         target->DrawBitmap(picture.get(), D2D1::RectF(x, y, x + w, y + h), 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
     }
+    c.Edge(W, H);
 }
 
 static void LookRepaint(HWND h) { InvalidateRect(h, nullptr, FALSE); }
@@ -20800,11 +21018,15 @@ static LRESULT CALLBACK FrameProc(HWND h, UINT m, WPARAM w, LPARAM l, DWORD_PTR 
                 Update(f, true);
             return r;
         }
+        case WM_SYSCOLORCHANGE:
         case WM_SETTINGCHANGE:
         case WM_THEMECHANGED: {
             // Chegam várias vezes a cada troca de tema: só redesenha se a cor mudou.
             LRESULT r = DefSubclassProc(h, m, w, l);
-            if (f.styled && f.custom) {
+            LoadContrast();
+            if (f.contrast != g_hc.on) {  // um tema de contraste entrou ou saiu
+                Update(f, true);
+            } else if (f.styled && f.custom) {
                 SetTimer(f.overlay, 1, 100, nullptr);
             } else if (f.styled) {
                 bool changed = BarColor(h, f.active) != f.color;

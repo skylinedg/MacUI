@@ -14,7 +14,7 @@ roda só os casos.
 | Parte | O que faz |
 | --- | --- |
 | `casos` | Confere busca, datas, calendário, opções, leituras da Central, avisos do Windows, relógio, aviso de versão nova e a ilha dinâmica (fila, janelas, mídia, barra, as regras dos avisos de Bluetooth, energia, USB, Wi-Fi, som e brilho e as notificações), chamando as funções do mod, em português e inglês; os casos `idioma_*` rodam também em espanhol |
-| `imagens` | Desenha as telas em 1366x768 a 100% e 2560x1600 a 150%, claro e escuro, e compara com `referencia/`. Em espanhol, mais comprido, só as telas com mais texto (`MuitoTexto`, em `cenas.h`), no claro, em `referencia/es/` |
+| `imagens` | Desenha as telas em 1366x768 a 100% e 2560x1600 a 150%, claro e escuro, e compara com `referencia/`. Em espanhol, mais comprido, só as telas com mais texto (`MuitoTexto`, em `cenas.h`), no claro, em `referencia/es/`. As telas `contraste_*` são as de um tema de contraste do Windows (o sistema falso dá o estado e as cores; nenhum tema é ligado de verdade) |
 | `uso` | Roda a interface de verdade em uma área de trabalho que não aparece: tecla Windows, atalhos, volume, ilha dinâmica, painéis, menus, mudança de resolução e de tema, vazamentos e a volta da barra de tarefas |
 
 Para rodar só uma parte: `testar.ps1 -So casos` (ou `imagens`, `uso`). Com

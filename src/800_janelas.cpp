@@ -24,6 +24,7 @@ struct Frame {
     bool active = false;
     bool styled = false;   // a janela usa a barra de título padrão
     bool colored = false;  // DWMWA_CAPTION_COLOR foi alterado
+    bool contrast = false;  // visto com um tema de contraste na última atualização
     COLORREF color = 0;    // a última cor aplicada
     bool busy = false;
     bool explorer = false;
@@ -62,6 +63,7 @@ static COLORREF HexSetting(PCWSTR name, COLORREF def) {
 static bool KeepsButtons(DWORD pid);
 
 static void LoadSettings() {
+    LoadContrast();
     g_set.light = HexSetting(L"lightColor", RGB(0xF6, 0xF7, 0xFA));
     g_set.dark = HexSetting(L"darkColor", RGB(0x2B, 0x2D, 0x32));
     g_set.title = Wh_GetIntSetting(L"showTitle");
@@ -514,6 +516,16 @@ static void Update(Frame& f, bool repaint) {
         return;
     }
     f.busy = true;
+    f.contrast = g_hc.on;
+    if (f.contrast) {  // a barra de título e os botões são os do Windows, nas cores do tema
+        if (!g_host)
+            RemoveOverlay(f);
+        else if (f.overlay)  // de fora, ela só se esconde: o temporizador dela a traz de volta
+            ShowWindow(f.overlay, SW_HIDE);
+        f.rc = {};
+        f.busy = false;
+        return;
+    }
     RECT r{};
     bool standard = !g_host && g_set.buttons && TitleRect(f.hwnd, &r), custom = !standard && g_set.buttons && CustomRect(f, &r);
     if (f.overlay && (standard ? f.custom : !f.custom) && (standard || custom))

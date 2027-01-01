@@ -37,8 +37,8 @@ static void PaintGhost(POINT p) {
     g.Paint(pw, ph, [&](Canvas& c) {
         if (say) {
             Rect r{(w - lw) / 2 + .5f, .5f, (w + lw) / 2 - .5f, lh - .5f};
-            c.Fill(r, 7, T.dark ? C(0x2E323A, .96f) : C(0xF7F9FC, .96f));
-            c.Stroke(r, 7, C(0x000000, .12f));
+            c.Fill(r, 7, Ground(T.dark ? C(0x2E323A, .96f) : C(0xF7F9FC, .96f)));
+            c.Stroke(r, 7, Ink(C(0x000000, .12f)));
             c.Center(label, {0, 0, w, lh - 1}, 13.5f, T.text);
         }
         D2D1_MATRIX_3X2_F old;

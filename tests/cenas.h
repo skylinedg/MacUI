@@ -657,6 +657,199 @@ inline void Previas() {
     FotoPrevia(L"previa_sem_previa", Conteudo(p, Tr(L"Relatório.pdf", L"Report.pdf"), "%PDF-1.4\nlixo"));
 }
 
+// Alto contraste: as telas principais com um tema do Windows ("Deserto" no claro, "Aquático"
+// no escuro), que entra e sai com o MacUI aberto.
+inline void AltoContraste(HWND app) {
+    Y = ficticio::Sistema();
+    const auto avisos = S.notes;  // as cenas da ilha mexem nela
+    auto tema = [](bool ligado) {
+        falso::DefinirContraste(ligado, g_escuro);
+        SendMessageW(g_ctl, WM_SETTINGCHANGE, SPI_SETHIGHCONTRAST, 0);
+        ambiente::Esperar(30);
+    };
+    tema(true);
+    g_fg = app;
+    Barra(Tr(L"Navegador", L"Browser"));
+    PaintWidgets();
+    DockLayout();
+    Fotografar(L"contraste_area_de_trabalho");
+
+    uint32_t id = 0;
+    for (int i = 0; i < 3; i++)
+        g_noteApps[++id] = L"exemplo.correio";
+    BadgeApply();
+    Apontar(L"exemplo.correio");
+    PaintTip();
+    Fotografar(L"contraste_dock", {AreaDock()});
+    SairDoDock();
+    g_noteApps.clear();
+    BadgeApply();
+
+    {
+        HWND outra = JanelaDe(L"Exemplo.Navegador", Tr(L"Receitas de exemplo — Navegador", L"Sample recipes — Browser"));
+        HWND mais = JanelaDe(L"Exemplo.Navegador", Tr(L"Mapa de exemplo", L"Sample map"));
+        RefreshDock();
+        DockItem& nav = Apontar(L"exemplo.navegador");
+        PeekShow(nav.key, nav.x + nav.w / 2);
+        g_peek.hot = 0;
+        g_peek.onClose = true;
+        PeekPaint();
+        ambiente::Esperar(30);
+        FotoPrevia(L"contraste_dock_previas");
+        PeekClose();
+        SairDoDock();
+        DestroyWindow(outra);
+        DestroyWindow(mais);
+        g_resolved.clear();
+        falso::S().deOutros.clear();
+        RefreshDock();
+    }
+
+    OpenBarMenu(B_LOGO);
+    P.hot = 0;
+    PaintPopup();
+    Fotografar(L"contraste_menu", {Canto(), AreaMenu()});
+    FecharTudo();
+
+    ToggleStart(false);
+    N.pins = ficticio::Fixados();
+    N.recent = ficticio::Recentes();
+    SizeStart();
+    N.sel = 1;
+    PintarIniciar();
+    Fotografar(L"contraste_iniciar", {Area(N.p)});
+    FecharTudo();
+    ToggleStart(true);
+    N.q.Set(L"ca");
+    Search();
+    ambiente::Esperar(250);
+    N.files = ficticio::Arquivos();
+    N.q.anchor = 0;  // o texto selecionado
+    SizeSpot();
+    PintarIniciar();
+    Fotografar(L"contraste_busca", {Area(N.p)});
+    FecharTudo();
+
+    {
+        ToggleControl(PAGE_MAIN, B_CONTROL);
+        Q.p.mx = 60;  // o mouse sobre a primeira linha
+        Q.p.my = 40;
+        Q.p.Paint();
+        ambiente::Esperar(30);
+        Fotografar(L"contraste_central", {Area(Q.p), {Q.p.x, 0, Q.p.x + 1, 1}});
+        Q.p.mx = Q.p.my = -1;
+        FecharTudo();
+    }
+    {
+        ToggleControl(PAGE_WIFI, B_NET);
+        AskKey(Y.nets[3]);
+        for (PCWSTR c = L"exemplo1234"; *c; c++)
+            SendMessageW(Q.p.win.hwnd, WM_CHAR, *c, 0);
+        g_key.blink = true;
+        Q.p.Paint();
+        ambiente::Esperar(30);
+        Fotografar(L"contraste_wifi_senha", {Area(Q.p), {Q.p.x, 0, Q.p.x + 1, 1}});
+        g_key.key.Clear();
+        FecharTudo();
+    }
+    Central(L"contraste_wifi", PAGE_WIFI, B_NET);
+    Central(L"contraste_som", PAGE_SOUND, B_VOLUME);
+    Central(L"contraste_bateria", PAGE_BATTERY, B_BATTERY);
+    Central(L"contraste_calendario", PAGE_CALENDAR, B_CLOCK);
+    Previsao(L"contraste_previsao");
+
+    ShowOsd();
+    Fotografar(L"contraste_volume", {Area(g_osd), {Area(g_osd).left, 0, Area(g_osd).left + 1, 1}});
+    FecharTudo();
+    ConfirmPower(false);
+    ambiente::Esperar(30);
+    Fotografar(L"contraste_alerta", {Area(g_alert)});
+    FecharTudo();
+    OpenAbout();
+    A.rows = {{Tr(L"Processador:", L"Processor:"), L"Exemplo 8 núcleos"},
+              {Tr(L"Memória:", L"Memory:"), L"16 GB RAM"},
+              {Tr(L"Gráficos:", L"Graphics:"), L"Vídeo de exemplo"},
+              {Tr(L"Armazenamento:", L"Storage:"), Tr(L"SSD de 512 GB", L"512 GB SSD")}};
+    A.active = true;
+    PaintAbout();
+    ambiente::Esperar(30);
+    {
+        int w = Px(kAboutW), h = Px(kAboutH), x = (g_mon.right - w) / 2, y = (int)((g_mon.bottom - h) * .4f);
+        Fotografar(L"contraste_sobre", {{x - Px(20), y - Px(20), x + w + Px(20), y + h + Px(20)}});
+    }
+    FecharTudo();
+
+    {
+        RECT area{g_mon.right / 2 - Px(230), 0, g_mon.right / 2 + Px(230), Px(250)};
+        SemIlha();
+        Faixa(Tr(L"Canção de Exemplo", L"Example Song"), Tr(L"Banda Fictícia", L"Fictional Band"));
+        Fotografar(L"contraste_ilha_compacta", {area});
+        g_island.Expand(true, GetTickCount64());
+        IslandUpdate(true);
+        I.hot = 1;
+        IslandUpdate(true);
+        Fotografar(L"contraste_ilha_expandida", {area});
+        I.hot = -1;
+        SemIlha();
+        S.notes = L"on";
+        g_notes = {};
+        g_notes.baseline = false;
+        NoteList l;
+        l.access = NoteList::Allowed;
+        auto nota = [](uint32_t id_, const wchar_t* de, const wchar_t* texto) {
+            NoteItem n;
+            n.id = id_;
+            n.aumid = L"Exemplo.Correio";
+            n.app = Tr(L"Correio", L"Mail");
+            n.title = de;
+            n.text = texto;
+            return n;
+        };
+        l.items = {nota(1, L"Ana Exemplo", Tr(L"Vamos almoçar amanhã?", L"Lunch tomorrow?")),
+                   nota(2, L"Bia Exemplo", Tr(L"Segue o arquivo de exemplo", L"Here is the example file")),
+                   nota(3, L"Ana Exemplo", Tr(L"Pode ser ao meio-dia", L"Noon works"))};
+        NotesArrived(l, g_noteTurn);
+        I.hot = 1;  // o mouse sobre a primeira linha
+        IslandUpdate(true);
+        Fotografar(L"contraste_ilha_notas", {area});
+        I.hot = -1;
+        g_notes = {};
+        SemIlha();
+        S.notes = L"invite";
+        S.invite = INVITE_NONE;
+        ambiente::C().presente = true;
+        g_inviteFrom = 0;
+        NoteInvite();
+        Fotografar(L"contraste_ilha_pergunta", {area});
+        ambiente::C().presente = false;
+        SemIlha();
+        NoticeRules r;
+        r.Power(30, false, 0);
+        r.Power(20, false, 10000);
+        if (!r.out.empty()) {
+            g_island.Publish(std::move(r.out.back()), GetTickCount64());
+            IslandUpdate(true);
+            Fotografar(L"contraste_ilha_aviso", {area});
+        }
+        SemIlha();
+    }
+    {
+        Pasta p;
+        FotoPrevia(L"contraste_previa_arquivo", Conteudo(p, Tr(L"Viagem.txt", L"Trip.txt"), "Lista para a viagem\r\n\r\n[x] Reservar a pousada\r\n[ ] Baixar os mapas\r\n"));
+    }
+
+    // Nada fica para as cenas seguintes.
+    S.notes = avisos;
+    g_noteApps.clear();
+    BadgeApply();
+    g_fg = nullptr;
+    tema(false);
+    Barra(Tr(L"Navegador", L"Browser"));
+    PaintWidgets();
+    DockLayout();
+    Fotografar(L"contraste_desligado");  // de volta ao normal, sem reiniciar
+}
+
 inline void Todas() {
     Y = ficticio::Sistema();
     HWND app = ambiente::JanelaDeExemplo(Tr(L"Planilha de exemplo", L"Example sheet"));
@@ -886,6 +1079,11 @@ inline void Todas() {
     Notificacoes();
     NovidadesDoDock();
     Previas();
+    if (falso::Portugues()) {  // as cenas de contraste, só em português
+        HWND janela = ambiente::JanelaDeExemplo(Tr(L"Planilha de exemplo", L"Example sheet"));
+        AltoContraste(janela);
+        DestroyWindow(janela);
+    }
     DuasTelas();  // por último: muda os monitores
 }
 

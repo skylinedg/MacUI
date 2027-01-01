@@ -87,7 +87,7 @@ static void ShowOsd(bool bright) {
         int v = g_osdBright ? g_brightShown : B.muted ? 0 : std::max(0, B.volume);
         c.Icon(g_osdBright ? L"\uE706" : VolumeGlyph(), {14, 0, 46, g_osd.h}, 20, T.text);
         Rect r{56, g_osd.h / 2 - 3.5f, g_osd.w - 58, g_osd.h / 2 + 3.5f};
-        c.Fill(r, 3.5f, T.off);
+        c.Plate(r, 3.5f, T.off);
         if (v)
             c.Fill({r.left, r.top, r.left + std::max(7.f, (r.right - r.left) * v / 100), r.bottom}, 3.5f, T.text);
         c.Right(std::to_wstring(v), {0, 0, g_osd.w - 18, g_osd.h - 1}, 13.5f, T.text, 600);
@@ -123,7 +123,7 @@ static void Alert(const std::wstring& title, const std::wstring& text, const std
     g_alert.paint = [=](Canvas& c) {
         Rect logo{w / 2 - 27, 20, w / 2 + 27, 74};
         DrawPanes(c, logo, 2.6f, 10, 1.6f, [&](ID2D1Geometry* g, Rect p, int) {
-            auto b = c.Gradient({p.left, p.top}, {p.right, p.bottom}, {{0, C(0x5AC8FA)}, {1, C(0x0A7AFF)}});
+            auto b = c.Gradient({p.left, p.top}, {p.right, p.bottom}, {{0, Ink(C(0x5AC8FA))}, {1, Ink(C(0x0A7AFF))}});
             c.dc->FillGeometry(g, b.get());
         });
         c.Wrap(title, {20, 86, w - 20, 86 + th + 4}, 14, T.text, 700);
@@ -132,8 +132,13 @@ static void Alert(const std::wstring& title, const std::wstring& text, const std
         for (int i = only ? 1 : 0; i < 2; i++) {
             Rect r{only ? 16 : i ? w / 2 + 5 : 16, y, i ? w - 16 : w / 2 - 5, y + 32};
             bool down = g_alert.Down(r), hot = g_alert.Hover(r);
-            c.Fill(r, 8, i ? C(down ? Blend(AccentColor(), 0x000000, .2f) : hot ? Blend(AccentColor(), 0xFFFFFF, .13f) : AccentColor()) : hot ? T.tileHot : T.off);
-            c.Center(i ? ok : Tr(L"Cancelar", L"Cancel"), {r.left, r.top, r.right, r.bottom - 1}, 13, i ? C(0xFFFFFF) : T.text, 600);
+            if (!i)
+                c.Plate(r, 8, hot ? T.tileHot : T.off, hot);
+            else
+                c.Fill(r, 8, C(g_hc.on ? AccentColor() : down ? Blend(AccentColor(), 0x000000, .2f) : hot ? Blend(AccentColor(), 0xFFFFFF, .13f) : AccentColor()));
+            if (g_hc.on && i && hot)
+                c.Plate(r, 8, {});
+            c.Center(i ? ok : Tr(L"Cancelar", L"Cancel"), {r.left, r.top, r.right, r.bottom - 1}, 13, i ? OnAccent() : T.text, 600);
             g_alert.Add(r, [done, i] { done(i); });
         }
     };

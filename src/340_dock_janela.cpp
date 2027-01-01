@@ -4,13 +4,16 @@ static void PaintDockFrame() {
     int bw = (int)(rad * 2 + 8), bh = (int)DockHeight(), dp = (int)ceilf(5 * D.at.scale);
     D.borderSurf.Draw(bw, bh, 1, [&](Canvas& cv) {
         float o = D.at.scale * .5f;
+        const D2D1_ROUNDED_RECT edge{{o, o, bw - o, bh - o}, rad - o, rad - o};
+        if (g_hc.on)
+            return cv.dc->DrawRoundedRectangle(edge, cv.Brush(T.edge).get(), D.at.scale);
         auto g = cv.Gradient({0, 0}, {0, (float)bh}, {{0, C(0xFFFFFF, T.dark ? .35f : .65f)}, {.5f, C(0xFFFFFF, .2f)}, {1, C(0xFFFFFF, .35f)}});
-        cv.dc->DrawRoundedRectangle({{o, o, bw - o, bh - o}, rad - o, rad - o}, g.get(), D.at.scale);
+        cv.dc->DrawRoundedRectangle(edge, g.get(), D.at.scale);
     });
-    D.dotSurf.Draw(dp, dp, 1, [&](Canvas& cv) { cv.Dot(dp / 2.f, dp / 2.f, 2.1f * D.at.scale, T.dark ? C(0xFFFFFF, .85f) : C(0x0B1B33, .75f)); });
+    D.dotSurf.Draw(dp, dp, 1, [&](Canvas& cv) { cv.Dot(dp / 2.f, dp / 2.f, 2.1f * D.at.scale, Ink(T.dark ? C(0xFFFFFF, .85f) : C(0x0B1B33, .75f))); });
     float m = 40 * D.at.scale, H = DockHeight();
     D.shadowSurf.Draw((int)(bw + m * 2), (int)(H + m * 2), 1, [&](Canvas& cv) {
-        for (int i = 14; i >= 0; i--) {
+        for (int i = 14; i >= 0 && !g_hc.on; i--) {
             float e = i * 2.f * D.at.scale;
             cv.Fill({m - e, m - e + 6 * D.at.scale, m + bw + e, m + H + e + 4 * D.at.scale}, rad + e, C(0x04142E, .011f));
         }

@@ -20,14 +20,16 @@ struct PanelLayer {
     wuc::SpriteVisual vis{nullptr};
     Surface surf;
 
-    void Show(GlassWin& win, float s, bool above, const Rect& r, const Rect& clip, float radius, D2D1_COLOR_F color) {
+    void Show(GlassWin& win, float s, bool above, const Rect& r, const Rect& clip, float radius, D2D1_COLOR_F color, float line = 0) {
         int x0 = (int)floorf(r.left * s), y0 = (int)floorf(r.top * s), x1 = (int)ceilf(r.right * s), y1 = (int)ceilf(r.bottom * s);
         surf.Draw(x1 - x0, y1 - y0, s, [&](Canvas& c) {
             D2D1_MATRIX_3X2_F t;
             c.dc->GetTransform(&t);
             c.dc->SetTransform(D2D1::Matrix3x2F::Translation(-x0 / s, -y0 / s) * *(D2D1::Matrix3x2F*)&t);
             c.dc->PushAxisAlignedClip(clip, D2D1_ANTIALIAS_MODE_ALIASED);
-            if (radius > 0)
+            if (line > 0)
+                c.Stroke({r.left + line / 2, r.top + line / 2, r.right - line / 2, r.bottom - line / 2}, std::max(0.f, radius - line / 2), color, line);
+            else if (radius > 0)
                 c.Fill(r, radius, color);
             else
                 c.dc->FillRectangle(r, c.Brush(color).get());
@@ -205,7 +207,7 @@ struct Panel {
             return;
         }
         float bh = std::max(36.f, view * view / (limit + view)), by = roll.view.top + 3 + (view - 6 - bh) * scroll / limit;
-        roll.thumb.Show(win, s, true, {w - 9, by, w - 5, by + bh}, {0, 0, w, h}, 2, C(T.dark ? 0xFFFFFF : 0x000000, .28f));
+        roll.thumb.Show(win, s, true, {w - 9, by, w - 5, by + bh}, {0, 0, w, h}, 2, Ink(C(T.dark ? 0xFFFFFF : 0x000000, .28f)));
     }
     // A lista andou: move a folha, e só redesenha quando ela acaba ou o realce muda de item.
     void Scrolled() {
@@ -231,7 +233,9 @@ struct Panel {
         Rect r = lit->r;
         if (lit->rolls)
             r.top -= slid, r.bottom -= slid;
-        lamp.Show(win, at.scale, false, r, lit->rolls ? roll.view : lit->clip, lit->radius, pressed && lit->pressable ? T.off : T.hover);
+        // Com contraste não há um tom para o realce: ele é um contorno na cor de destaque.
+        lamp.Show(win, at.scale, false, r, lit->rolls ? roll.view : lit->clip, lit->radius,
+                  g_hc.on ? C(AccentColor()) : pressed && lit->pressable ? T.off : T.hover, g_hc.on ? 2.f : 0.f);
     }
     // O mouse ou a lista andaram: redesenha só se o desenho depende do ponto novo; senão,
     // move o realce.
@@ -266,7 +270,7 @@ struct Panel {
             paint(c);
             float o = .5f / at.scale;
             c.Stroke({o, o, w - o, h - o}, radius - o, T.edge, 1 / at.scale);
-            if (T.dark)
+            if (T.dark && !g_hc.on)
                 c.Stroke({-o, -o, w + o, h + o}, radius + o, C(0x000000, .35f), 1 / at.scale);
         }, at.scale);
         PaintRoll();
@@ -302,6 +306,11 @@ struct Panel {
         bool nine = pw + 2 * m >= sw && ph + 2 * m >= sh;  // um painel minúsculo é desenhado inteiro
         float key = nine ? (radius * 1000 + s) * (T.dark ? -1 : 1) : 0;
         shadow.Size({(float)pw + 2 * m, (float)ph + 2 * m});
+        if (g_hc.on) {  // um fundo opaco com contorno não tem sombra
+            shadow.Brush(nullptr);
+            shadowFor = 0;
+            return;
+        }
         if (nine && key == shadowFor)
             return;
         shadowFor = key;

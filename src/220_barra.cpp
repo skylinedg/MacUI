@@ -396,12 +396,12 @@ static void PaintBar(BarWin& v) {
         auto slot = [&](int id, float x0, float x1) {
             v.hit[id] = {x0, 0, x1, H};
             if (open == id || panel == id || (v.hot == id && P.id < 0))
-                c.Fill({x0, 3.5f, x1, H - 3.5f}, 6, T.hover);
+                c.Plate({x0, 3.5f, x1, H - 3.5f}, 6, T.hover, true);
             return Rect{x0, 0, x1, H - 1};
         };
         // Logo
         Rect r = slot(B_LOGO, 13, 43);
-        if (open != B_LOGO && v.hot != B_LOGO)
+        if (open != B_LOGO && v.hot != B_LOGO && !g_hc.on)
             c.Fill({13, 3.5f, 43, H - 3.5f}, 6, C(0x1C3A5E, T.dark ? .3f : .08f));
         DrawPanes(c, {20, H / 2 - 8, 36, H / 2 + 8}, 1.4f, 2, .5f, [&](ID2D1Geometry* g, Rect, int) { c.dc->FillGeometry(g, c.Brush(T.text).get()); });
 
@@ -444,7 +444,7 @@ static void PaintBar(BarWin& v) {
         if (shown < kMenus) {
             Rect m = slot(B_MORE, x, x + more);
             if (open >= B_FILE + shown && open <= B_HELP)  // um dos menus recolhidos está aberto
-                c.Fill({x, 3.5f, x + more, H - 3.5f}, 6, T.hover);
+                c.Plate({x, 3.5f, x + more, H - 3.5f}, 6, T.hover, true);
             c.Center(L"»", m, 17, T.text);
             x += more;
         }
@@ -484,7 +484,7 @@ static void PaintBar(BarWin& v) {
         r = place(B_CONTROL, 34);
         float cx = (r.left + r.right) / 2, cy = H / 2;
         c.Fill({cx - 7.5f, cy - 7, cx + 7.5f, cy - .8f}, 3.1f, T.text);
-        c.Dot(cx + 4.3f, cy - 3.9f, 1.9f, T.dark ? C(0x20242C) : C(0xF2F6FB));
+        c.Dot(cx + 4.3f, cy - 3.9f, 1.9f, Ground(T.dark ? C(0x20242C) : C(0xF2F6FB)));
         c.Stroke({cx - 6.9f, cy + 1.6f, cx + 6.9f, cy + 6.6f}, 2.5f, T.text, 1.3f);
         c.Dot(cx - 4.2f, cy + 4.1f, 1.7f, T.text);
         if (hasSearch)
@@ -500,15 +500,15 @@ static void PaintBar(BarWin& v) {
             float bx = r.right - 33, by = H / 2 - 6;
             c.Stroke({bx + .5f, by + .5f, bx + 22.5f, by + 11.5f}, 3.4f, T.dim, 1);
             c.Fill({bx + 24, by + 4, bx + 25.6f, by + 8}, .8f, T.dim);
-            auto col = B.battery <= 20 && !B.charging ? C(0xFF3B30) : T.text;
+            auto col = Ink(B.battery <= 20 && !B.charging ? C(0xFF3B30) : T.text);
             c.Fill({bx + 2, by + 2, bx + 2 + std::max(2.f, 19.f * B.battery / 100), by + 10}, 2, col);
             if (B.charging)
-                c.Icon(L"\uE945", {bx, by, bx + 23, by + 12}, 10, B.battery > 45 ? (T.dark ? C(0x20242C) : C(0xFFFFFF)) : T.text);
+                c.Icon(L"\uE945", {bx, by, bx + 23, by + 12}, 10, B.battery > 45 ? Ground(T.dark ? C(0x20242C) : C(0xFFFFFF)) : T.text);
         }
         if (hasBt)
-            c.Icon(L"\uE702", place(B_BT, 30), 15, B.bt ? T.text : T.dim);
+            c.Icon(L"\uE702", place(B_BT, 30), 15, B.bt ? T.text : T.gray);
         if (hasNet)
-            c.Icon(B.net == 1 ? L"\uE701" : B.net == 2 ? L"\uE839" : L"\uF384", place(B_NET, 34), 16.5f, B.net ? T.text : T.dim);
+            c.Icon(B.net == 1 ? L"\uE701" : B.net == 2 ? L"\uE839" : L"\uF384", place(B_NET, 34), 16.5f, B.net ? T.text : T.gray);
     }, scale);
 }
 
