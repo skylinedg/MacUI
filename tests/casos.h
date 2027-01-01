@@ -3611,9 +3611,12 @@ struct Pasta {
     std::wstring raiz;
     std::vector<std::wstring> feitos;
     Pasta() {
-        WCHAR t[MAX_PATH];
+        WCHAR t[MAX_PATH], longa[MAX_PATH];
         GetTempPathW(MAX_PATH, t);
-        raiz = std::wstring(t) + L"macui-teste-dock-" + std::to_wstring(GetCurrentProcessId());
+        // No GitHub a pasta temporária vem no formato curto (RUNNER~1), e o Windows devolve
+        // os atalhos no formato longo: os caminhos precisam ser escritos do mesmo jeito.
+        const DWORD n = GetLongPathNameW(t, longa, MAX_PATH);
+        raiz = std::wstring(n && n < MAX_PATH ? longa : t) + L"macui-teste-dock-" + std::to_wstring(GetCurrentProcessId());
         CreateDirectoryW(raiz.c_str(), nullptr);
     }
     std::wstring Arquivo(const std::wstring& nome, size_t bytes = 3) {
