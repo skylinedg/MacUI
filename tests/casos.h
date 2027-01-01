@@ -888,6 +888,211 @@ CASO(destaque_segue_o_windows) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+// A senha de uma rede Wi-Fi nova
+
+static Ui::Network RedeDeCasa(const char* nome = "Casa & <5G>") {
+    Ui::Network n;
+    n.ssid = L"Casa & <5G>";
+    n.id.uSSIDLength = (ULONG)strlen(nome);
+    memcpy(n.id.ucSSID, nome, n.id.uSSIDLength);
+    n.secure = true;
+    n.auth = AUTH_WPA2;
+    return n;
+}
+
+static void Digitar(PCWSTR texto) {
+    for (; *texto; texto++)
+        SendMessageW(Q.p.win.hwnd, WM_CHAR, *texto, 0);
+}
+static void Tecla(WPARAM t) { SendMessageW(Q.p.win.hwnd, WM_KEYDOWN, t, 0); }
+
+static bool Apagada() {
+    return !g_key.key.n && std::all_of(g_key.key.s, g_key.key.s + ARRAYSIZE(g_key.key.s), [](wchar_t c) { return !c; });
+}
+
+static bool NoLog(PCWSTR texto) {
+    for (auto& l : falso::S().registros)
+        if (l.find(texto) != std::wstring::npos)
+            return true;
+    return false;
+}
+
+static bool Houve(PCWSTR efeito) {
+    return std::find(falso::S().efeitos.begin(), falso::S().efeitos.end(), efeito) != falso::S().efeitos.end();
+}
+
+static void PedirSenha() {
+    falso::S().wifi.adaptador = true;
+    Abrir(PAGE_WIFI);
+    Aguardar(3000, [] { return (Y.read & 1 << PART_NETWORKS) != 0; });
+    AskKey(RedeDeCasa());
+    falso::S().efeitos.clear();
+}
+
+CASO(senha_so_a_rede_domestica_pede_no_painel) {
+    auto& w = falso::S().wifi;
+    w.adaptador = true;
+    w.redes = {{"wpa2", 90},
+               {"wpa2 antiga", 80, true, DOT11_AUTH_ALGO_RSNA_PSK, DOT11_CIPHER_ALGO_TKIP},
+               {"wpa3", 70, true, DOT11_AUTH_ALGO_WPA3_SAE},
+               {"wpa", 60, true, DOT11_AUTH_ALGO_WPA_PSK, DOT11_CIPHER_ALGO_TKIP},
+               {"empresa", 50, true, DOT11_AUTH_ALGO_RSNA},
+               {"aberta", 40, false, DOT11_AUTH_ALGO_80211_OPEN, DOT11_CIPHER_ALGO_NONE},
+               {"wep", 30, true, DOT11_AUTH_ALGO_80211_OPEN, DOT11_CIPHER_ALGO_WEP},
+               {"entre aparelhos", 20, true, DOT11_AUTH_ALGO_RSNA_PSK, DOT11_CIPHER_ALGO_CCMP, dot11_BSS_type_independent}};
+    SysState s;
+    ReadNetworks(s);
+    std::map<std::wstring, int> como;
+    for (auto& n : s.nets)
+        como[n.ssid] = n.auth;
+    IGUAL(como.size(), 8u);
+    IGUAL(como[L"wpa2"], (int)AUTH_WPA2);
+    IGUAL(como[L"wpa2 antiga"], (int)AUTH_WPA2);
+    IGUAL(como[L"wpa3"], (int)AUTH_WPA3);
+    IGUAL(como[L"wpa"], (int)AUTH_WPA);
+    for (PCWSTR n : {L"empresa", L"aberta", L"wep", L"entre aparelhos"})
+        IGUAL(como[n], (int)AUTH_OTHER);
+}
+
+CASO(senha_o_clique_abre_o_campo_ou_o_painel_do_windows) {
+    ComCentral ui;
+    auto clicar = [](size_t i) {
+        Abrir(PAGE_WIFI);
+        Aguardar(3000, [] { return (Y.read & 1 << PART_NETWORKS) != 0 && Y.nets.size() == 5; });
+        ambiente::Esperar(30);
+        const Rect r{8, 83 + i * 36.f, Q.p.w - 8, 117 + i * 36.f};
+        SendMessageW(Q.p.win.hwnd, WM_LBUTTONDOWN, MK_LBUTTON, NoPainel(r));
+        SendMessageW(Q.p.win.hwnd, WM_LBUTTONUP, 0, NoPainel(r));
+        ambiente::Esperar(50);  // o clique roda depois da mensagem
+    };
+    falso::S().efeitos.clear();
+    clicar(3);  // a do vizinho: só pede a senha
+    CONFERE(Q.p.Open() && Q.page == PAGE_WIFIKEY);
+    CONFERE(g_key.net.ssid == Y.nets[3].ssid);
+    CONFERE(!(GetWindowLongW(Q.p.win.hwnd, GWL_EXSTYLE) & WS_EX_NOACTIVATE));  // recebe o teclado
+    CONFERE(!Houve(L"abrir ms-availablenetworks:"));
+    Tecla(VK_ESCAPE);
+    CONFERE(Q.page == PAGE_WIFI);
+    CONFERE(GetWindowLongW(Q.p.win.hwnd, GWL_EXSTYLE) & WS_EX_NOACTIVATE);  // e o devolve
+    clicar(4);  // a da cafeteria: o Windows resolve
+    CONFERE(Aguardar(2000, [] { return Houve(L"abrir ms-availablenetworks:"); }) < 2000);
+    CONFERE(!Q.p.Open());
+}
+
+CASO(senha_certa_guarda_a_rede) {
+    ComCentral ui;
+    PedirSenha();
+    Digitar(L"segredo&<\">1");
+    IGUAL(g_key.key.n, 12u);
+    Tecla(VK_RETURN);
+    CONFERE(Apagada());  // saiu do campo na hora
+    CONFERE(Aguardar(3000, [] { return Q.page == PAGE_WIFI; }) < 3000);
+    auto& w = falso::S().wifi;
+    IGUAL(w.modo, (int)wlan_connection_mode_temporary_profile);  // nada é gravado antes de conectar
+    CONFERE(w.perfil.find(L"<keyMaterial>segredo&amp;&lt;&quot;&gt;1</keyMaterial>") != std::wstring::npos);
+    CONFERE(w.perfil.find(L"<name>Casa &amp; &lt;5G&gt;</name>") != std::wstring::npos);
+    CONFERE(w.perfil.find(L"<hex>436173612026203C35473E</hex>") != std::wstring::npos);
+    CONFERE(w.perfil.find(L"<authentication>WPA2PSK</authentication><encryption>AES</encryption>") != std::wstring::npos);
+    CONFERE(w.perfil.find(L"<keyType>passPhrase</keyType>") != std::wstring::npos);
+    CONFERE(w.salvos == std::vector<DWORD>{0});  // como o painel do Windows: para todas as contas
+    CONFERE(!NoLog(L"segredo"));
+    for (auto& e : falso::S().efeitos)
+        CONFERE(e.find(L"transferência") == std::wstring::npos && e.find(L"segredo") == std::wstring::npos);
+}
+
+CASO(senha_sem_permissao_para_todos_guarda_so_para_a_conta) {
+    ComCentral ui;
+    falso::S().wifi.recusaSalvar = ERROR_ACCESS_DENIED;
+    PedirSenha();
+    Digitar(L"segredo123");
+    Tecla(VK_RETURN);
+    CONFERE(Aguardar(3000, [] { return Q.page == PAGE_WIFI; }) < 3000);
+    CONFERE(falso::S().wifi.salvos == (std::vector<DWORD>{0, WLAN_PROFILE_USER}));
+}
+
+CASO(senha_errada_nao_deixa_a_rede) {
+    ComCentral ui;
+    falso::S().wifi.motivo = 0x00048014;  // a rede não aceitou a chave
+    PedirSenha();
+    Digitar(L"errada123");
+    Tecla(VK_RETURN);
+    CONFERE(Aguardar(3000, [] { return g_key.state == KeyAsk::REFUSED; }) < 3000);
+    CONFERE(Q.page == PAGE_WIFIKEY);
+    CONFERE(falso::S().wifi.salvos.empty());
+    CONFERE(Apagada());
+    CONFERE(!NoLog(L"errada123"));
+    Digitar(L"o");  // digitar de novo tira o aviso
+    CONFERE(g_key.state == KeyAsk::TYPING);
+}
+
+CASO(senha_o_windows_nao_deixa_conectar) {
+    ComCentral ui;
+    falso::S().wifi.recusaConectar = ERROR_ACCESS_DENIED;
+    PedirSenha();
+    Digitar(L"segredo123");
+    Tecla(VK_RETURN);
+    CONFERE(Aguardar(3000, [] { return g_key.state == KeyAsk::BLOCKED; }) < 3000);
+    CONFERE(falso::S().wifi.salvos.empty());
+    CONFERE(NoLog(L"não conectou"));
+    CONFERE(!NoLog(L"segredo"));
+}
+
+CASO(senha_curta_ou_com_letra_que_o_wifi_nao_aceita) {
+    ComCentral ui;
+    PedirSenha();
+    Digitar(L"1234567");
+    Tecla(VK_RETURN);
+    CONFERE(falso::S().wifi.perfil.empty() && g_key.state == KeyAsk::TYPING);
+    Digitar(L"çé");  // não entram
+    IGUAL(g_key.key.n, 7u);
+    Tecla(VK_BACK);
+    IGUAL(g_key.key.n, 6u);
+    CONFERE(!g_key.key.s[6]);
+    for (int i = 0; i < 80; i++)
+        Digitar(L"z");
+    IGUAL(g_key.key.n, 64u);
+    CONFERE(!g_key.key.Valid());  // 64 só valem como a chave pronta, em hexadecimal
+}
+
+CASO(senha_some_ao_sair_da_pagina) {
+    ComCentral ui;
+    PedirSenha();
+    Digitar(L"segredo123");
+    Tecla(VK_ESCAPE);
+    CONFERE(Apagada() && Q.page == PAGE_WIFI);
+    AskKey(RedeDeCasa());
+    Digitar(L"segredo123");
+    CloseControl();
+    CONFERE(Apagada());
+    PedirSenha();
+    Digitar(L"segredo123");
+    ToggleControl(PAGE_SOUND, B_VOLUME);  // outro ícone da barra, com o painel aberto
+    CONFERE(Apagada() && Q.page == PAGE_SOUND);
+    CONFERE(GetWindowLongW(Q.p.win.hwnd, GWL_EXSTYLE) & WS_EX_NOACTIVATE);
+    CONFERE(!Q.p.key);
+}
+
+CASO(senha_colada_e_o_perfil_apagado) {
+    falso::S().colar = L"colada123\r\nsegunda linha";
+    Secret s;
+    s.Paste();
+    IGUAL(std::wstring(s.s), L"colada123");
+    ProfileText p;
+    const wchar_t* onde = p.xml.data();
+    const size_t cabe = p.xml.capacity();
+    WifiProfile(p, RedeDeCasa(), s);
+    CONFERE(p.xml.data() == onde);  // não cresceu: nenhuma cópia ficou para trás
+    p.Clear();
+    CONFERE(std::all_of(onde, onde + cabe, [](wchar_t c) { return !c; }));
+    s.Clear();
+    for (int i = 0; i < 64; i++)
+        s.Add(L'a');
+    CONFERE(s.Valid() && s.Raw());
+    WifiProfile(p, RedeDeCasa(), s);
+    CONFERE(p.xml.find(L"<keyType>networkKey</keyType>") != std::wstring::npos);
+}
+
+////////////////////////////////////////////////////////////////////////////////
 // Cantos ativos
 
 static int Vezes(const wchar_t* efeito) {

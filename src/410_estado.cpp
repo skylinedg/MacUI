@@ -10,10 +10,16 @@ static void MediaCommand(int what);
 static void CloseStart();
 static void UpdateWidgetVisibility();
 
+// As redes que pedem só uma senha; nas outras (de empresa, abertas com página de entrada),
+// quem conecta é o painel do Windows.
+enum { AUTH_OTHER, AUTH_WPA, AUTH_WPA2, AUTH_WPA3 };
 struct Network {
     std::wstring ssid, profile;
     int bars = 0;
     bool secure = false, connected = false;
+    int auth = AUTH_OTHER;
+    bool tkip = false;  // cifra antiga, no lugar da AES
+    DOT11_SSID id{};    // o nome como o roteador o anuncia
 };
 struct AudioOut {
     std::wstring id, name;
@@ -58,7 +64,7 @@ enum { PART_WIFI, PART_NETWORKS, PART_BT, PART_DEVICES, PART_AIR, PART_QUIET, PA
 // Filas, cada uma com a própria thread, para um assunto lento não atrasar os outros. As
 // mudanças de um assunto ficam na fila da leitura dele, na ordem em que foram pedidas; os
 // comandos de mídia têm a sua, para a música obedecer mesmo com uma leitura presa.
-enum { LANE_WIFI, LANE_BT, LANE_DEVICES, LANE_RADIO, LANE_BRIGHT, LANE_SOUND, LANE_MEDIA, LANE_COMMAND, LANE_UPDATE, LANE_DRIVE, LANE_NOTE, LANE_COUNT };
+enum { LANE_WIFI, LANE_BT, LANE_DEVICES, LANE_RADIO, LANE_BRIGHT, LANE_SOUND, LANE_MEDIA, LANE_COMMAND, LANE_UPDATE, LANE_DRIVE, LANE_NOTE, LANE_JOIN, LANE_COUNT };
 static const int kLaneOf[PART_COUNT] = {LANE_WIFI, LANE_WIFI, LANE_BT, LANE_DEVICES, LANE_RADIO, LANE_RADIO, LANE_BRIGHT, LANE_SOUND, LANE_MEDIA};
 
 struct Lane {
@@ -216,6 +222,15 @@ static void ReadNetworks(SysState& s) {
         d.bars = std::max(d.bars, std::clamp((int)n.wlanSignalQuality / 25 + 1, 1, 4));
         d.secure |= !!n.bSecurityEnabled;
         d.connected |= !!(n.dwFlags & WLAN_AVAILABLE_NETWORK_CONNECTED);
+        d.id = n.dot11Ssid;
+        const auto a = n.dot11DefaultAuthAlgorithm;
+        const auto cipher = n.dot11DefaultCipherAlgorithm;
+        const int auth = a == DOT11_AUTH_ALGO_WPA3_SAE ? AUTH_WPA3 : a == DOT11_AUTH_ALGO_RSNA_PSK ? AUTH_WPA2 : a == DOT11_AUTH_ALGO_WPA_PSK ? AUTH_WPA : AUTH_OTHER;
+        if (n.bSecurityEnabled && n.bNetworkConnectable && n.dot11BssType == dot11_BSS_type_infrastructure && auth > d.auth &&
+            (cipher == DOT11_CIPHER_ALGO_CCMP || cipher == DOT11_CIPHER_ALGO_TKIP)) {
+            d.auth = auth;
+            d.tkip = cipher == DOT11_CIPHER_ALGO_TKIP;
+        }
         if (n.dwFlags & WLAN_AVAILABLE_NETWORK_HAS_PROFILE)
             d.profile = n.strProfileName;
     }
@@ -246,7 +261,7 @@ static void Command(int lane, unsigned parts, std::function<void()> f);
 
 static void Join(const Network& n) {
     if (n.profile.empty()) {
-        Open(L"ms-availablenetworks:");  // o Windows pede a senha
+        Open(L"ms-availablenetworks:");  // o que não se resolve com uma senha é com o Windows
         return;
     }
     Command(LANE_WIFI, 1 << PART_WIFI | 1 << PART_NETWORKS, [p = n.profile] {

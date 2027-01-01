@@ -408,6 +408,7 @@ static unsigned PageParts(int page) {
         case PAGE_BATTERY:
         case PAGE_CALENDAR:
         case PAGE_WEATHER:
+        case PAGE_WIFIKEY:
             return 0;
     }
     return 1 << PART_WIFI | 1 << PART_BT | 1 << PART_AIR | 1 << PART_QUIET | 1 << PART_BRIGHT | 1 << PART_MEDIA;

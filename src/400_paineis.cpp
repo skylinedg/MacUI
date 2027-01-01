@@ -337,6 +337,8 @@ struct Panel {
         watched.clear();
     }
     void Show(float nw, float nh, int nx, int ny, bool focus);
+    // Um painel já aberto passa a receber o teclado, para um campo de texto, ou o devolve.
+    void TakeKeys(bool on);
     void Close() {
         if (win.hwnd)
             FadeOut(win);
@@ -508,6 +510,17 @@ static void ForceForeground(HWND h) {
     BringWindowToTop(h);
     SetForegroundWindow(h);
     AttachThreadInput(GetCurrentThreadId(), other, FALSE);
+}
+
+void Panel::TakeKeys(bool on) {
+    if (!win.hwnd)
+        return;
+    const LONG ex = GetWindowLongW(win.hwnd, GWL_EXSTYLE);
+    SetWindowLongW(win.hwnd, GWL_EXSTYLE, on ? ex & ~WS_EX_NOACTIVATE : ex | WS_EX_NOACTIVATE);
+    if (on)
+        ForceForeground(win.hwnd);
+    else if (GetForegroundWindow() == win.hwnd)
+        SetForegroundWindow(TargetReady() ? g_fg : GetShellWindow());
 }
 
 void Panel::Show(float nw, float nh, int nx, int ny, bool focus) {

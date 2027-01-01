@@ -5,7 +5,7 @@
 enum BarId { B_LOGO, B_APP, B_FILE, B_EDIT, B_VIEW, B_GO, B_WINDOW, B_HELP, B_MORE, B_NET, B_BT, B_BATTERY, B_VOLUME, B_SEARCH, B_CONTROL, B_CLOCK, B_BELL, B_COUNT };
 
 static bool ControlOn(const Screen& s);
-enum Page { PAGE_MAIN, PAGE_WIFI, PAGE_BLUETOOTH, PAGE_SOUND, PAGE_BATTERY, PAGE_CALENDAR, PAGE_WEATHER };
+enum Page { PAGE_MAIN, PAGE_WIFI, PAGE_BLUETOOTH, PAGE_SOUND, PAGE_BATTERY, PAGE_CALENDAR, PAGE_WEATHER, PAGE_WIFIKEY };
 constexpr int FROM_WEATHER = -2;  // o painel da previsão não sai de um ícone da barra
 static void ToggleStart(bool spotlight);
 static void BarCorner(const Screen& s, POINT p);  // os cantos de cima da tela são da barra

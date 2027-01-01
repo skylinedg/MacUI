@@ -4034,7 +4034,7 @@ static bool IslandOn() { return S.island && S.menuBar; }
 enum BarId { B_LOGO, B_APP, B_FILE, B_EDIT, B_VIEW, B_GO, B_WINDOW, B_HELP, B_MORE, B_NET, B_BT, B_BATTERY, B_VOLUME, B_SEARCH, B_CONTROL, B_CLOCK, B_BELL, B_COUNT };
 
 static bool ControlOn(const Screen& s);
-enum Page { PAGE_MAIN, PAGE_WIFI, PAGE_BLUETOOTH, PAGE_SOUND, PAGE_BATTERY, PAGE_CALENDAR, PAGE_WEATHER };
+enum Page { PAGE_MAIN, PAGE_WIFI, PAGE_BLUETOOTH, PAGE_SOUND, PAGE_BATTERY, PAGE_CALENDAR, PAGE_WEATHER, PAGE_WIFIKEY };
 constexpr int FROM_WEATHER = -2;  // o painel da previsão não sai de um ícone da barra
 static void ToggleStart(bool spotlight);
 static void BarCorner(const Screen& s, POINT p);  // os cantos de cima da tela são da barra
@@ -7861,6 +7861,8 @@ struct Panel {
         watched.clear();
     }
     void Show(float nw, float nh, int nx, int ny, bool focus);
+    // Um painel já aberto passa a receber o teclado, para um campo de texto, ou o devolve.
+    void TakeKeys(bool on);
     void Close() {
         if (win.hwnd)
             FadeOut(win);
@@ -8034,6 +8036,17 @@ static void ForceForeground(HWND h) {
     AttachThreadInput(GetCurrentThreadId(), other, FALSE);
 }
 
+void Panel::TakeKeys(bool on) {
+    if (!win.hwnd)
+        return;
+    const LONG ex = GetWindowLongW(win.hwnd, GWL_EXSTYLE);
+    SetWindowLongW(win.hwnd, GWL_EXSTYLE, on ? ex & ~WS_EX_NOACTIVATE : ex | WS_EX_NOACTIVATE);
+    if (on)
+        ForceForeground(win.hwnd);
+    else if (GetForegroundWindow() == win.hwnd)
+        SetForegroundWindow(TargetReady() ? g_fg : GetShellWindow());
+}
+
 void Panel::Show(float nw, float nh, int nx, int ny, bool focus) {
     HWND h_ = MakeWindow(L"MacUI.Panel", SafeProc<PanelProc>, focus ? kOverlayEx & ~WS_EX_NOACTIVATE : kOverlayEx, WS_POPUP, {nx, ny, nx + 1, ny + 1});
     win.Attach(h_);
@@ -8076,10 +8089,16 @@ static void MediaCommand(int what);
 static void CloseStart();
 static void UpdateWidgetVisibility();
 
+// As redes que pedem só uma senha; nas outras (de empresa, abertas com página de entrada),
+// quem conecta é o painel do Windows.
+enum { AUTH_OTHER, AUTH_WPA, AUTH_WPA2, AUTH_WPA3 };
 struct Network {
     std::wstring ssid, profile;
     int bars = 0;
     bool secure = false, connected = false;
+    int auth = AUTH_OTHER;
+    bool tkip = false;  // cifra antiga, no lugar da AES
+    DOT11_SSID id{};    // o nome como o roteador o anuncia
 };
 struct AudioOut {
     std::wstring id, name;
@@ -8124,7 +8143,7 @@ enum { PART_WIFI, PART_NETWORKS, PART_BT, PART_DEVICES, PART_AIR, PART_QUIET, PA
 // Filas, cada uma com a própria thread, para um assunto lento não atrasar os outros. As
 // mudanças de um assunto ficam na fila da leitura dele, na ordem em que foram pedidas; os
 // comandos de mídia têm a sua, para a música obedecer mesmo com uma leitura presa.
-enum { LANE_WIFI, LANE_BT, LANE_DEVICES, LANE_RADIO, LANE_BRIGHT, LANE_SOUND, LANE_MEDIA, LANE_COMMAND, LANE_UPDATE, LANE_DRIVE, LANE_NOTE, LANE_COUNT };
+enum { LANE_WIFI, LANE_BT, LANE_DEVICES, LANE_RADIO, LANE_BRIGHT, LANE_SOUND, LANE_MEDIA, LANE_COMMAND, LANE_UPDATE, LANE_DRIVE, LANE_NOTE, LANE_JOIN, LANE_COUNT };
 static const int kLaneOf[PART_COUNT] = {LANE_WIFI, LANE_WIFI, LANE_BT, LANE_DEVICES, LANE_RADIO, LANE_RADIO, LANE_BRIGHT, LANE_SOUND, LANE_MEDIA};
 
 struct Lane {
@@ -8282,6 +8301,15 @@ static void ReadNetworks(SysState& s) {
         d.bars = std::max(d.bars, std::clamp((int)n.wlanSignalQuality / 25 + 1, 1, 4));
         d.secure |= !!n.bSecurityEnabled;
         d.connected |= !!(n.dwFlags & WLAN_AVAILABLE_NETWORK_CONNECTED);
+        d.id = n.dot11Ssid;
+        const auto a = n.dot11DefaultAuthAlgorithm;
+        const auto cipher = n.dot11DefaultCipherAlgorithm;
+        const int auth = a == DOT11_AUTH_ALGO_WPA3_SAE ? AUTH_WPA3 : a == DOT11_AUTH_ALGO_RSNA_PSK ? AUTH_WPA2 : a == DOT11_AUTH_ALGO_WPA_PSK ? AUTH_WPA : AUTH_OTHER;
+        if (n.bSecurityEnabled && n.bNetworkConnectable && n.dot11BssType == dot11_BSS_type_infrastructure && auth > d.auth &&
+            (cipher == DOT11_CIPHER_ALGO_CCMP || cipher == DOT11_CIPHER_ALGO_TKIP)) {
+            d.auth = auth;
+            d.tkip = cipher == DOT11_CIPHER_ALGO_TKIP;
+        }
         if (n.dwFlags & WLAN_AVAILABLE_NETWORK_HAS_PROFILE)
             d.profile = n.strProfileName;
     }
@@ -8312,7 +8340,7 @@ static void Command(int lane, unsigned parts, std::function<void()> f);
 
 static void Join(const Network& n) {
     if (n.profile.empty()) {
-        Open(L"ms-availablenetworks:");  // o Windows pede a senha
+        Open(L"ms-availablenetworks:");  // o que não se resolve com uma senha é com o Windows
         return;
     }
     Command(LANE_WIFI, 1 << PART_WIFI | 1 << PART_NETWORKS, [p = n.profile] {
@@ -9398,6 +9426,7 @@ static unsigned PageParts(int page) {
         case PAGE_BATTERY:
         case PAGE_CALENDAR:
         case PAGE_WEATHER:
+        case PAGE_WIFIKEY:
             return 0;
     }
     return 1 << PART_WIFI | 1 << PART_BT | 1 << PART_AIR | 1 << PART_QUIET | 1 << PART_BRIGHT | 1 << PART_MEDIA;
@@ -9676,6 +9705,176 @@ static void SetVolume(float v) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+// Rede Wi-Fi nova: a senha é digitada no próprio painel de Wi-Fi.
+//
+// O MacUI não guarda a senha. Ela fica em um campo de tamanho fixo enquanto é digitada, vai
+// para o Windows em um perfil temporário e é apagada da memória. O Windows só grava o perfil
+// depois de a conexão dar certo: com a senha errada, ou se o MacUI for fechado no meio, não
+// sobra nada.
+
+// Um texto que não pode ficar para trás na memória: de tamanho fixo, para nunca ser copiado
+// ao crescer, e apagado quando deixa de ser usado.
+struct Secret {
+    wchar_t s[65]{};  // a maior senha WPA tem 64 caracteres
+    size_t n = 0;
+
+    Secret() = default;
+    Secret(const Secret&) = delete;
+    void operator=(const Secret&) = delete;
+    ~Secret() { Clear(); }
+    void Clear() {
+        SecureZeroMemory(s, sizeof s);
+        n = 0;
+    }
+    // Só o que uma senha WPA pode ter: as letras, os números e os sinais do ASCII.
+    void Add(wchar_t c) {
+        if (c >= 32 && c < 127 && n < 64)
+            s[n++] = c;
+    }
+    void Back() {
+        if (n)
+            s[--n] = 0;
+    }
+    // A chave pronta, no lugar da senha: 64 dígitos hexadecimais.
+    bool Raw() const { return n == 64 && std::all_of(s, s + n, [](wchar_t c) { return iswxdigit(c); }); }
+    bool Valid() const { return (n >= 8 && n <= 63) || Raw(); }
+    // O que a pessoa colou, lido direto da área de transferência, sem cópia no meio.
+    void Paste() {
+        if (!OpenClipboard(nullptr))
+            return;
+        if (HANDLE g = GetClipboardData(CF_UNICODETEXT))
+            if (auto* p = (PCWSTR)GlobalLock(g)) {
+                for (; *p && *p != L'\r' && *p != L'\n'; p++)
+                    Add(*p);
+                GlobalUnlock(g);
+            }
+        CloseClipboard();
+    }
+};
+
+// O perfil da rede, com a senha dentro. A memória dele é apagada junto.
+struct ProfileText {
+    std::wstring xml;
+    ProfileText() { xml.reserve(2048); }  // cabe tudo: crescer deixaria pedaços da senha para trás
+    ~ProfileText() { Clear(); }
+    void Clear() {
+        xml.resize(xml.capacity());
+        SecureZeroMemory(xml.data(), xml.size() * sizeof(wchar_t));
+        xml.clear();
+    }
+    void Escaped(const wchar_t* s, size_t n) {
+        for (size_t i = 0; i < n; i++)
+            switch (s[i]) {
+                case L'&': xml += L"&amp;"; break;
+                case L'<': xml += L"&lt;"; break;
+                case L'>': xml += L"&gt;"; break;
+                case L'"': xml += L"&quot;"; break;
+                default: xml += s[i];
+            }
+    }
+};
+
+static void WifiProfile(ProfileText& p, const Network& n, const Secret& key) {
+    auto& x = p.xml;
+    x += L"<?xml version=\"1.0\"?><WLANProfile xmlns=\"http://www.microsoft.com/networking/WLAN/profile/v1\"><name>";
+    p.Escaped(n.ssid.c_str(), n.ssid.size());
+    x += L"</name><SSIDConfig><SSID><hex>";  // os bytes exatos do nome, mesmo fora do UTF-8
+    for (ULONG i = 0; i < n.id.uSSIDLength; i++) {
+        x += L"0123456789ABCDEF"[n.id.ucSSID[i] >> 4];
+        x += L"0123456789ABCDEF"[n.id.ucSSID[i] & 15];
+    }
+    x += L"</hex><name>";
+    p.Escaped(n.ssid.c_str(), n.ssid.size());
+    x += L"</name></SSID></SSIDConfig><connectionType>ESS</connectionType><connectionMode>auto</connectionMode><MSM><security><authEncryption><authentication>";
+    x += n.auth == AUTH_WPA3 ? L"WPA3SAE" : n.auth == AUTH_WPA2 ? L"WPA2PSK" : L"WPAPSK";
+    x += L"</authentication><encryption>";
+    x += n.tkip ? L"TKIP" : L"AES";
+    x += L"</encryption><useOneX>false</useOneX></authEncryption><sharedKey><keyType>";
+    x += key.Raw() ? L"networkKey" : L"passPhrase";
+    x += L"</keyType><protected>false</protected><keyMaterial>";  // o Windows cifra ao gravar
+    p.Escaped(key.s, key.n);
+    x += L"</keyMaterial></sharedKey></security></MSM></WLANProfile>";
+}
+
+// Como a tentativa acabou.
+enum Joined {
+    JOINED,          // conectou, e o Windows guardou a rede
+    JOINED_UNSAVED,  // conectou, mas o Windows não deixou guardar
+    JOIN_REFUSED,    // a rede não aceitou: quase sempre, a senha
+    JOIN_BLOCKED,    // o Windows nem tentou
+};
+
+struct JoinWait {
+    HANDLE done = nullptr;
+    GUID adapter{};
+    DOT11_SSID ssid{};
+    DWORD reason = ERROR_TIMEOUT;
+};
+
+// Chamada pelo serviço de Wi-Fi do Windows, em uma thread dele.
+static void WINAPI JoinNote(PWLAN_NOTIFICATION_DATA d, PVOID ctx) {
+    auto& w = *(JoinWait*)ctx;
+    if (d->NotificationSource != WLAN_NOTIFICATION_SOURCE_ACM || d->NotificationCode != wlan_notification_acm_connection_complete ||
+        !IsEqualGUID(d->InterfaceGuid, w.adapter) || d->dwDataSize < offsetof(WLAN_CONNECTION_NOTIFICATION_DATA, strProfileXml) || !d->pData)
+        return;
+    auto& c = *(const WLAN_CONNECTION_NOTIFICATION_DATA*)d->pData;
+    if (c.dot11Ssid.uSSIDLength != w.ssid.uSSIDLength || memcmp(c.dot11Ssid.ucSSID, w.ssid.ucSSID, w.ssid.uSSIDLength))
+        return;  // outra rede, que conectou sozinha nesse meio tempo
+    w.reason = c.wlanReasonCode;
+    SetEvent(w.done);
+}
+
+static constexpr DWORD kJoinWait = 30000;
+
+// Roda na fila própria, com um acesso próprio ao Wi-Fi: a espera não segura as leituras.
+// O perfil é apagado da memória assim que o Windows o recebe.
+static Joined JoinNetwork(const Network& n, ProfileText& profile) {
+    DWORD version;
+    HANDLE h = nullptr;
+    if (WlanOpenHandle(2, nullptr, &version, &h))
+        return JOIN_BLOCKED;
+    Joined result = JOIN_BLOCKED;
+    JoinWait wait;
+    wait.ssid = n.id;
+    wait.done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    WLAN_INTERFACE_INFO_LIST* list = nullptr;
+    if (!WlanEnumInterfaces(h, nullptr, &list) && list && list->dwNumberOfItems && wait.done) {
+        wait.adapter = list->InterfaceInfo[0].InterfaceGuid;
+        DWORD error = WlanRegisterNotification(h, WLAN_NOTIFICATION_SOURCE_ACM, FALSE, JoinNote, &wait, nullptr, nullptr);
+        if (!error) {
+            DOT11_SSID ssid = n.id;
+            WLAN_CONNECTION_PARAMETERS c{wlan_connection_mode_temporary_profile, profile.xml.c_str(), &ssid, nullptr, dot11_BSS_type_infrastructure, 0};
+            error = WlanConnect(h, &wait.adapter, &c, nullptr);
+        }
+        profile.Clear();
+        if (!error) {
+            HANDLE either[] = {wait.done, g_stopEvent};
+            WaitForMultipleObjects(g_stopEvent ? 2 : 1, either, FALSE, kJoinWait);
+            result = JOIN_REFUSED;
+        } else {
+            Wh_Log(L"Wi-Fi: não conectou (%u)", error);
+        }
+        WlanRegisterNotification(h, WLAN_NOTIFICATION_SOURCE_NONE, FALSE, nullptr, nullptr, nullptr, nullptr);
+        if (!error && WaitForSingleObject(wait.done, 0) == WAIT_OBJECT_0 && wait.reason == WLAN_REASON_CODE_SUCCESS) {
+            // Para todas as contas, como o painel do Windows faz; se não puder, só para esta.
+            DWORD saved = WlanSaveTemporaryProfile(h, &wait.adapter, n.ssid.c_str(), nullptr, 0, FALSE, nullptr);
+            if (saved && saved != ERROR_ALREADY_EXISTS)
+                saved = WlanSaveTemporaryProfile(h, &wait.adapter, n.ssid.c_str(), nullptr, WLAN_PROFILE_USER, FALSE, nullptr);
+            if (saved)
+                Wh_Log(L"Wi-Fi: a rede não foi guardada (%u)", saved);
+            result = saved ? JOINED_UNSAVED : JOINED;
+        }
+    }
+    profile.Clear();
+    if (list)
+        WlanFreeMemory(list);
+    WlanCloseHandle(h, nullptr);
+    if (wait.done)
+        CloseHandle(wait.done);
+    return result;
+}
+
+////////////////////////////////////////////////////////////////////////////////
 // Central de Controle e os painéis dos indicadores da barra
 
 struct Control {
@@ -9738,9 +9937,35 @@ static void OnCommandDone(unsigned parts) {
 static int ControlFrom() { return Q.p.Open() ? Q.from : -1; }
 static bool ControlOn(const Screen& s) { return Q.p.Open() && SameScreen(Q.p.at, s); }
 
+// A rede cuja senha está sendo pedida. Nunca destruído, como os outros estados com texto: a
+// senha é apagada quando se sai da página.
+struct KeyAsk {
+    Network net;
+    Secret key;
+    enum { TYPING, JOINING, REFUSED, BLOCKED } state = TYPING;
+    unsigned id = 0;   // cada pedido tem o seu: uma resposta atrasada não cai no seguinte
+    bool sub = false;  // o painel de Wi-Fi tinha a volta para a Central
+    bool blink = true;
+};
+KeyAsk& g_key = *new KeyAsk;
+
+// Sair da página da senha: ela é apagada e o painel deixa de tomar o teclado.
+static void LeaveKey() {
+    g_key.key.Clear();
+    g_key.id++;
+    Q.p.key = nullptr;
+    Q.p.lost = nullptr;
+    if (Q.p.Open()) {
+        KillTimer(Q.p.win.hwnd, 1);
+        Q.p.TakeKeys(false);
+    }
+}
+
 static void CloseControl() {
     if (!Q.p.Open())
         return;
+    if (Q.page == PAGE_WIFIKEY)
+        LeaveKey();
     if (Q.mouse)
         UnhookWindowsHookEx(Q.mouse);
     Q.mouse = nullptr;
@@ -9799,6 +10024,8 @@ static D2D1_SIZE_F PageSize() {
         }
         case PAGE_BATTERY:
             return {296, 56 + 92 + 52};
+        case PAGE_WIFIKEY:
+            return {296, 262};
         case PAGE_CALENDAR:
             return {296, 372};
         case PAGE_WEATHER:
@@ -9835,6 +10062,8 @@ static void ArmPanelTimer() {
 }
 
 static void GoPage(int page) {
+    if (Q.page == PAGE_WIFIKEY && page != PAGE_WIFIKEY)
+        LeaveKey();
     Q.sub = page != PAGE_MAIN;
     Q.page = page;
     Q.scroll = Q.limit = 0;
@@ -10130,7 +10359,7 @@ static void PaintMain(Canvas& c) {
 }
 
 // Cabeçalho das páginas internas. Devolve a altura ocupada.
-static void PageHead(Canvas& c, const std::wstring& title, int state, std::function<void()> toggle) {
+static void PageHead(Canvas& c, const std::wstring& title, int state, std::function<void()> toggle, std::function<void()> back = {}) {
     Panel& p = Q.p;
     float x = 16;
     if (Q.sub) {
@@ -10138,7 +10367,7 @@ static void PageHead(Canvas& c, const std::wstring& title, int state, std::funct
         if (p.Hover(b))
             c.Fill(b, 8, T.hover);
         c.Icon(L"\uE76B", b, 13, T.text);
-        p.Add(b, [] { GoPage(PAGE_MAIN); });
+        p.Add(b, back ? back : [] { GoPage(PAGE_MAIN); });
         x = 44;
     }
     c.Text(title, {x, 14, p.w - 70, 42}, 15, T.text, 700);
@@ -10175,6 +10404,129 @@ static Rect PageRow(Canvas& c, float y, PCWSTR glyph, bool on, const std::wstrin
     return r;
 }
 
+static void BackToNetworks() {
+    const bool sub = g_key.sub;
+    GoPage(PAGE_WIFI);
+    Q.sub = sub;
+    Q.p.Paint();
+}
+
+static void JoinDone(unsigned id, Joined how) {
+    if (!Q.p.Open() || Q.page != PAGE_WIFIKEY || id != g_key.id)
+        return;
+    if (how == JOINED || how == JOINED_UNSAVED)
+        return BackToNetworks();
+    g_key.state = how == JOIN_BLOCKED ? KeyAsk::BLOCKED : KeyAsk::REFUSED;
+    Q.p.Paint();
+}
+
+static void SendKey() {
+    if (g_key.state == KeyAsk::JOINING || !g_key.key.Valid())
+        return;
+    auto profile = std::make_shared<ProfileText>();
+    WifiProfile(*profile, g_key.net, g_key.key);
+    g_key.key.Clear();
+    g_key.state = KeyAsk::JOINING;
+    Command(LANE_JOIN, 1 << PART_WIFI | 1 << PART_NETWORKS, [profile, n = g_key.net, id = g_key.id] {
+        const Joined how = JoinNetwork(n, *profile);
+        NewsLater([how, id] { JoinDone(id, how); });
+    });
+    Q.p.Paint();
+}
+
+static void KeyPageKey(UINT m, WPARAM w) {
+    if (m == WM_TIMER) {  // só a camada do cursor
+        g_key.blink = !g_key.blink;
+        Q.p.Blink(g_key.blink);
+        return;
+    }
+    if (m == WM_KEYDOWN && w == VK_ESCAPE)
+        return BackToNetworks();
+    if (g_key.state == KeyAsk::JOINING)
+        return;
+    const bool ctrl = GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0;  // AltGr é Ctrl+Alt
+    if (m == WM_KEYDOWN) {
+        if (w == VK_RETURN)
+            return SendKey();
+        if (w == VK_BACK && ctrl)
+            g_key.key.Clear();
+        else if (w == VK_BACK)
+            g_key.key.Back();
+        else if ((w == 'V' && ctrl) || (w == VK_INSERT && GetKeyState(VK_SHIFT) < 0))
+            g_key.key.Paste();
+        else
+            return;
+    } else if (m == WM_CHAR && w >= 32 && w != 127) {
+        g_key.key.Add((wchar_t)w);
+    } else {
+        return;
+    }
+    g_key.state = KeyAsk::TYPING;
+    g_key.blink = true;
+    Q.p.Paint();
+}
+
+// Pede a senha de uma rede que o Windows ainda não conhece.
+static void AskKey(const Network& n) {
+    g_key.net = n;
+    g_key.key.Clear();
+    g_key.state = KeyAsk::TYPING;
+    g_key.blink = true;
+    g_key.id++;
+    g_key.sub = Q.sub;
+    GoPage(PAGE_WIFIKEY);
+    Q.p.key = KeyPageKey;
+    Q.p.lost = [] {  // outra janela tomou o teclado: a senha pela metade não fica na tela
+        if (Q.p.Open() && GetForegroundWindow() != Q.p.win.hwnd)
+            CloseControl();
+    };
+    Q.p.TakeKeys(true);
+    SetTimer(Q.p.win.hwnd, 1, GetCaretBlinkTime() == INFINITE ? 530 : GetCaretBlinkTime(), nullptr);
+}
+
+static void PaintWifiKey(Canvas& c) {
+    Panel& p = Q.p;
+    PageHead(c, g_key.net.ssid, -1, {}, BackToNetworks);
+    c.Text(Tr(L"Digite a senha da rede", L"Enter the network password"), {16, 62, p.w - 16, 82}, 12, T.dim, 600);
+
+    // Só pontos: a senha nunca é desenhada.
+    const Rect f{16, 88, p.w - 16, 122}, in{f.left + 11, f.top, f.right - 11, f.bottom};
+    c.Fill(f, 8, T.dark ? C(0xFFFFFF, .08f) : C(0x000000, .05f));
+    c.Stroke({f.left + .75f, f.top + .75f, f.right - .75f, f.bottom - .75f}, 7.25f, C(AccentColor(), .8f), 1.5f);
+    const float cy = (f.top + f.bottom) / 2, step = 9;
+    const float x0 = in.left - std::max(0.f, g_key.key.n * step + 3 - (in.right - in.left));  // o fim fica à vista
+    c.dc->PushAxisAlignedClip(in, D2D1_ANTIALIAS_MODE_ALIASED);
+    for (size_t i = 0; i < g_key.key.n; i++)
+        c.Dot(x0 + i * step + step / 2, cy, 3, T.text);
+    c.dc->PopAxisAlignedClip();
+    const float x = x0 + g_key.key.n * step + 1;
+    if (g_key.state != KeyAsk::JOINING)
+        p.caretAt = {{x, cy - 9, x + 1.6f, cy + 9}, in, g_key.blink};
+    p.Add(f, [] {});  // um clique no campo traz o teclado de volta
+
+    const bool valid = g_key.key.Valid(), joining = g_key.state == KeyAsk::JOINING;
+    PCWSTR status = joining ? Tr(L"Conectando…", L"Connecting…")
+                    : g_key.state == KeyAsk::REFUSED ? Tr(L"Não conectou. Confira a senha.", L"Couldn't connect. Check the password.")
+                    : g_key.state == KeyAsk::BLOCKED ? Tr(L"O Windows não aceitou a conexão.", L"Windows didn't accept the connection.")
+                    : valid ? L"" : Tr(L"Pelo menos 8 caracteres", L"At least 8 characters");
+    c.Text(status, {16, 128, p.w - 16, 148}, 11.5f,
+           g_key.state == KeyAsk::REFUSED || g_key.state == KeyAsk::BLOCKED ? (T.dark ? C(0xFF6B61) : C(0xC9251B)) : T.dim);
+
+    const float mid = p.w / 2;
+    const Rect cancel{16, 154, mid - 4, 184}, join{mid + 4, 154, p.w - 16, 184};
+    c.Fill(cancel, 8, p.Hover(cancel) ? T.tileHot : T.off);
+    c.Center(Tr(L"Cancelar", L"Cancel"), cancel, 13, T.text, 600);
+    p.Add(cancel, BackToNetworks);
+    const bool ready = valid && !joining;
+    c.Fill(join, 8, ready ? C(p.Hover(join) ? Blend(AccentColor(), 0xFFFFFF, .13f) : AccentColor()) : T.off);
+    c.Center(Tr(L"Conectar", L"Connect"), join, 13, ready ? C(0xFFFFFF) : T.dim, 600);
+    if (ready)
+        p.Add(join, SendKey);
+
+    c.Text(Tr(L"O Windows guarda a senha para reconectar.", L"Windows keeps the password to reconnect."), {16, 192, p.w - 16, 210}, 11, T.dim);
+    PageLink(c, Tr(L"Ajustes de Rede…", L"Network Settings…"), L"ms-settings:network-wifi");
+}
+
 static void PaintWifi(Canvas& c) {
     PageHead(c, L"Wi-Fi", Y.wifi ? Y.wifiOn : -1, ToggleWifi);
     float y = 60;
@@ -10189,6 +10541,8 @@ static void PaintWifi(Canvas& c) {
         for (size_t i = 0; i < Rows(Y.nets.size(), 9); i++, y += 36) {
             auto& n = Y.nets[i];
             Rect r = PageRow(c, y, g[n.bars], n.connected, n.ssid, [n] {
+                if (!n.connected && n.profile.empty() && n.auth != AUTH_OTHER)
+                    return AskKey(n);
                 if (!n.connected)
                     Join(n);
                 CloseControl();
@@ -10470,6 +10824,8 @@ static void ToggleControl(int page, int from) {
     ClosePopup();
     CloseStart();
     IslandYield(true);
+    if (Q.p.Open() && Q.page == PAGE_WIFIKEY)
+        LeaveKey();
     bool open = Q.p.Open();
     Q.page = page;
     Q.from = from;
@@ -10480,6 +10836,8 @@ static void ToggleControl(int page, int from) {
         switch (Q.page) {
             case PAGE_WIFI:
                 return PaintWifi(c);
+            case PAGE_WIFIKEY:
+                return PaintWifiKey(c);
             case PAGE_BLUETOOTH:
                 return PaintBluetooth(c);
             case PAGE_SOUND:

@@ -53,6 +53,31 @@ struct Sistema {
         bool mudo = false;
     };
     std::vector<Sessao> sessoes;
+    // O Wi-Fi: as redes que o adaptador falso diz ver, e o que o mod pediu a ele. Nenhuma
+    // chamada chega ao Wi-Fi do computador.
+    struct Rede {
+        std::string nome;
+        int sinal = 80;
+        bool segura = true;
+        DOT11_AUTH_ALGORITHM auth = DOT11_AUTH_ALGO_RSNA_PSK;
+        DOT11_CIPHER_ALGORITHM cifra = DOT11_CIPHER_ALGO_CCMP;
+        DOT11_BSS_TYPE tipo = dot11_BSS_type_infrastructure;
+        DWORD marcas = 0;
+    };
+    struct Wifi {
+        bool adaptador = false;
+        std::vector<Rede> redes;
+        DWORD recusaConectar = 0;  // o erro de WlanConnect
+        DWORD motivo = 0;          // o que o aviso do fim da tentativa diz: 0, conectou
+        DWORD recusaSalvar = 0;    // o erro ao guardar para todas as contas
+        std::wstring perfil;       // o último perfil recebido
+        int modo = -1;
+        std::vector<DWORD> salvos;  // as marcas de cada rede guardada
+        WLAN_NOTIFICATION_CALLBACK aviso = nullptr;
+        void* contexto = nullptr;
+    } wifi;
+    std::wstring colar;                  // o que está na área de transferência falsa
+    std::vector<std::wstring> registros;  // o que o mod escreveu no log
     std::set<HWND> semMiniatura;        // o Windows não dá miniatura destas janelas
     std::map<HWND, SIZE> tamanhoFonte;  // o tamanho que a miniatura diz ter; sem isto, o da janela
 };
@@ -280,6 +305,16 @@ inline void Wh_FreeUrlContent_(const WH_URL_CONTENT* c) {
     delete c;
 }
 inline void Wh_Log_(PCWSTR formato, ...) {
+    {
+        wchar_t linha[2048]{};
+        va_list a;
+        va_start(a, formato);
+        _vsnwprintf(linha, ARRAYSIZE(linha) - 1, formato, a);
+        va_end(a);
+        static std::mutex trava;
+        std::lock_guard l(trava);
+        S().registros.push_back(linha);
+    }
     if (!getenv("MACUI_LOG"))
         return;
     va_list a;
@@ -641,7 +676,86 @@ inline CONFIGRET WINAPI CM_Register_Notification_(PCM_NOTIFY_FILTER, PVOID, PCM_
     return CR_SUCCESS;
 }
 inline CONFIGRET WINAPI CM_Unregister_Notification_(HCMNOTIFICATION) { return --A().aparelhos, A().radio = nullptr, CR_SUCCESS; }
-inline DWORD WINAPI WlanOpenHandle_(DWORD, PVOID, PDWORD, PHANDLE) { return ERROR_SERVICE_NOT_ACTIVE; }
+inline DWORD WINAPI WlanOpenHandle_(DWORD, PVOID, PDWORD versao, PHANDLE h) {
+    if (!S().wifi.adaptador)
+        return ERROR_SERVICE_NOT_ACTIVE;
+    *versao = 2;
+    *h = (HANDLE)1;
+    return 0;
+}
+inline DWORD WINAPI WlanCloseHandle_(HANDLE, PVOID) { return 0; }
+inline VOID WINAPI WlanFreeMemory_(PVOID p) { free(p); }
+inline DWORD WINAPI WlanEnumInterfaces_(HANDLE, PVOID, PWLAN_INTERFACE_INFO_LIST* lista) {
+    if (!S().wifi.adaptador)
+        return ERROR_SERVICE_NOT_ACTIVE;
+    *lista = (PWLAN_INTERFACE_INFO_LIST)calloc(1, sizeof(WLAN_INTERFACE_INFO_LIST) + sizeof(WLAN_INTERFACE_INFO));  // o vetor não conta no sizeof
+    (*lista)->dwNumberOfItems = 1;
+    (*lista)->InterfaceInfo[0].InterfaceGuid = {1, 2, 3, {4}};
+    return 0;
+}
+inline DWORD WINAPI WlanQueryInterface_(HANDLE, const GUID*, WLAN_INTF_OPCODE o, PVOID, PDWORD, PVOID* dados, PWLAN_OPCODE_VALUE_TYPE) {
+    if (o != wlan_intf_opcode_radio_state)
+        return ERROR_NOT_SUPPORTED;
+    auto* r = (WLAN_RADIO_STATE*)calloc(1, sizeof(WLAN_RADIO_STATE));
+    r->dwNumberOfPhys = 1;
+    r->PhyRadioState[0].dot11SoftwareRadioState = r->PhyRadioState[0].dot11HardwareRadioState = dot11_radio_state_on;
+    *dados = r;
+    return 0;
+}
+inline DWORD WINAPI WlanSetInterface_(HANDLE, const GUID*, WLAN_INTF_OPCODE, DWORD, const PVOID, PVOID) { return Efeito(L"rádio Wi-Fi"), 0; }
+inline DWORD WINAPI WlanScan_(HANDLE, const GUID*, const PDOT11_SSID, const PWLAN_RAW_DATA, PVOID) { return 0; }
+inline DWORD WINAPI WlanGetAvailableNetworkList_(HANDLE, const GUID*, DWORD, PVOID, PWLAN_AVAILABLE_NETWORK_LIST* lista) {
+    auto& redes = S().wifi.redes;
+    *lista = (PWLAN_AVAILABLE_NETWORK_LIST)calloc(1, sizeof(WLAN_AVAILABLE_NETWORK_LIST) + redes.size() * sizeof(WLAN_AVAILABLE_NETWORK));
+    (*lista)->dwNumberOfItems = (DWORD)redes.size();
+    for (size_t i = 0; i < redes.size(); i++) {
+        auto& de = redes[i];
+        auto& n = (*lista)->Network[i];
+        n.dot11Ssid.uSSIDLength = (ULONG)de.nome.size();
+        memcpy(n.dot11Ssid.ucSSID, de.nome.data(), de.nome.size());
+        n.wlanSignalQuality = de.sinal;
+        n.bSecurityEnabled = de.segura;
+        n.bNetworkConnectable = TRUE;
+        n.dot11BssType = de.tipo;
+        n.dot11DefaultAuthAlgorithm = de.auth;
+        n.dot11DefaultCipherAlgorithm = de.cifra;
+        n.dwFlags = de.marcas;
+    }
+    return 0;
+}
+inline DWORD WINAPI WlanRegisterNotification_(HANDLE, DWORD fonte, BOOL, WLAN_NOTIFICATION_CALLBACK f, PVOID contexto, PVOID, PDWORD) {
+    S().wifi.aviso = fonte ? f : nullptr;
+    S().wifi.contexto = contexto;
+    return 0;
+}
+// A tentativa termina na hora: o aviso sai de dentro da própria chamada.
+inline DWORD WINAPI WlanConnect_(HANDLE, const GUID* adaptador, const PWLAN_CONNECTION_PARAMETERS p, PVOID) {
+    auto& w = S().wifi;
+    w.modo = p->wlanConnectionMode;
+    w.perfil = p->strProfile ? p->strProfile : L"";
+    if (w.recusaConectar)
+        return w.recusaConectar;
+    if (w.aviso && p->pDot11Ssid) {
+        WLAN_CONNECTION_NOTIFICATION_DATA dados{};
+        dados.dot11Ssid = *p->pDot11Ssid;
+        dados.wlanReasonCode = w.motivo;
+        WLAN_NOTIFICATION_DATA n{};
+        n.NotificationSource = WLAN_NOTIFICATION_SOURCE_ACM;
+        n.NotificationCode = wlan_notification_acm_connection_complete;
+        n.InterfaceGuid = *adaptador;
+        n.dwDataSize = sizeof dados;
+        n.pData = &dados;
+        w.aviso(&n, w.contexto);
+    }
+    return 0;
+}
+inline DWORD WINAPI WlanSaveTemporaryProfile_(HANDLE, const GUID*, LPCWSTR, LPCWSTR, DWORD marcas, BOOL sobrescrever, PVOID) {
+    auto& w = S().wifi;
+    if (sobrescrever)
+        Efeito(L"sobrescrever rede");
+    w.salvos.push_back(marcas);
+    return marcas ? 0 : w.recusaSalvar;
+}
 inline CONFIGRET WINAPI CM_Get_Device_ID_List_SizeW_(PULONG n, PCWSTR, ULONG) {
     *n = 0;
     return CR_FAILURE;
@@ -707,7 +821,20 @@ inline LRESULT WINAPI SendMessageTimeoutW_(HWND h, UINT m, WPARAM w, LPARAM l, U
         return Efeito(L"aviso a todas as janelas"), TRUE;
     return SendMessageTimeoutW(h, m, w, l, f, t, r);
 }
-inline BOOL WINAPI OpenClipboard_(HWND) { return Efeito(L"área de transferência"), FALSE; }
+inline BOOL WINAPI OpenClipboard_(HWND) { return Efeito(L"área de transferência"), !S().colar.empty(); }
+inline BOOL WINAPI CloseClipboard_() { return TRUE; }
+inline BOOL WINAPI EmptyClipboard_() { return Efeito(L"esvaziar a área de transferência"), TRUE; }
+inline HANDLE WINAPI SetClipboardData_(UINT, HANDLE) { return Efeito(L"copiar para a área de transferência"), nullptr; }
+inline HANDLE WINAPI GetClipboardData_(UINT) {
+    const size_t cb = (S().colar.size() + 1) * sizeof(wchar_t);
+    static HGLOBAL g;
+    if (g)
+        GlobalFree(g);
+    g = GlobalAlloc(GMEM_MOVEABLE, cb);
+    memcpy(GlobalLock(g), S().colar.c_str(), cb);
+    GlobalUnlock(g);
+    return g;
+}
 // Placa de vídeo simulada pelo Windows (WARP): o mesmo desenho em qualquer computador.
 inline HRESULT WINAPI D3D11CreateDevice_(IDXGIAdapter* a, D3D_DRIVER_TYPE, HMODULE s, UINT f, const D3D_FEATURE_LEVEL* n, UINT c, UINT v, ID3D11Device** d,
                                   D3D_FEATURE_LEVEL* o, ID3D11DeviceContext** x) {
@@ -772,6 +899,16 @@ extern "C" BOOLEAN WINAPI GetUserNameExW_(int, LPWSTR b, PULONG n) {
 #define BluetoothFindFirstRadio falso::BluetoothFindFirstRadio_
 #define BluetoothFindRadioClose falso::BluetoothFindRadioClose_
 #define WlanOpenHandle falso::WlanOpenHandle_
+#define WlanCloseHandle falso::WlanCloseHandle_
+#define WlanFreeMemory falso::WlanFreeMemory_
+#define WlanEnumInterfaces falso::WlanEnumInterfaces_
+#define WlanQueryInterface falso::WlanQueryInterface_
+#define WlanSetInterface falso::WlanSetInterface_
+#define WlanScan falso::WlanScan_
+#define WlanGetAvailableNetworkList falso::WlanGetAvailableNetworkList_
+#define WlanRegisterNotification falso::WlanRegisterNotification_
+#define WlanConnect falso::WlanConnect_
+#define WlanSaveTemporaryProfile falso::WlanSaveTemporaryProfile_
 #define RegisterPowerSettingNotification falso::RegisterPowerSettingNotification_
 #define UnregisterPowerSettingNotification falso::UnregisterPowerSettingNotification_
 #define RegisterSuspendResumeNotification falso::RegisterSuspendResumeNotification_
@@ -799,6 +936,10 @@ extern "C" BOOLEAN WINAPI GetUserNameExW_(int, LPWSTR b, PULONG n) {
 #define CreateProcessW falso::CreateProcessW_
 #define SendMessageTimeoutW falso::SendMessageTimeoutW_
 #define OpenClipboard falso::OpenClipboard_
+#define CloseClipboard falso::CloseClipboard_
+#define EmptyClipboard falso::EmptyClipboard_
+#define SetClipboardData falso::SetClipboardData_
+#define GetClipboardData falso::GetClipboardData_
 #define D3D11CreateDevice falso::D3D11CreateDevice_
 #define DwmRegisterThumbnail falso::DwmRegisterThumbnail_
 #define DwmQueryThumbnailSourceSize falso::DwmQueryThumbnailSourceSize_

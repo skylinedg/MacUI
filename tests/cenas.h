@@ -728,6 +728,23 @@ inline void Todas() {
 
     Central(L"central", PAGE_MAIN, B_CONTROL);
     Central(L"central_wifi", PAGE_WIFI, B_NET);
+    {  // a senha de uma rede nova: sendo digitada e recusada
+        ToggleControl(PAGE_WIFI, B_NET);
+        AskKey(Y.nets[3]);
+        auto foto = [](PCWSTR nome) {
+            g_key.blink = true;
+            Q.p.Paint();
+            ambiente::Esperar(30);
+            Fotografar(nome, {Area(Q.p), {Q.p.x, 0, Q.p.x + 1, 1}});
+        };
+        for (PCWSTR c = L"exemplo1234"; *c; c++)
+            SendMessageW(Q.p.win.hwnd, WM_CHAR, *c, 0);
+        foto(L"central_wifi_senha");
+        g_key.key.Clear();
+        g_key.state = KeyAsk::REFUSED;
+        foto(L"central_wifi_senha_errada");
+        FecharTudo();
+    }
     Central(L"central_bluetooth", PAGE_BLUETOOTH, B_BT);
     Central(L"central_som", PAGE_SOUND, B_VOLUME);
     {  // mais apps do que cabem: a lista rola

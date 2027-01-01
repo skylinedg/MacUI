@@ -140,7 +140,7 @@ inline SysState Sistema() {
     y.nets = {{L"Casa", L"Casa", 4, true, true},
               {Tr(L"Escritório", L"Office"), Tr(L"Escritório", L"Office"), 3, true, false},
               {Tr(L"Visitantes", L"Guests"), L"", 3, false, false},
-              {Tr(L"Vizinho 5G", L"Neighbor 5G"), L"", 2, true, false},
+              {Tr(L"Vizinho 5G", L"Neighbor 5G"), L"", 2, true, false, AUTH_WPA2},
               {Tr(L"Cafeteria", L"Coffee Shop"), L"", 1, true, false}};
     y.bt = y.btOn = true;
     y.devices = {{Tr(L"Fones de Ouvido", L"Headphones"), true, 82, DeviceGlyph(false, 4, 6, L"")},
