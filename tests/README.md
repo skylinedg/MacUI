@@ -20,6 +20,26 @@ roda só os casos.
 Para rodar só uma parte: `testar.ps1 -So casos` (ou `imagens`, `uso`). Com
 `-Arquiteturas 32` roda só em 32 bits, que é como a interface roda de verdade.
 
+## O código em partes
+
+O Windhawk exige um arquivo só, então o `macui.wh.cpp` continua no repositório (é ele que o
+instalador baixa e que os testes compilam), mas é gerado a partir das partes de `src/`:
+
+```
+powershell -ExecutionPolicy Bypass -File src\juntar.ps1
+```
+
+- Edite a parte, junte e teste. Não edite o `macui.wh.cpp`.
+- A ordem é a do número no nome (`NNN_nome.cpp`); para uma parte nova, basta um número livre no
+  lugar certo. Entre duas partes sai uma linha em branco. As partes não compilam sozinhas.
+- `juntar.ps1 -Conferir` diz, sem mudar nada, se o arquivo corresponde às partes e onde está a
+  primeira diferença. O `testar.ps1` e o `verificar.ps1` (no GitHub também) fazem essa
+  conferência e falham se não corresponder, ou se houver em `src/` um arquivo que não é parte
+  (como as cópias "Name clash" do disco sincronizado).
+- `000` é o cabeçalho do Windhawk (metadados, leia-me e opções); `0xx`, o código comum; `1xx` a
+  `6xx`, a interface (barra, Dock, painéis, ilha, Iniciar); `7xx` e `8xx`, o que roda dentro dos
+  apps (painéis do Windows, janelas, menus e Explorador); `900`, a entrada do mod.
+
 ## Quando uma imagem muda
 
 O relato diz a imagem, quantos pontos mudaram e a região. A pasta `diferencas*` traz a

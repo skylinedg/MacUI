@@ -1,4 +1,4 @@
-﻿# Confere o MacUI antes de publicar: versões, hash e compilação.
+﻿# Confere o MacUI antes de publicar: partes, versões, hash e compilação.
 #
 #   powershell -ExecutionPolicy Bypass -File tests\verificar.ps1
 #
@@ -110,6 +110,10 @@ try {
     $held.Close()
     Remove-Item -LiteralPath $fake -Recurse -Force -ErrorAction SilentlyContinue
 }
+
+Write-Host 'Partes'
+& "$root\src\juntar.ps1" -Conferir
+Confirm-That ($LASTEXITCODE -eq 0) 'macui.wh.cpp corresponde às partes de src\' 'Rode src\juntar.ps1 e confira o git diff.'
 
 Write-Host 'Versão'
 $source = [IO.File]::ReadAllText("$root\macui.wh.cpp")

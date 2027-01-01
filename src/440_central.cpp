@@ -1,0 +1,740 @@
+////////////////////////////////////////////////////////////////////////////////
+// Central de Controle e os painéis dos indicadores da barra
+
+struct Control {
+    Panel p;
+    int page = PAGE_MAIN, from = -1;
+    bool sub = false;  // página aberta a partir da principal
+    HHOOK mouse{};
+    int closedFrom = -1;
+    ULONGLONG closedAt = 0;
+    int month = 0;  // deslocamento em relação ao mês atual
+} Q;
+
+Panel g_osd, g_alert;
+
+// O ponto único por onde passam as mudanças do sistema: redesenha o que as mostra.
+static void Publish(unsigned news) {
+    if (!news)
+        return;
+    PaintBar();
+    IslandNews(news);
+    if (news & NEWS_DAY)
+        PaintWidgets();
+    if (!Q.p.Open())
+        return;
+    unsigned shown = Q.page == PAGE_CALENDAR || Q.page == PAGE_WEATHER ? NEWS_DAY
+                     : Q.page == PAGE_BATTERY ? NEWS_POWER
+                     : Q.page == PAGE_MAIN || Q.page == PAGE_SOUND ? NEWS_VOLUME
+                                                                   : 0;
+    if (news & shown && !Q.p.dragging)  // durante um arraste, o painel já se redesenha
+        Q.p.Paint();
+    if (news & NEWS_OUTPUT && Q.page == PAGE_SOUND)
+        RefreshSystem(false);
+    if (news & NEWS_BLUETOOTH)
+        RequestParts(PageParts(Q.page) & (1 << PART_BT | 1 << PART_DEVICES));
+}
+
+static void RequestParts(unsigned parts) {
+    for (int p = 0; p < PART_COUNT; p++)
+        if (parts >> p & 1)
+            Request(p);
+}
+
+static void RefreshSystem(bool scan) {
+    if (scan)
+        g_scan = true;
+    RequestParts(PageParts(Q.page));
+}
+
+static void OnCommandDone(unsigned parts) {
+    Edited(parts);
+    if (!Q.p.Open())
+        return;
+    if (parts & 1 << PART_MEDIA)  // o app demora um instante para informar o estado novo
+        Job(LANE_MEDIA, [] { Sleep(250); });
+    RequestParts(parts & PageParts(Q.page));
+}
+
+static int ControlFrom() { return Q.p.Open() ? Q.from : -1; }
+
+static void CloseControl() {
+    if (!Q.p.Open())
+        return;
+    if (Q.mouse)
+        UnhookWindowsHookEx(Q.mouse);
+    Q.mouse = nullptr;
+    Q.closedFrom = Q.from;
+    Q.closedAt = GetTickCount64();
+    KillTimer(g_ctl, TIMER_SYS);
+    Q.p.Close();
+    Q.from = -1;
+    PaintBar();
+    UpdateWidgetVisibility();
+}
+
+static LRESULT CALLBACK ControlMouseHook(int code, WPARAM w, LPARAM l) {
+    if (code == HC_ACTION && (w == WM_LBUTTONDOWN || w == WM_RBUTTONDOWN || w == WM_MBUTTONDOWN) && Q.p.Open()) {
+        POINT pt = ((MSLLHOOKSTRUCT*)l)->pt;
+        RECT b = Q.p.Bounds();
+        bool icon = false;  // o ícone que abriu o painel cuida do próprio clique
+        if (B.win.hwnd && WindowFromPoint(pt) == B.win.hwnd)
+            for (int i : {B_NET, B_BT, B_BATTERY, B_VOLUME, B_CONTROL, B_CLOCK})
+                icon |= Inside(B.hit[i], (pt.x - g_mon.left) / g_scale, 1);
+        icon |= Q.from == FROM_WEATHER && W1.hwnd && WindowFromPoint(pt) == W1.hwnd;  // o widget também
+        if (!PtInRect(&b, pt) && !icon && !(P.win.hwnd && PtInRect(&P.rc, pt)))
+            RunLater(CloseControl);
+    }
+    return CallNextHookEx(nullptr, code, w, l);
+}
+
+static int DaysIn(int y, int m) {
+    static const int d[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    return d[m - 1] + (m == 2 && ((y % 4 == 0 && y % 100) || y % 400 == 0));
+}
+
+static SIZE_T Rows(size_t n, size_t max) { return std::min(n, max); }
+
+static D2D1_SIZE_F WeatherSize();
+
+static D2D1_SIZE_F PageSize() {
+    switch (Q.page) {
+        case PAGE_WIFI: {
+            size_t n = Y.wifiOn ? std::max<size_t>(1, Rows(Y.nets.size(), 9)) : 1;
+            return {296, 56 + 26 + n * 36.f + 52};
+        }
+        case PAGE_BLUETOOTH: {
+            size_t n = Y.btOn ? std::max<size_t>(1, Y.devices.size()) : 1;
+            return {296, 56 + 26 + n * 36.f + 52};
+        }
+        case PAGE_SOUND:
+            return {296, 56 + 38 + 26 + std::max<size_t>(1, Y.outs.size()) * 36.f + 52};
+        case PAGE_BATTERY:
+            return {296, 56 + 92 + 52};
+        case PAGE_CALENDAR:
+            return {296, 372};
+        case PAGE_WEATHER:
+            return WeatherSize();
+    }
+    return {332, Y.bright >= 0 ? 464.f : 392.f};
+}
+
+static void PlaceControl() {
+    auto s = PageSize();
+    float x = Q.from >= 0 && B.win.hwnd ? (B.hit[Q.from].left + B.hit[Q.from].right) / 2 : (g_mon.right - g_mon.left) / g_scale;
+    x = std::min(x - s.width / 2, (g_mon.right - g_mon.left) / g_scale - s.width - 10);
+    int px = g_mon.left + (int)(x * g_scale), py = g_mon.top + (int)(((B.win.hwnd ? S.barHeight : 0) + 8) * g_scale);
+    if (Q.from == FROM_WEATHER) {  // ao lado do widget, alinhado ao topo dele
+        px = g_mon.right - (int)((kWidget + 18) * g_scale) - (int)((s.width + 10) * g_scale);
+        py = g_mon.top + (int)((S.barHeight + 20) * g_scale);
+    }
+    if (Q.p.Open() && (Q.p.w != s.width || Q.p.h != s.height || Q.p.x != px))
+        Q.p.Place(s.width, s.height, px, py);
+    else if (!Q.p.Open())
+        Q.p.Show(s.width, s.height, px, py, false);
+    UpdateWidgetVisibility();
+}
+
+// Enquanto o painel está aberto, relê o que a página mostra. A de bateria só se redesenha.
+static void ArmPanelTimer() {
+    if (PageParts(Q.page) || Q.page == PAGE_BATTERY)
+        SetTimer(g_ctl, TIMER_SYS, 2500, nullptr);
+    else
+        KillTimer(g_ctl, TIMER_SYS);
+}
+
+static void GoPage(int page) {
+    Q.sub = page != PAGE_MAIN;
+    Q.page = page;
+    PlaceControl();
+    Q.p.Paint();
+    ArmPanelTimer();
+    RefreshSystem(page == PAGE_WIFI);
+}
+
+// Leva para `to` só os campos de um assunto.
+static void CopyPart(int part, SysState& from, SysState& to) {
+    switch (part) {
+        case PART_WIFI:
+            to.wifi = from.wifi;
+            to.wifiOn = from.wifiOn;
+            to.ssid = std::move(from.ssid);
+            break;
+        case PART_NETWORKS:
+            to.nets = std::move(from.nets);
+            to.wifiDenied = from.wifiDenied;
+            break;
+        case PART_BT:
+            to.bt = from.bt;
+            to.btOn = from.btOn;
+            break;
+        case PART_DEVICES:
+            to.devices = std::move(from.devices);
+            break;
+        case PART_AIR:
+            to.air = from.air;
+            break;
+        case PART_QUIET:
+            to.quietOk = from.quietOk;
+            to.quiet = from.quiet;
+            break;
+        case PART_BRIGHT:
+            to.bright = from.bright;
+            break;
+        case PART_SOUND:
+            to.outs = std::move(from.outs);
+            break;
+        case PART_MEDIA:
+            to.media = from.media;
+            to.playing = from.playing;
+            to.session = from.session;
+            to.source = std::move(from.source);
+            to.title = std::move(from.title);
+            to.artist = std::move(from.artist);
+            to.art = std::move(from.art);
+            break;
+    }
+    to.read |= 1u << part;
+}
+
+static void OnSystemState() {
+    std::vector<Reading> ready;
+    {
+        std::lock_guard l(g_sysLock);
+        ready.swap(g_readings);
+    }
+    bool changed = false;  // vários recados podem chegar para um mesmo lote de leituras
+    for (auto& r : ready) {
+        if (r.seen != g_edits[r.part] + 1)
+            continue;  // pedida antes da última mudança: não pode desfazê-la
+        // Durante um arraste, o brilho mostrado é o do cursor; depois, o Windows ainda
+        // demora um pouco a informar o valor novo.
+        if (r.part == PART_BRIGHT && (Q.p.dragging || r.at < g_brightAt + 1500))
+            continue;
+        CopyPart(r.part, r.state, Y);
+        changed = true;
+    }
+    if (changed && Q.p.Open()) {
+        PlaceControl();
+        Q.p.Paint();
+    }
+}
+
+static void Tile(Canvas& c, Rect r, bool hot = false, float rad = 15) {
+    c.Fill({r.left, r.top + 1, r.right, r.bottom + 1}, rad, C(0x000000, T.dark ? .10f : .05f));
+    c.Fill(r, rad, hot ? T.tileHot : T.tile);
+}
+
+static void RoundIcon(Canvas& c, float cx, float cy, float rad, PCWSTR glyph, bool on, UINT32 color = kAccent) {
+    c.Dot(cx, cy, rad, on ? C(color) : T.off);
+    c.Icon(glyph, {cx - rad, cy - rad, cx + rad, cy + rad}, rad * 1.02f, on ? C(0xFFFFFF) : T.text);
+}
+
+static void Switch(Canvas& c, Rect r, bool on) {
+    float h = r.bottom - r.top, rad = h / 2;
+    c.Fill(r, rad, on ? C(kAccent) : T.dark ? C(0xFFFFFF, .22f) : C(0x10131A, .16f));
+    float x = on ? r.right - rad : r.left + rad;
+    c.Dot(x, r.top + rad + .7f, rad - 1.6f, C(0x000000, .14f));
+    c.Dot(x, r.top + rad, rad - 2, C(0xFFFFFF));
+}
+
+static void Slider(Canvas& c, Panel& p, Rect r, float v, PCWSTR glyph, std::function<void(float)> set) {
+    float h = r.bottom - r.top, rad = h / 2, knob = r.left + rad + (r.right - r.left - h) * std::clamp(v, 0.f, 1.f);
+    c.Fill(r, rad, T.dark ? C(0xFFFFFF, .13f) : C(0x10131A, .10f));
+    c.Fill({r.left, r.top, knob + rad, r.bottom}, rad, C(0xFFFFFF, T.dark ? .92f : 1));
+    c.Dot(knob, r.top + rad + .8f, rad, C(0x000000, .10f));
+    c.Dot(knob, r.top + rad, rad - .5f, C(0xFFFFFF));
+    c.Stroke({knob - rad + .5f, r.top + .5f, knob + rad - .5f, r.bottom - .5f}, rad, C(0x000000, .10f), .8f);
+    c.Icon(glyph, {r.left + 3, r.top, r.left + 23, r.bottom}, 12.5f, C(0x3A3F48));
+    // A área útil desconta as metades do botão, para o cursor ficar sobre ele.
+    p.Add({r.left + rad, r.top - 5, r.right - rad, r.bottom + 5}, nullptr, set);
+    p.Add({r.left, r.top - 5, r.left + rad, r.bottom + 5}, [set] { set(0); Q.p.Paint(); });
+    p.Add({r.right - rad, r.top - 5, r.right, r.bottom + 5}, [set] { set(1); Q.p.Paint(); });
+}
+
+static PCWSTR VolumeGlyph() {
+    return B.volume < 0 || B.muted ? L"\uE74F" : B.volume == 0 ? L"\uE992" : B.volume < 34 ? L"\uE993" : B.volume < 67 ? L"\uE994" : L"\uE995";
+}
+
+static void DragBrightness(float v) {
+    int to = std::max(1, (int)(v * 100 + .5f));
+    g_brightAt = GetTickCount64();
+    if (to == Y.bright)
+        return;
+    Y.bright = to;
+    {
+        std::lock_guard l(g_brightLock);
+        g_brightTarget = to;
+    }
+    g_brightReady.notify_one();
+}
+
+static void ToggleWifi() {
+    Y.wifiOn = !Y.wifiOn;
+    Command(LANE_WIFI, 1 << PART_WIFI | 1 << PART_NETWORKS, [on = Y.wifiOn] {
+        g_calls.setWifi(on);
+        Sleep(on ? 1200 : 200);
+    });
+    OnToggle();
+}
+
+static void ToggleBluetooth() {
+    Y.btOn = !Y.btOn;
+    Command(LANE_BT, 1 << PART_BT | 1 << PART_DEVICES, [on = Y.btOn] { g_calls.setBluetooth(on); });
+    OnToggle();
+}
+
+static void ToggleAirplane() {
+    Y.air = !Y.air;
+    constexpr unsigned parts = 1 << PART_AIR | 1 << PART_WIFI | 1 << PART_NETWORKS | 1 << PART_BT | 1 << PART_DEVICES;
+    Command(LANE_RADIO, parts, [air = Y.air] {
+        com_ptr<IRadioManager_> m;
+        if (SUCCEEDED(CoCreateInstance(kRadioManager, nullptr, CLSCTX_ALL, __uuidof(IRadioManager_), m.put_void())))
+            m->SetSystemRadioState(!air);
+        Sleep(700);
+    });
+    OnToggle();
+}
+
+static void MediaCommand(int what) {
+    Command(LANE_COMMAND, 1 << PART_MEDIA, [what] { g_calls.media(what); });
+}
+
+// Mostra na hora o que a pessoa pediu; a confirmação vem com a leitura seguinte.
+static void OnToggle() {
+    PlaceControl();
+    Q.p.Paint();
+}
+
+static void PaintMain(Canvas& c) {
+    Panel& p = Q.p;
+    const float W = p.w, pad = 13, gap = 10, half = (W - pad * 2 - gap) / 2;
+    float y = pad;
+    // Conexões
+    Rect net{pad, y, pad + half, y + 150};
+    Tile(c, net);
+    struct {
+        PCWSTR name, glyph;
+        std::wstring sub;
+        bool on;
+        std::function<void()> toggle, open;
+    } rows[] = {
+        {L"Wi-Fi", L"\uE701", !Y.wifi ? Tr(L"Indisponível", L"Unavailable") : !Y.wifiOn ? Tr(L"Desativado", L"Off") : Y.ssid.empty() ? Tr(L"Não conectado", L"Not Connected") : Y.ssid, Y.wifiOn, ToggleWifi, [] { GoPage(PAGE_WIFI); }},
+        {L"Bluetooth", L"\uE702", !Y.bt ? Tr(L"Indisponível", L"Unavailable") : Y.btOn ? Tr(L"Ativado", L"On") : Tr(L"Desativado", L"Off"), Y.btOn, ToggleBluetooth, [] { GoPage(PAGE_BLUETOOTH); }},
+        {Tr(L"Modo Avião", L"Airplane Mode"), L"\uE709", Y.air ? Tr(L"Ativado", L"On") : Tr(L"Desativado", L"Off"), Y.air, ToggleAirplane, ToggleAirplane},
+    };
+    for (int i = 0; i < 3; i++) {
+        auto& r = rows[i];
+        float cy = net.top + 28 + i * 47.f;
+        Rect text{net.left + 46, cy - 20, net.right - 4, cy + 20};
+        if (p.Hover(text))
+            c.Fill({text.left - 3, text.top + 2, text.right, text.bottom - 2}, 9, T.hover);
+        RoundIcon(c, net.left + 27, cy, 15, r.glyph, r.on, i == 2 ? 0xFF9F0A : kAccent);
+        c.Text(r.name, {text.left + 2, cy - 17, text.right - 4, cy}, 13, T.text, 600);
+        c.Text(r.sub, {text.left + 2, cy - 1, text.right - 4, cy + 15}, 11, T.dim);
+        p.Add(text, r.open);
+        p.Add({net.left + 10, cy - 17, net.left + 44, cy + 17}, r.toggle);
+    }
+    // Não perturbe, modo escuro e captura
+    float x2 = net.right + gap;
+    Rect dnd{x2, y, W - pad, y + 70};
+    Tile(c, dnd, p.Hover(dnd));
+    RoundIcon(c, dnd.left + 28, dnd.top + 35, 15, L"\uE708", Y.quiet, 0x5E5CE6);
+    c.Wrap(Tr(L"Não Perturbe", L"Do Not Disturb"), {dnd.left + 52, dnd.top + (Y.quietOk ? 19.f : 19.f), dnd.right - 6, dnd.bottom}, 13, T.text, 600, false);
+    c.Text(Y.quiet ? Tr(L"Ativado", L"On") : Tr(L"Desativado", L"Off"), {dnd.left + 52, dnd.top + 36, dnd.right - 6, dnd.top + 53}, 11, T.dim);
+    p.Add(dnd, [] {
+        if (!Y.quietOk) {
+            Open(L"ms-settings:quiethours");
+            return;
+        }
+        Y.quiet = !Y.quiet;
+        Command(LANE_RADIO, 1 << PART_QUIET, [on = Y.quiet] { SetQuiet(on); });
+        OnToggle();
+    });
+    float sq = (half - gap) / 2;
+    auto small = [&](Rect r, PCWSTR glyph, PCWSTR a, PCWSTR b, bool on, std::function<void()> f) {
+        Tile(c, r, p.Hover(r));
+        float cx = (r.left + r.right) / 2;
+        if (on)
+            c.Dot(cx, r.top + 22, 14, C(kAccent));
+        c.Icon(glyph, {r.left, r.top + 8, r.right, r.top + 36}, 17, on ? C(0xFFFFFF) : T.text);
+        c.Center(a, {r.left, r.top + (b ? 38.f : 43.f), r.right, r.top + (b ? 52.f : 57.f)}, 10.5f, T.text, 500);
+        if (b)
+            c.Center(b, {r.left, r.top + 50, r.right, r.top + 64}, 10.5f, T.text, 500);
+        p.Add(r, f);
+    };
+    small({x2, y + 80, x2 + sq, y + 150}, L"\uE793", Tr(L"Modo", L"Dark"), Tr(L"Escuro", L"Mode"), T.dark, [] {
+        ToggleDark();
+    });
+    small({x2 + sq + gap, y + 80, W - pad, y + 150}, L"\uE722", Tr(L"Captura", L"Screen"), Tr(L"de Tela", L"Capture"), false, [] {
+        CloseControl();
+        std::thread([] { Sleep(200); SendChord({VK_LWIN, VK_SHIFT, 'S'}); }).detach();
+    });
+    y += 150 + gap;
+    // Brilho e som
+    if (Y.bright >= 0) {
+        Rect r{pad, y, W - pad, y + 62};
+        Tile(c, r);
+        c.Text(Tr(L"Tela", L"Display"), {r.left + 14, r.top + 7, r.right, r.top + 25}, 13, T.text, 600);
+        Slider(c, p, {r.left + 12, r.top + 29, r.right - 12, r.top + 51}, Y.bright / 100.f, L"\uE706", DragBrightness);
+        y += 62 + gap;
+    }
+    Rect snd{pad, y, W - pad, y + 62};
+    Tile(c, snd);
+    c.Text(Tr(L"Som", L"Sound"), {snd.left + 14, snd.top + 7, snd.right, snd.top + 25}, 13, T.text, 600);
+    Slider(c, p, {snd.left + 12, snd.top + 29, snd.right - 46, snd.top + 51}, B.muted ? 0 : std::max(0, B.volume) / 100.f, VolumeGlyph(), SetVolume);
+    Rect out{snd.right - 38, snd.top + 27, snd.right - 12, snd.top + 53};
+    c.Dot((out.left + out.right) / 2, (out.top + out.bottom) / 2, 13, p.Hover(out) ? T.hover : T.off);
+    c.Icon(L"\uE7F5", out, 13, T.text);
+    p.Add(out, [] { GoPage(PAGE_SOUND); });
+    y += 62 + gap;
+    // Mídia
+    Rect med{pad, y, W - pad, y + 66};
+    Tile(c, med);
+    Rect art{med.left + 11, med.top + 11, med.left + 55, med.top + 55};
+    if (Y.media && Y.art)
+        c.Clip(art, 7, [&] { DrawBitmap(c, *Y.art, art, true); });
+    else {
+        c.Fill(art, 7, T.off);
+        c.Icon(L"\uE8D6", art, 20, T.dim);
+    }
+    if (Y.media) {
+        c.Text(Y.title, {art.right + 11, med.top + 15, med.right - 100, med.top + 33}, 13, T.text, 600);
+        c.Text(Y.artist, {art.right + 11, med.top + 32, med.right - 100, med.top + 50}, 11.5f, T.dim);
+        const PCWSTR g[] = {L"\uEB9E", Y.playing ? L"\uE769" : L"\uE768", L"\uEB9D"};
+        for (int i = 0; i < 3; i++) {
+            Rect b{med.right - 98 + i * 30.f, med.top + 18, med.right - 68 + i * 30.f, med.top + 48};
+            if (p.Hover(b))
+                c.Fill(b, 8, T.hover);
+            c.Icon(g[i], b, i == 1 ? 18.f : 15.f, T.text);
+            p.Add(b, [i] { MediaCommand(i); });
+        }
+    } else {
+        c.Text(Tr(L"Nada em Reprodução", L"Nothing Playing"), {art.right + 11, med.top, med.right - 10, med.bottom}, 13, T.dim, 500);
+    }
+    y += 66 + gap;
+    // Atalhos
+    float w4 = (W - pad * 2 - gap * 3) / 4;
+    const struct {
+        PCWSTR glyph, name;
+        void (*act)();
+    } links[] = {
+        {L"\uEBC6", Tr(L"Projetar", L"Project"), [] { SendChord({VK_LWIN, 'P'}); }},
+        {L"\uEC15", Tr(L"Transmitir", L"Cast"), [] { SendChord({VK_LWIN, 'K'}); }},
+        {L"\uE776", Tr(L"Acesso", L"Access"), [] { Open(L"ms-settings:easeofaccess"); }},
+        {L"\uE713", Tr(L"Ajustes", L"Settings"), [] { Open(L"ms-settings:"); }},
+    };
+    for (int i = 0; i < 4; i++) {
+        Rect r{pad + i * (w4 + gap), y, pad + i * (w4 + gap) + w4, y + 58};
+        Tile(c, r, p.Hover(r));
+        c.Icon(links[i].glyph, {r.left, r.top + 8, r.right, r.top + 34}, 17, T.text);
+        c.Center(links[i].name, {r.left, r.top + 35, r.right, r.top + 51}, 10.5f, T.text, 500);
+        p.Add(r, [f = links[i].act] {
+            CloseControl();
+            f();
+        });
+    }
+}
+
+// Cabeçalho das páginas internas. Devolve a altura ocupada.
+static void PageHead(Canvas& c, const std::wstring& title, int state, std::function<void()> toggle) {
+    Panel& p = Q.p;
+    float x = 16;
+    if (Q.sub) {
+        Rect b{10, 14, 38, 42};
+        if (p.Hover(b))
+            c.Fill(b, 8, T.hover);
+        c.Icon(L"\uE76B", b, 13, T.text);
+        p.Add(b, [] { GoPage(PAGE_MAIN); });
+        x = 44;
+    }
+    c.Text(title, {x, 14, p.w - 70, 42}, 15, T.text, 700);
+    if (state >= 0) {
+        Rect s{p.w - 54, 17, p.w - 14, 40};
+        Switch(c, s, state);
+        p.Add(s, toggle);
+    }
+    c.HLine(14, p.w - 14, 53, T.line);
+}
+
+static void PageLink(Canvas& c, PCWSTR text, PCWSTR target) {
+    Panel& p = Q.p;
+    c.HLine(14, p.w - 14, p.h - 45, T.line);
+    Rect r{8, p.h - 39, p.w - 8, p.h - 8};
+    if (p.Hover(r))
+        c.Fill(r, 9, C(kAccent));
+    c.Text(text, {18, r.top, r.right - 8, r.bottom}, 13, p.Hover(r) ? C(0xFFFFFF) : T.text);
+    p.Add(r, [t = std::wstring(target)] {
+        CloseControl();
+        Open(t);
+    });
+}
+
+static Rect PageRow(Canvas& c, float y, PCWSTR glyph, bool on, const std::wstring& name, std::function<void()> act, float right = 54) {
+    Panel& p = Q.p;
+    Rect r{8, y, p.w - 8, y + 34};
+    if (act && p.Hover(r))
+        c.Fill(r, 9, T.hover);
+    RoundIcon(c, 28, y + 17, 12.5f, glyph, on);
+    c.Text(name, {49, y, p.w - 8 - right, y + 34}, 13, T.text, on ? 600 : 400);
+    if (act)
+        p.Add(r, act);
+    return r;
+}
+
+static void PaintWifi(Canvas& c) {
+    PageHead(c, L"Wi-Fi", Y.wifi ? Y.wifiOn : -1, ToggleWifi);
+    float y = 60;
+    c.Text(Tr(L"Redes", L"Networks"), {16, y, 200, y + 20}, 11.5f, T.dim, 600);
+    y += 23;
+    if (!Y.wifiOn || Y.nets.empty()) {
+        c.Text(!Y.wifi ? Tr(L"Nenhum adaptador Wi-Fi", L"No Wi-Fi adapter") : !Y.wifiOn ? Tr(L"O Wi-Fi está desativado", L"Wi-Fi is off") : Y.wifiDenied ? Tr(L"Ative a localização para ver as redes", L"Turn on location to see networks") : Tr(L"Buscando redes…", L"Looking for networks…"), {16, y, Q.p.w - 16, y + 34}, 13, T.dim);
+    } else {
+        const PCWSTR g[] = {L"\uE872", L"\uE872", L"\uE873", L"\uE874", L"\uE701"};
+        auto faint = T.text;
+        faint.a = .28f;
+        for (size_t i = 0; i < Rows(Y.nets.size(), 9); i++, y += 36) {
+            auto& n = Y.nets[i];
+            Rect r = PageRow(c, y, g[n.bars], n.connected, n.ssid, [n] {
+                if (!n.connected)
+                    Join(n);
+                CloseControl();
+            });
+            if (n.bars < 4)  // o sinal que falta aparece apagado
+                c.Icon(L"\uE701", {15.5f, r.top + 4.5f, 40.5f, r.top + 29.5f}, 12.75f, n.connected ? C(0xFFFFFF, .4f) : faint);
+            if (n.secure)
+                c.Icon(L"\uE72E", {r.right - 34, r.top, r.right - 10, r.bottom}, 11.5f, T.dim);
+        }
+    }
+    PageLink(c, Tr(L"Ajustes de Rede…", L"Network Settings…"), L"ms-settings:network-wifi");
+}
+
+// Anel com a carga: verde, ou vermelho quando está acabando.
+static void BatteryRing(Canvas& c, float x, float y, int level) {
+    auto col = level <= 20 ? C(0xFF3B30) : T.dark ? C(0x30D158) : C(0x34C759), track = col;
+    track.a = .24f;
+    c.Arc(x, y, 9.5f, 1, track, 3.4f);
+    c.Arc(x, y, 9.5f, std::max(level, 2) / 100.f, col, 3.4f);
+}
+
+static void PaintBluetooth(Canvas& c) {
+    PageHead(c, L"Bluetooth", Y.bt ? Y.btOn : -1, ToggleBluetooth);
+    float y = 60;
+    c.Text(Tr(L"Dispositivos", L"Devices"), {16, y, 200, y + 20}, 11.5f, T.dim, 600);
+    y += 23;
+    if (!Y.btOn || Y.devices.empty())
+        c.Text(Y.bt && Y.btOn ? Y.read & 1 << PART_DEVICES ? Tr(L"Nenhum dispositivo emparelhado", L"No paired devices") : Tr(L"Buscando dispositivos…", L"Looking for devices…")
+               : Y.bt ? Tr(L"O Bluetooth está desativado", L"Bluetooth is off") : Tr(L"Nenhum adaptador Bluetooth", L"No Bluetooth adapter"),
+               {16, y, Q.p.w - 16, y + 34}, 13, T.dim);
+    else
+        for (auto& d : Y.devices) {
+            float right = d.battery >= 0 ? 74.f : d.on ? 76.f : 14.f;
+            Rect r = PageRow(c, y, d.glyph, d.on, d.name, [] {
+                CloseControl();
+                Open(L"ms-settings:bluetooth");
+            }, right);
+            if (d.battery >= 0) {
+                BatteryRing(c, r.right - 20, (r.top + r.bottom) / 2, d.battery);
+                c.Right(std::to_wstring(d.battery) + L"%", {r.left, r.top, r.right - 38, r.bottom}, 12, d.battery <= 20 ? C(0xFF3B30) : T.dim, 600);
+            } else if (d.on) {
+                c.Right(Tr(L"Conectado", L"Connected"), {r.left, r.top, r.right - 10, r.bottom}, 11, T.dim);
+            }
+            y += 36;
+        }
+    PageLink(c, Tr(L"Ajustes de Bluetooth…", L"Bluetooth Settings…"), L"ms-settings:bluetooth");
+}
+
+static void PaintSound(Canvas& c) {
+    PageHead(c, Tr(L"Som", L"Sound"), -1, nullptr);
+    Slider(c, Q.p, {16, 66, Q.p.w - 16, 88}, B.muted ? 0 : std::max(0, B.volume) / 100.f, VolumeGlyph(), SetVolume);
+    float y = 98;
+    c.Text(Tr(L"Saída", L"Output"), {16, y, 200, y + 20}, 11.5f, T.dim, 600);
+    y += 23;
+    if (Y.outs.empty())
+        c.Text(Tr(L"Nenhuma saída de áudio", L"No audio output"), {16, y, Q.p.w - 16, y + 34}, 13, T.dim);
+    for (auto& o : Y.outs) {
+        PageRow(c, y, L"\uE7F5", o.current, o.name, [id = o.id] {
+            for (auto& i : Y.outs)
+                i.current = i.id == id;
+            Command(LANE_SOUND, 1 << PART_SOUND, [id] {
+                com_ptr<IPolicyConfig_> pc;
+                if (SUCCEEDED(CoCreateInstance(kPolicyConfig, nullptr, CLSCTX_ALL, __uuidof(IPolicyConfig_), pc.put_void())))
+                    for (ERole r : {eConsole, eMultimedia, eCommunications})
+                        pc->SetDefaultEndpoint(id.c_str(), r);
+            });
+            OnToggle();
+        });
+        y += 36;
+    }
+    PageLink(c, Tr(L"Ajustes de Som…", L"Sound Settings…"), L"ms-settings:sound");
+}
+
+static void PaintBattery(Canvas& c) {
+    SYSTEM_POWER_STATUS ps{};
+    GetSystemPowerStatus(&ps);
+    PageHead(c, Tr(L"Bateria", L"Battery"), -1, nullptr);
+    c.Right(B.battery >= 0 ? std::to_wstring(B.battery) + L"%" : L"—", {0, 14, Q.p.w - 16, 42}, 14, T.dim, 600);
+    Rect bar{16, 68, Q.p.w - 16, 78};
+    c.Fill(bar, 5, T.off);
+    float w = (bar.right - bar.left) * std::max(0, B.battery) / 100;
+    c.Fill({bar.left, bar.top, bar.left + std::max(10.f, w), bar.bottom}, 5, B.battery <= 20 && !B.charging ? C(0xFF3B30) : C(0x34C759));
+    c.Text(std::wstring(Tr(L"Fonte de alimentação: ", L"Power source: ")) + (B.charging ? Tr(L"Adaptador", L"Power Adapter") : Tr(L"Bateria", L"Battery")), {16, 86, Q.p.w - 12, 108}, 13, T.text);
+    std::wstring t = B.charging ? (B.battery >= 99 ? Tr(L"Totalmente carregada", L"Fully charged") : ps.BatteryFlag & 8 ? Tr(L"Carregando", L"Charging") : Tr(L"Conectada, sem carregar", L"Plugged in, not charging")) : Tr(L"Calculando o tempo restante…", L"Calculating time remaining…");
+    if (!B.charging && ps.BatteryLifeTime != (DWORD)-1)
+        t = Tr(L"Restam ", L"") + std::to_wstring(ps.BatteryLifeTime / 3600) + L" h " + std::to_wstring(ps.BatteryLifeTime / 60 % 60) + Tr(L" min", L" min remaining");
+    c.Text(t, {16, 107, Q.p.w - 12, 128}, 12, T.dim);
+    PageLink(c, Tr(L"Ajustes de Bateria…", L"Battery Settings…"), L"ms-settings:batterysaver");
+}
+
+
+
+static D2D1_SIZE_F WeatherSize() {
+    Weather v;
+    {
+        std::lock_guard l(g_weatherLock);
+        v = g_weather;
+    }
+    size_t n = NextDays(v).size();
+    return {332, !v.ok ? 134.f : 152 + n * 32.f};
+}
+
+static void PaintWeather(Canvas& c) {
+    Panel& p = Q.p;
+    Weather v;
+    {
+        std::lock_guard l(g_weatherLock);
+        v = g_weather;
+    }
+    std::wstring name = !v.city.empty() ? v.city : !S.city.empty() ? S.city : Tr(L"Clima", L"Weather");
+    c.Text(name, {18, 12, p.w - 18, 36}, 15, T.text, 700);
+    if (!v.ok) {
+        c.Text(Tr(L"Sem previsão no momento", L"No forecast right now"), {18, 44, p.w - 18, 68}, 13, T.dim);
+    } else {
+        const auto days = NextDays(v);
+        SYSTEMTIME now;
+        GetLocalTime(&now);
+        c.Text(Degrees(v.temp), {17, 38, 120, 90}, 40, T.text, 300);
+        DrawWeatherIcon(c, p.w - 40, 42, v.code, v.day, !T.dark);
+        c.Right(WeatherText(v.code, v.day), {110, 44, p.w - 48, 64}, 13, T.text, 600);
+        if (!days.empty() && DayKey(days[0].date) == DayKey(now))
+            c.Right(std::wstring(Tr(L"Máx ", L"H ")) + Degrees(days[0].max) + Tr(L"  Mín ", L"  L ") + Degrees(days[0].min),
+                    {110, 66, p.w - 18, 86}, 12, T.dim);
+        c.HLine(14, p.w - 14, 96, T.line);
+        float y = 102;
+        for (auto& d : days) {
+            std::wstring label = DayKey(d.date) == DayKey(now) ? std::wstring(Tr(L"Hoje", L"Today")) : Replace(DateText(d.date, L"ddd", L"ddd", L"ddd"), L".", L"");
+            c.Text(label, {18, y, 68, y + 32}, 13, T.text, 500);
+            DrawWeatherIcon(c, 70, y + 5, d.code, true, !T.dark);
+            c.Text(WeatherText(d.code, true), {100, y, p.w - 94, y + 32}, 12, T.dim);
+            c.Right(Degrees(d.min), {p.w - 94, y, p.w - 56, y + 32}, 13, T.dim);
+            c.Right(Degrees(d.max), {p.w - 56, y, p.w - 18, y + 32}, 13, T.text, 600);
+            y += 32;
+        }
+    }
+    PageLink(c, Tr(L"Abrir o app Clima…", L"Open the Weather app…"), L"msnweather:");
+}
+
+static void PaintCalendar(Canvas& c) {
+    Panel& p = Q.p;
+    SYSTEMTIME now;
+    GetLocalTime(&now);
+    int m0 = now.wYear * 12 + now.wMonth - 1 + Q.month;
+    SYSTEMTIME first{(WORD)(m0 / 12), (WORD)(m0 % 12 + 1), 0, 1, 12};
+    FILETIME ft;
+    SystemTimeToFileTime(&first, &ft);
+    FileTimeToSystemTime(&ft, &first);
+    c.Text(DateText(now, L"dddd", L"dddd", L"dddd"), {18, 13, p.w, 33}, 13, C(kAccent), 600);
+    c.Text(DateText(now, L"d 'de' MMMM", L"MMMM d", L"d MMMM"), {18, 31, p.w, 58}, 20, T.text, 700);
+    c.HLine(14, p.w - 14, 67, T.line);
+    c.Text(DateText(first, L"MMMM 'de' yyyy", L"MMMM yyyy", L"MMMM yyyy"), {18, 75, p.w - 96, 99}, 13.5f, T.text, 600);
+    const PCWSTR nav[] = {L"\uE76B", nullptr, L"\uE76C"};
+    for (int i = 0; i < 3; i++) {
+        Rect r{p.w - 92 + i * 27.f, 75, p.w - 66 + i * 27.f, 99};
+        if (p.Hover(r))
+            c.Fill(r, 7, T.hover);
+        if (nav[i])
+            c.Icon(nav[i], r, 11, T.text);
+        else
+            c.Dot((r.left + r.right) / 2, 87, 3.2f, T.text);
+        p.Add(r, [i] {
+            Q.month = i == 1 ? 0 : Q.month + i - 1;
+            Q.p.Paint();
+        });
+    }
+    const float x0 = 14, cw = (p.w - 28) / 7, y0 = 126, rh = 31;
+    const int week = FirstWeekday();
+    for (int i = 0; i < 7; i++)
+        c.Center(WeekdayLetter((i + week) % 7), {x0 + i * cw, 104, x0 + (i + 1) * cw, 124}, 11, T.dim, 600);
+    int off = (first.wDayOfWeek - week + 7) % 7, n = DaysIn(first.wYear, first.wMonth), prev = DaysIn(first.wMonth == 1 ? first.wYear - 1 : first.wYear, (first.wMonth + 10) % 12 + 1);
+    for (int i = 0; i < 42; i++) {
+        int d = i - off + 1;
+        bool in = d >= 1 && d <= n, today = in && !Q.month && d == now.wDay;
+        int column = i % 7, row = i / 7;
+        Rect r{x0 + column * cw, y0 + row * rh, x0 + (column + 1) * cw, y0 + (row + 1) * rh};
+        if (today)
+            c.Dot((r.left + r.right) / 2, (r.top + r.bottom) / 2, 13.5f, C(0xFF3B30));
+        int weekday = (i + week) % 7;
+        auto col = today ? C(0xFFFFFF) : !in ? D2D1_COLOR_F{T.text.r, T.text.g, T.text.b, .25f} : weekday == 0 || weekday == 6 ? T.dim : T.text;
+        c.Center(std::to_wstring(in ? d : d < 1 ? prev + d : d - n), {r.left, r.top - 1, r.right, r.bottom}, 13, col, today ? 700 : 400);
+    }
+    c.HLine(14, p.w - 14, p.h - 45, T.line);
+    Rect r{8, p.h - 39, p.w - 8, p.h - 8};
+    if (p.Hover(r))
+        c.Fill(r, 9, C(kAccent));
+    c.Text(Tr(L"Mostrar Notificações…", L"Show Notifications…"), {18, r.top, r.right - 8, r.bottom}, 13, p.Hover(r) ? C(0xFFFFFF) : T.text);
+    p.Add(r, [] {
+        CloseControl();
+        SendChord({VK_LWIN, 'N'});
+    });
+}
+
+static void ToggleControl(int page, int from) {
+    if (Q.p.Open() ? Q.from == from : Q.closedFrom == from && GetTickCount64() - Q.closedAt < 300) {
+        CloseControl();
+        return;
+    }
+    ClosePopup();
+    CloseStart();
+    IslandYield(true);
+    bool open = Q.p.Open();
+    Q.page = page;
+    Q.from = from;
+    Q.sub = false;
+    Q.month = 0;
+    Q.p.paint = [](Canvas& c) {
+        switch (Q.page) {
+            case PAGE_WIFI:
+                return PaintWifi(c);
+            case PAGE_BLUETOOTH:
+                return PaintBluetooth(c);
+            case PAGE_SOUND:
+                return PaintSound(c);
+            case PAGE_BATTERY:
+                return PaintBattery(c);
+            case PAGE_CALENDAR:
+                return PaintCalendar(c);
+            case PAGE_WEATHER:
+                return PaintWeather(c);
+        }
+        PaintMain(c);
+    };
+    Q.p.wheel = [](float d) {
+        // Rodas de alta resolução e touchpads mandam frações de passo.
+        static float turn = 0;
+        if (Q.page == PAGE_CALENDAR) {
+            if (turn += d; fabsf(turn) >= 1) {
+                Q.month -= turn > 0 ? 1 : -1;
+                turn = 0;
+            }
+        } else if (Q.page == PAGE_MAIN || Q.page == PAGE_SOUND)
+            SetVolume(std::max(0, B.volume) / 100.f + d * .02f);
+    };
+    PlaceControl();
+    if (open)
+        Q.p.Paint();
+    else
+        Q.mouse = SetWindowsHookExW(WH_MOUSE_LL, ControlMouseHook, g_inst, 0);
+    PaintBar();
+    ArmPanelTimer();
+    RefreshSystem(page == PAGE_WIFI);
+}

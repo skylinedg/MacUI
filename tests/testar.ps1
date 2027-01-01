@@ -39,6 +39,9 @@ $pasta = Find-WindhawkFolder
 if (!$pasta) { throw 'O Windhawk não está instalado; o teste usa o compilador dele.' }
 $compilador = (Get-WindhawkInfo $pasta).Compiler
 $clang = Join-Path $compilador 'bin\clang++.exe'
+# O que se testa é o arquivo gerado: ele precisa estar em dia com as partes.
+& "$root\src\juntar.ps1" -Conferir
+if ($LASTEXITCODE -ne 0) { exit 1 }
 $meta = Get-ModMetadata ([IO.File]::ReadAllText($mod))
 
 # Inicia um programa sem janela, guardando o que ele escrever.
