@@ -3,7 +3,7 @@
 // @name            MacUI
 // @description     Gives Windows 11 a macOS look: menu bar, Dock, Start menu, Control Center, context menus, File Explorer and window buttons, in light and dark modes
 // @description:pt-BR Deixa o Windows 11 no estilo macOS: barra de menus, Dock, menu Iniciar, Central de Controle, menus de contexto, Explorador e botões de janela, nos modos claro e escuro
-// @version         2.11
+// @version         3.0
 // @author          skylinedg
 // @github          https://github.com/skylinedg
 // @license         MIT
@@ -19,7 +19,8 @@
 
 Turns Windows 11 into a macOS-style environment, in light and dark modes.
 
-* **Menu bar** with the name of the active app, working menus and indicators.
+* **Menu bar** with the name of the active app, working menus and indicators, on every
+  monitor.
 * **Dynamic island** in the middle of the menu bar: what is playing, with artwork, a
   wave and playback controls, the volume when you press the volume keys, and short notices:
   Bluetooth devices (with battery), charger and low battery, USB drives, Wi-Fi and sound
@@ -35,7 +36,8 @@ Turns Windows 11 into a macOS-style environment, in light and dark modes.
 * **Battery level of Bluetooth devices**: mouse, headphones, keyboard and others, each
   with its own icon and a charge ring.
 * Glass **context menus** across the system, including File Explorer.
-* Finder-style **File Explorer**: single toolbar, tabs, sidebar and blue folders.
+* Finder-style **File Explorer**: single toolbar, tabs, sidebar and blue folders. **Space**
+  previews the selected picture, PDF or text file.
 * **Red, yellow and green buttons** on windows.
 * Weather (click it for the next days) and calendar **widgets**, a volume indicator and an
   *About Windows* window.
@@ -61,6 +63,11 @@ when Windows is in Portuguese, and in English for all other languages.
   Windows taskbar is not changed). Rest the mouse on an open app to see its windows, and
   click one or close it with **×**. Drop a file on an app to open it there, or on the
   Recycle Bin: only what can be recovered goes there.
+* **Several monitors:** menus, Control Center and Start open on the screen you are using.
+  There is one Dock: rest the mouse on the bottom edge of another screen to bring it there.
+* **Space preview:** select a file in File Explorer and press **Space**; **Space** or **Esc**
+  closes. The arrows change files and the wheel scrolls text or turns PDF pages. While you
+  type, Space just types.
 * **System tray:** Windows logo > *Show Taskbar*.
 * **File Explorer:** Ctrl+L edits the path, Ctrl+F searches and Ctrl+T opens a tab.
 * **Dynamic island:** click it, or rest the mouse on it, to see the controls. The options
@@ -83,9 +90,11 @@ when Windows is in Portuguese, and in English for all other languages.
   original Start menu. In that case, the Dock moves out of the way.
 * Windows of apps running as administrator may keep the original buttons: Windows does
   not let other programs act on them.
-* The menu bar, the island and the Dock appear on the primary monitor only. The island is
-  part of the menu bar, and shows the music of apps that appear in the Windows media
-  controls.
+* With several monitors, the island, the widgets and the volume indicator stay on the
+  primary one. The island is part of the menu bar, and shows the music of apps that appear in
+  the Windows media controls.
+* The Space preview works in File Explorer windows only, not on the desktop or in open and
+  save dialogs, and not for video, music, Office documents or files inside a ZIP or a phone.
 * File search uses the Windows index: folders outside it do not show up.
 * If an app does not work well with the mod, add it to the exclusion list, in the
   *Advanced* tab, and to *Apps with their own title bar that keep the original buttons*.
@@ -114,7 +123,8 @@ island: they are wiped from its memory when the notice leaves, never written to 
 and never sent. With notifications accepted, the Dock counts them per app: only the number and
 which app, in memory. The window previews are live images drawn by Windows itself; MacUI
 does not read, copy or store what they show. Files dropped on the Dock are only handed to
-the app or to the Recycle Bin. No other data leaves the computer.
+the app or to the Recycle Bin. The Space preview reads the selected file only to show it:
+nothing of it is kept, logged, run or sent. No other data leaves the computer.
 
 ---
 
@@ -122,7 +132,8 @@ the app or to the Recycle Bin. No other data leaves the computer.
 
 Transforma o Windows 11 em um ambiente no estilo macOS, nos modos claro e escuro.
 
-* **Barra de menus** com o nome do app ativo, menus funcionais e indicadores.
+* **Barra de menus** com o nome do app ativo, menus funcionais e indicadores, em todos os
+  monitores.
 * **Ilha dinâmica** no meio da barra: a música em reprodução, com capa, onda e controles,
   o volume quando você usa as teclas de volume e avisos curtos: aparelhos Bluetooth (com a
   bateria), carregador e bateria fraca, unidades USB, Wi-Fi e saída de som. Também as
@@ -138,7 +149,7 @@ Transforma o Windows 11 em um ambiente no estilo macOS, nos modos claro e escuro
   seu ícone e um anel com a carga.
 * **Menus de contexto** de vidro em todo o sistema, inclusive no Explorador.
 * **Explorador de Arquivos** no estilo Finder: barra única, abas, barra lateral e
-  pastas azuis.
+  pastas azuis. **Espaço** abre uma prévia da imagem, do PDF ou do texto selecionado.
 * **Botões vermelho, amarelo e verde** nas janelas.
 * **Widgets** de clima (um clique mostra os próximos dias) e calendário, indicador de volume e
   *Sobre o Windows*.
@@ -167,6 +178,11 @@ está em português e em inglês nos demais.
   (Esc cancela; a barra de tarefas do Windows não muda). Deixe o mouse parado sobre um app
   aberto para ver as janelas dele, e clique em uma ou feche no **×**. Solte um arquivo em um
   app para abri-lo nele, ou na Lixeira: só vai para lá o que puder ser recuperado.
+* **Vários monitores:** menus, Central e Iniciar abrem na tela em que você está. O Dock é um
+  só: deixe o mouse um instante na borda de baixo de outra tela para levá-lo até ela.
+* **Prévia com o Espaço:** selecione um arquivo no Explorador e aperte **Espaço**;
+  **Espaço** ou **Esc** fecham. As setas trocam de arquivo e a roda do mouse rola o texto ou
+  passa as páginas do PDF. Enquanto você digita, o Espaço só escreve.
 * **Bandeja do sistema:** logo do Windows > *Mostrar Barra de Tarefas*.
 * **Explorador:** Ctrl+L edita o caminho, Ctrl+F busca e Ctrl+T abre uma aba.
 * **Ilha dinâmica:** clique nela, ou deixe o mouse parado sobre ela, para ver os controles.
@@ -189,9 +205,12 @@ está em português e em inglês nos demais.
   Iniciar original. Nesse caso, o Dock sai da frente.
 * Janelas de apps executados como administrador podem manter os botões originais: o
   Windows não deixa outros programas agirem sobre elas.
-* A barra de menus, a ilha e o Dock aparecem somente no monitor principal. A ilha faz
-  parte da barra, e mostra a música dos apps que aparecem nos controles de mídia do
-  Windows.
+* Com vários monitores, a ilha, os widgets e o indicador de volume ficam na tela principal.
+  A ilha faz parte da barra, e mostra a música dos apps que aparecem nos controles de mídia
+  do Windows.
+* A prévia com o Espaço vale só nas janelas do Explorador: não na área de trabalho nem nas
+  janelas de abrir e salvar, e não para vídeo, música, documentos do Office ou arquivos dentro
+  de um ZIP ou de um celular.
 * A busca de arquivos usa o índice do Windows: pastas fora dele não aparecem.
 * Se algum app não se adaptar bem, inclua-o na lista de exclusão, na aba *Avançado*, e
   em *Apps com barra própria que mantêm os botões originais*.
@@ -221,8 +240,9 @@ na ilha: elas são apagadas da memória dele quando o aviso sai, nunca vão para
 registros e nunca são enviadas. Com as notificações aceitas, o Dock as conta por app:
 só o número e de qual app são, na memória. As prévias das janelas são imagens ao vivo
 desenhadas pelo próprio Windows; o MacUI não lê, copia nem guarda o que elas mostram. Os
-arquivos soltos no Dock só são entregues ao app ou à Lixeira. Nenhum outro dado sai do
-computador.
+arquivos soltos no Dock só são entregues ao app ou à Lixeira. A prévia com o Espaço lê o
+arquivo selecionado só para mostrá-lo: nada dele é guardado, registrado, executado nem
+enviado. Nenhum outro dado sai do computador.
 */
 // ==/WindhawkModReadme==
 

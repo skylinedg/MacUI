@@ -213,6 +213,20 @@ Nenhum temporizador nem consulta nova com o Dock parado, e a diferença entre as
 
 Com as notificações aceitas há uma leitura a mais a cada 30 s, só da identidade dos apps. Não foi medida com a central de verdade; pela medida do I-3 (uns 13 ms por leitura), fica perto de 26 ms por minuto.
 
+### Antes e depois da 3.0
+
+Medido em 01/01/2027, como na 2.11: sem instalar, em áreas de trabalho isoladas, 32 bits, duas voltas de 60 s alternando as versões, com 20 apps no Dock e um monitor. Uma volta com a 2.11 em que chegou um aviso de som do Windows foi repetida, junto com a da 3.0.
+
+| Parada, por minuto (duas voltas) | 2.11, oculta | 3.0, oculta | 2.11, compacta | 3.0, compacta |
+| --- | --- | --- | --- | --- |
+| Temporizadores que acordam a interface | 13 | 13 | 13 | 13 |
+| Trocas de contexto da thread da interface | 89 e 80 | 95 e 80 | 91 e 72 | 78 e 84 |
+| CPU do processo | 94 e 94 ms | 94 e 47 ms | 47 e 31 ms | 63 e 47 ms |
+| Ciclos do processo | 203 e 170 milhões | 211 e 198 milhões | 227 e 117 milhões | 196 e 117 milhões |
+| Memória privada | 43,9 e 44,2 MB | 45,1 e 44,3 MB | 44,9 e 43,8 MB | 45,2 e 44,6 MB |
+
+Nenhum temporizador nem consulta nova com um monitor só, e a diferença entre as voltas da mesma versão é maior que a diferença entre as versões; a memória ficou até cerca de 1 MB maior. Com mais de um monitor há uma barra a mais por tela, que não foi medida em telas de verdade. A prévia com o Espaço não pesa nada na interface: ela vive no processo do Explorador e só trabalha quando é aberta. No teste de uso, que agora liga e desliga uma segunda tela, a memória privada vai de 72 a 73 MB (32 bits) e fica em 75 MB (64 bits) entre a quarta e a oitava volta, sem objetos nem janelas sobrando.
+
 ### Teste de viabilidade da ilha
 
 Um programa mínimo, sem pacote como o `windhawk.exe`, foi compilado em 32 e 64 bits. Ele contou as notificações, sem ler o conteúdo.
