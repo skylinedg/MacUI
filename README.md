@@ -194,7 +194,7 @@ desligada separadamente.
 - **Rede Wi-Fi nova:** clique nela no painel de Wi-Fi e digite a senha. O MacUI não a guarda
   nem a registra: ela vai para o Windows, que só guarda a rede se a conexão der certo, cifrada,
   como pelo painel dele (*Configurações > Rede e Internet > Wi-Fi > Gerenciar redes
-  conhecidas*). Redes de empresa e redes com página de entrada abrem o painel do Windows.
+  conhecidas*). Redes de empresa, abertas ou com WEP abrem o painel do Windows.
 - **Cantos ativos:** nas opções, *Canto superior esquerdo* e as outras três escolhem a ação de
   cada canto, em todos os monitores. O mouse precisa parar um instante no canto.
   Em tela cheia e durante um arraste, nada acontece.
