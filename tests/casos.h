@@ -1090,6 +1090,10 @@ static void Mostrar(bool sim) {
     DockLayout();
 }
 static bool DockParado() { return !D.sliding && !D.magging && !(g_frameRun & 1) && !KillTimer(g_ctl, TIMER_SLIDE); }
+// Espera o movimento acabar: contar um tempo fixo falha num computador engasgado.
+static void EsperarDock() {
+    Aguardar(3000, [] { return !D.sliding && !D.magging && !(g_frameRun & 1); });
+}
 
 CASO(dock_desliza_e_volta_no_meio) {
     ComDockAnimado ui;
@@ -1099,20 +1103,21 @@ CASO(dock_desliza_e_volta_no_meio) {
     D.mouseX = -10000;  // nenhum ícone sob o mouse
     Mostrar(true);
     CONFERE(D.sliding);
-    ambiente::Esperar(600);
+    EsperarDock();
     CONFERE(DockParado() && D.slide == 0);
     RECT inteiro = D.hitRect;
     CONFERE(inteiro.bottom - inteiro.top > faixa * 10);
     Mostrar(false);
-    ambiente::Esperar(30);
+    D.slideAt = Millis() - 60;  // um ponto conhecido do caminho
+    SlideStep();
     CONFERE(D.sliding && D.slide > 0 && D.slide < 1);
     float onde = SlideNow();
     Mostrar(true);  // voltou no meio: parte de onde estava
     CONFERE(D.sliding && fabsf(D.slideFrom - onde) < .1f);
-    ambiente::Esperar(600);
+    EsperarDock();
     CONFERE(DockParado() && D.slide == 0 && EqualRect(&D.hitRect, &inteiro));
     Mostrar(false);
-    ambiente::Esperar(600);
+    EsperarDock();
     CONFERE(DockParado() && D.slide == 1 && D.hitRect.bottom - D.hitRect.top == faixa);
 }
 
@@ -1120,20 +1125,20 @@ CASO(dock_amplia_nos_quadros) {
     ComDockAnimado ui;
     D.mouseX = -10000;
     Mostrar(true);
-    ambiente::Esperar(600);
+    EsperarDock();
     auto& it = *D.items[D.items.size() / 2];
     float base = it.w;
     LONG topo = D.hitRect.top;
     Mostrar(false);
-    ambiente::Esperar(600);
+    EsperarDock();
     D.mouseX = it.x + it.w / 2;
     Mostrar(true);
     CONFERE(g_frameRun & 1);  // os quadros só enquanto algo se anima
-    ambiente::Esperar(800);
+    EsperarDock();
     CONFERE(DockParado() && D.mag == 1);
     CONFERE(it.w > base * 1.2f && D.hitRect.top < topo);  // a área clicável acompanha o desenho
     Mostrar(false);
-    ambiente::Esperar(800);
+    EsperarDock();
     CONFERE(DockParado() && D.mag == 0 && D.slide == 1);
 }
 
@@ -1486,6 +1491,10 @@ CASO(ilha_janela_do_mouse_do_tamanho_da_capsula) {
     falso::S().animacoes = true;  // com as molas
     ComIlha ui;
     VolumeKey(1);
+    // A mola anda pelo relógio e passa um pouco do alvo: num computador engasgado, a leitura
+    // cairia depois disso. A partida é adiada um instante, para medir o começo dela.
+    I.w.start = I.h.start = Millis() + 200;
+    IslandHitArea();
     RECT meio{};
     GetWindowRect(I.input, &meio);
     Aguardar(1000, [] {
