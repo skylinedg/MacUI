@@ -20,6 +20,8 @@ Levantado em 24/12/2026 sobre a versão 2.4.3 (commit `ecb05d0`), com leitura do
 
 **Feito na 3.1 (lote "Painéis"):** F-13, F-15, F-16 e F-18. Eles saíram do quadrante. Falta o que só o computador prova (veja as fichas).
 
+**Feito na 3.2 (lote "Alcance"):** F-17 (espanhol) e C-5 (alto contraste), que saíram do quadrante, e o estudo de Q-6, sem nada enviado. Q-5 continua pendente: não há aparelho ARM64. Falta o que só o computador prova (veja as fichas). Com isso o plano de ação acabou.
+
 **Destaque: ilha dinâmica (I-1 a I-4).** É viável: os testes confirmaram que o processo da interface consegue ler notificações, dispositivos Bluetooth e mídia.
 
 ## Como ler
@@ -41,7 +43,7 @@ Códigos: **I** ilha, **D** desempenho, **F** funcionalidade, **C** correção e
 | | Esforço baixo (1 a 3) | Esforço alto (4 a 5) |
 | --- | --- | --- |
 | **Prioridade alta (4 a 5)** | **Fazer primeiro**<br>I-2 Ilha: dispositivos, energia e rede | **Planejar**<br>I-1 Ilha: base, animações, mídia e volume<br>I-3 Ilha: notificações |
-| **Prioridade baixa (1 a 3)** | **Encaixar quando der**<br>F-12 Indicador de brilho<br>F-17 Mais idiomas<br>C-5 Alto contraste<br>Q-5 Testar em ARM64<br>Q-6 Catálogo do Windhawk | **Adiar ou repensar**<br>D-6 Explorador sem verificação periódica<br>D-7 Botões externos mais leves<br>D-9 Cache das pastas azuis<br>I-4 Ilha: atividades extras<br>F-4 Listas de atalhos no Dock<br>F-7 Menus reais do app na barra<br>F-20 Visão geral das janelas<br>C-4 Leitor de tela e teclado |
+| **Prioridade baixa (1 a 3)** | **Encaixar quando der**<br>F-12 Indicador de brilho<br>Q-5 Testar em ARM64 | **Adiar ou repensar**<br>D-6 Explorador sem verificação periódica<br>D-7 Botões externos mais leves<br>D-9 Cache das pastas azuis<br>I-4 Ilha: atividades extras<br>F-4 Listas de atalhos no Dock<br>F-7 Menus reais do app na barra<br>F-20 Visão geral das janelas<br>C-4 Leitor de tela e teclado |
 
 ## Ordem sugerida
 
@@ -54,7 +56,7 @@ A ilha depende de duas peças que também melhoram o resto do mod: animação fe
 | 3. Ilha com notificações | I-3 (Q-3 já feito) | Parte com mais risco técnico, isolada das outras |
 | 4. Fluidez (feita) | D-1, D-2 e D-5 (feitos na 2.9), D-4 (feito na 2.5) | Leva a técnica de animação da ilha ao Dock e aos painéis |
 | 5. Uso diário (feita) | F-8 e F-9 (feitos na 2.10), F-19 (feito na 2.5), F-1 e F-2 (feitos na 2.11) | Ganhos visíveis em telas que já existem |
-| 6. Estrutura (feita, menos o quadrante) | Q-4, F-6 e F-14 (feitos na 3.0), depois "Encaixar quando der" | F-6 muda a estrutura; convém fazer com os testes de Q-3 prontos |
+| 6. Estrutura e alcance (feita, menos Q-5) | Q-4, F-6 e F-14 (feitos na 3.0), F-17 e C-5 (feitos na 3.2), Q-6 (estudado) | F-6 muda a estrutura; convém fazer com os testes de Q-3 prontos |
 
 ## O que foi medido
 
@@ -243,6 +245,23 @@ Medido em 01/01/2027, como na 3.0: sem instalar, em áreas de trabalho isoladas,
 | Threads | 22 e 23 | 23 e 23 | 23 e 22 | 23 e 24 |
 
 Nenhum temporizador nem consulta nova com as opções no padrão: os cantos só contam tempo com o mouse em um canto, a cor de destaque só é lida quando o Windows avisa de uma mudança, e o volume por app e a senha do Wi-Fi só trabalham com o painel aberto. A diferença de CPU fica dentro do passo de 16 ms do relógio, e os ciclos não aumentaram; a memória ficou em média 0,5 MB maior, e houve de zero a duas threads a mais entre as voltas (as da fila de trabalho do Windows variam assim). No teste de uso, que agora também abre o campo da senha do Wi-Fi em cada volta, a memória privada oscila de 72 a 77 MB (32 bits) e vai de 76 a 77 MB (64 bits) da quarta à oitava volta, sem crescer de volta para volta e sem objetos nem janelas sobrando. Sem esse passo, no mesmo dia, ficou entre 71 e 74 MB (32 bits).
+
+### Antes e depois da 3.2
+
+Medido em 01/01/2027, como na 3.1: sem instalar, em áreas de trabalho isoladas, 32 bits, duas voltas de 60 s alternando as versões, com 20 apps no Dock e um monitor, em português e sem tema de contraste.
+
+| Parada, por minuto (duas voltas) | 3.1, oculta | 3.2, oculta | 3.1, compacta | 3.2, compacta |
+| --- | --- | --- | --- | --- |
+| Temporizadores que acordam a interface | 13 | 13 | 13 | 13 |
+| Trocas de contexto da thread da interface | 88 e 89 | 96 e 86 | 78 e 169 | 90 e 85 |
+| CPU do processo | 63 e 31 ms | 78 e 94 ms | 0 e 94 ms | 94 e 16 ms |
+| Ciclos do processo | 108 e 92 milhões | 93 e 200 milhões | 81 e 203 milhões | 187 e 92 milhões |
+| Memória privada | 46,7 e 43,9 MB | 44,8 e 44,2 MB | 45,8 e 46,4 MB | 44,9 e 45,4 MB |
+| Threads | 24 e 23 | 25 e 22 | 25 e 23 | 22 e 25 |
+
+Nenhum temporizador nem consulta nova: o contraste só é lido quando o Windows avisa de uma mudança (e a cada desenho da visualização rápida, quando ela está aberta). Os ciclos variam muito neste computador em uso, e nas duas versões há voltas perto de 100 e perto de 200 milhões; a memória ficou igual. Em espanhol, cada texto é procurado na tabela ao ser desenhado; isso não foi medido à parte.
+
+No teste de uso, a memória privada vai de 67 a 69 MB (32 bits) e fica em 75 MB (64 bits) da quarta à oitava volta, sem objetos nem janelas sobrando.
 
 ### Teste de viabilidade da ilha
 

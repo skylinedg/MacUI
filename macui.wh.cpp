@@ -4,7 +4,7 @@
 // @description     Gives Windows 11 a macOS look: menu bar, Dock, Start menu, Control Center, context menus, File Explorer and window buttons, in light and dark modes
 // @description:pt-BR Deixa o Windows 11 no estilo macOS: barra de menus, Dock, menu Iniciar, Central de Controle, menus de contexto, Explorador e botões de janela, nos modos claro e escuro
 // @description:es-ES Da a Windows 11 el aspecto de macOS: barra de menús, Dock, menú Inicio, Centro de control, menús contextuales, Explorador y botones de ventana, en los modos claro y oscuro
-// @version         3.1
+// @version         3.2
 // @author          skylinedg
 // @github          https://github.com/skylinedg
 // @license         MIT

@@ -9,7 +9,7 @@
 <p align="center">
   <img alt="Windows 11 22H2 ou mais recente" src="https://img.shields.io/badge/Windows%2011-22H2%2B-0078D4">
   <img alt="Windhawk 1.7 ou mais recente" src="https://img.shields.io/badge/Windhawk-1.7%2B-5C2D91">
-  <img alt="Versão 3.1" src="https://img.shields.io/badge/vers%C3%A3o-3.1-2ea44f">
+  <img alt="Versão 3.2" src="https://img.shields.io/badge/vers%C3%A3o-3.2-2ea44f">
   <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-lightgrey"></a>
 </p>
 
@@ -43,7 +43,12 @@ esperado antes de instalar.
 > Antes de executar, você pode ler o [`install.ps1`](install.ps1): é um único arquivo.
 
 > **English:** MacUI is a Windhawk mod that gives Windows 11 a macOS look. Run the command
-> above to install it (and Windhawk, if needed). The interface follows your Windows language.
+> above to install it (and Windhawk, if needed). The interface follows your Windows language:
+> English, Portuguese or Spanish.
+
+> **Español:** MacUI es un mod de Windhawk que da a Windows 11 el aspecto de macOS. Ejecuta el
+> comando de arriba para instalarlo (y Windhawk, si hace falta). La interfaz sigue el idioma de
+> Windows.
 
 ## Galeria
 
@@ -124,8 +129,8 @@ demonstração, sobre o papel de parede do Windows 11. O Explorador é uma captu
 | Cor de destaque | O azul do MacUI ou a cor do Windows, ajustada quando preciso para o texto continuar legível |
 | Extras | Widgets de clima (com a previsão de alguns dias ao clicar) e calendário, indicador de volume (com a ilha desligada) e "Sobre o Windows" |
 
-A interface fica em português quando o Windows está em português e em inglês nos demais
-idiomas. As opções do mod no Windhawk também estão nos dois.
+A interface segue o idioma do Windows: português ou espanhol e, nos demais, inglês. As opções
+do mod no Windhawk e as mensagens do instalador também.
 
 ## Atalhos
 
@@ -152,6 +157,11 @@ desligada separadamente.
   ou alternar por horário. No horário, com o widget de clima ligado, a troca segue o nascer e o
   pôr do sol de verdade, que vêm junto da previsão e valem por até uma semana sem internet. Sem
   o widget, sem esses horários ou com uma cidade de outro fuso nas opções, é às 6h e às 18h.
+- **Alto contraste:** com um tema de contraste do Windows ligado, o MacUI troca o vidro por um
+  fundo opaco e usa as cores do tema, sem precisar reiniciar; ao desligar o tema, volta ao
+  normal. Nos apps, a barra de título, os botões da janela, os menus e os painéis do Windows
+  ficam como o próprio Windows os desenha. Os ícones dos apps, as capas e as pastas azuis
+  continuam coloridos, e o modo e o papel de parede das opções esperam o tema sair.
 - **Contas e conversões:** digite no menu Iniciar ou na busca (Win+S) algo como `12*(3+4)`,
   `200 + 10%` ou `10 km em milhas`; **Enter** copia o resultado. Vale para comprimento, peso,
   temperatura, volume, área, velocidade, tempo e tamanho de arquivo. Moedas não: dependeriam de
