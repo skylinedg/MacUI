@@ -242,7 +242,7 @@ Medido em 01/01/2027, como na 3.0: sem instalar, em áreas de trabalho isoladas,
 | Memória privada | 44,1 e 45,1 MB | 45,3 e 45,6 MB | 45,3 e 44,4 MB | 44,6 e 45,2 MB |
 | Threads | 22 e 23 | 23 e 23 | 23 e 22 | 23 e 24 |
 
-Nenhum temporizador nem consulta nova com as opções no padrão: os cantos só contam tempo com o mouse em um canto, a cor de destaque só é lida quando o Windows avisa de uma mudança, e o volume por app e a senha do Wi-Fi só trabalham com o painel aberto. A diferença de CPU fica dentro do passo de 16 ms do relógio, e os ciclos não aumentaram; a memória ficou em média 0,5 MB maior, e houve de zero a duas threads a mais entre as voltas (as da fila de trabalho do Windows variam assim). No teste de uso a memória privada fica em 71 MB (32 bits) e 73 MB (64 bits) da quarta à oitava volta, sem objetos nem janelas sobrando.
+Nenhum temporizador nem consulta nova com as opções no padrão: os cantos só contam tempo com o mouse em um canto, a cor de destaque só é lida quando o Windows avisa de uma mudança, e o volume por app e a senha do Wi-Fi só trabalham com o painel aberto. A diferença de CPU fica dentro do passo de 16 ms do relógio, e os ciclos não aumentaram; a memória ficou em média 0,5 MB maior, e houve de zero a duas threads a mais entre as voltas (as da fila de trabalho do Windows variam assim). No teste de uso, que agora também abre o campo da senha do Wi-Fi em cada volta, a memória privada oscila de 72 a 77 MB (32 bits) e vai de 76 a 77 MB (64 bits) da quarta à oitava volta, sem crescer de volta para volta e sem objetos nem janelas sobrando. Sem esse passo, no mesmo dia, ficou entre 71 e 74 MB (32 bits).
 
 ### Teste de viabilidade da ilha
 

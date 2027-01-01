@@ -425,6 +425,24 @@ inline void Rodada() {
             Q.closedAt = 0;
         });
     }
+    // A senha do Wi-Fi: abre o campo, digita sem enviar e fecha.
+    On("central", [] {
+        ToggleControl(PAGE_WIFI, B_CONTROL);
+        Ui::Network rede;
+        rede.ssid = L"Vizinho 5G";
+        rede.secure = true;
+        rede.auth = AUTH_WPA2;
+        AskKey(rede);
+        for (wchar_t c : std::wstring(L"senha-de-teste"))
+            SendMessageW(Q.p.win.hwnd, WM_CHAR, c, 0);
+    });
+    Sleep(60);
+    On("fecha", [] {
+        Confere(Q.p.Open() && Q.page == PAGE_WIFIKEY && g_key.key.n == 14, "o campo da senha do Wi-Fi não abriu");
+        CloseControl();
+        Confere(!g_key.key.n, "a senha ficou depois de fechar o painel");
+        Q.closedAt = 0;
+    });
     for (int m : {B_LOGO, B_APP, B_FILE, B_EDIT, B_VIEW, B_GO, B_WINDOW, B_HELP}) {
         On("menu", [m] { OpenBarMenu(m); });
         Sleep(20);
