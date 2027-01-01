@@ -738,6 +738,8 @@ O código fica em 42 partes por assunto, em `src/`, e `src/juntar.ps1` as junta 
 
 **Prioridade 2, esforço 3.** O instalador compila para ARM64, mas o mod nunca foi testado nele. Precisa de acesso a um aparelho.
 
+**Continua pendente na 3.2:** não há aparelho ARM64, e nada foi testado nele. O `tests/verificar.ps1` só confere que o mod compila para essa arquitetura.
+
 ### Q-6. Catálogo do Windhawk (estudado na 3.2, nada enviado)
 
 **Prioridade 3, esforço 3.** Estar no catálogo oficial traria atualização automática e dispensaria o instalador próprio. Regras lidas em 01/01/2027: o [processo de revisão](https://github.com/ramensoftware/windhawk/wiki/Mod-submission-review-process) (uma revisão por IA e depois uma humana), o [repositório de mods](https://github.com/ramensoftware/windhawk-mods) (um pull request com um arquivo `mods/<id>.wh.cpp`), o [script que valida o envio](https://github.com/ramensoftware/windhawk-mods/blob/main/.github/pr_validation.py), o [modelo do pull request](https://github.com/ramensoftware/windhawk-mods/blob/main/.github/pull_request_template.md) e a página sobre [mods em processo próprio](https://github.com/ramensoftware/windhawk/wiki/Mods-as-tools:-Running-mods-in-a-dedicated-process). As regras podem mudar: reler antes de enviar.
