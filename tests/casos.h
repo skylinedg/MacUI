@@ -2735,6 +2735,7 @@ CASO(notas_convite_aceito_liga) {
         IGUAL((int)ambiente::C().vigiaAvisos, 1);
         CONFERE(I.view != IslandView::Event);
         n.Chegar(DoCorreio(2));
+        Aguardar(3000, [] { return NoCartao() == L"2;"; });  // a leitura corre em outra thread
         IGUAL(NoCartao(), L"2;");
     }
     ComNotas n("invite");  // a resposta continua valendo
