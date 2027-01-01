@@ -269,7 +269,7 @@ pesquisa do Google com o texto digitado, e só quando você escolhe essa opção
 Para pôr primeiro os apps que você mais usa, o MacUI conta quantas vezes cada um foi aberto
 pelo Iniciar e pelo Dock. Ficam guardados só no computador o identificador do app e a contagem:
 nunca o que você digita na busca, e nada disso é enviado. Se você desligar no Windows o
-rastreamento de abertura de apps (*Configurações > Privacidade e segurança > Geral*), o MacUI
+rastreamento de abertura de apps (em *Configurações > Privacidade e segurança*), o MacUI
 para de contar e apaga o que tinha. Contas e conversões são feitas no próprio computador.
 
 Uma vez por dia, o MacUI pergunta ao GitHub (`api.github.com`) qual é o número da versão mais

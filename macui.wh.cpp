@@ -10907,8 +10907,9 @@ struct MathParser {
                 break;
             Value b = Product();
             ops++;
-            double d = b.percent ? a.v * b.v : b.v;
-            a = Checked(plus ? a.v + d : a.v - d);
+            double d = b.percent ? a.v * b.v : b.v, r = plus ? a.v + d : a.v - d;
+            // O que sobra do arredondamento quando a conta dá zero: 0,1 + 0,2 - 0,3.
+            a = Checked(fabs(r) < (fabs(a.v) + fabs(d)) * 4e-16 ? 0 : r);
         }
         return a;
     }

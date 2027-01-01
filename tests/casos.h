@@ -156,6 +156,8 @@ CASO(busca_contas) {
     IGUAL(Resultado(Tr(L"50% de 80", L"50% of 80")), Tr(L"50% de 80 = 40", L"50% of 80 = 40"));
     // A vírgula ou o ponto, conforme a região.
     IGUAL(Resultado(Tr(L"0,1+0,2", L"0.1+0.2")), Tr(L"0,1+0,2 = 0,3", L"0.1+0.2 = 0.3"));
+    IGUAL(Resultado(Tr(L"0,1+0,2-0,3", L"0.1+0.2-0.3")), Tr(L"0,1+0,2-0,3 = 0", L"0.1+0.2-0.3 = 0"));
+    IGUAL(Resultado(L"1000000000000000+1-1000000000000000"), L"1000000000000000+1-1000000000000000 = 1");
     IGUAL(Resultado(Tr(L"1.250,5 x 4", L"1,250.5 x 4")), Tr(L"1.250,5 x 4 = 5.002", L"1,250.5 x 4 = 5,002"));
     IGUAL(Resultado(Tr(L"1/3", L"1/3")), Tr(L"1/3 = 0,333333333333", L"1/3 = 0.333333333333"));
     // Uma conta comprida fica só com o resultado.

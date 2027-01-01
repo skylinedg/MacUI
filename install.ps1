@@ -21,7 +21,7 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
     # A versão que este instalador baixa e o SHA-256 do macui.wh.cpp dela. Mudam juntos, no
     # commit que recebe a tag; tests/verificar.ps1 confere os dois.
     $ModVersion = '2.10'
-    $ModHash = '29aec89df271b62c56ed0e1d0f04ab8d71bc774b04e3f773d4ab79f3720e3cac'
+    $ModHash = '525930e404c118533f04de1ce7d652dfb3af0d47bedb6f70bbbbf68a80c872b6'
     $ModId = 'local@macui'
     $OldModIds = 'local@macui-shell', 'local@macui-windows'
     $Portuguese = (Get-UICulture).TwoLetterISOLanguageName -eq 'pt'
