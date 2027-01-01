@@ -170,8 +170,8 @@ inline bool Ate(DWORD limite, std::function<bool()> pronto) {
     return ok;
 }
 
-// A ilha com as molas de verdade: o mouse ao redor dela chega ao que está atrás, o clique
-// abre o cartão, os botões mandam os comandos e a tela cheia a esconde.
+// A ilha com as molas de verdade: o mouse ao redor dela chega ao que está atrás, o mouse
+// parado abre o cartão, os botões mandam os comandos e a tela cheia a esconde.
 inline void Ilha() {
     Fechar();
     Confere(Ate(2000, [] { return I.view == IslandView::Compact; }), "a música tocando não apareceu na ilha");
@@ -188,10 +188,9 @@ inline void Ilha() {
         Confere(em(r.left + 1, r.top + 1) != I.input, "o canto arredondado segura o clique");
         HWND abaixo = em(meio, r.bottom + 40);
         Confere(abaixo != I.input && abaixo != I.win, "a janela de desenho segura o clique abaixo da cápsula");
-        SendMessageW(I.input, WM_LBUTTONDOWN, 0, 0);
-        SendMessageW(I.input, WM_LBUTTONUP, 0, 0);
+        SendMessageW(I.input, WM_MOUSEMOVE, 0, MAKELPARAM(r.right - r.left - 8, (r.bottom - r.top) / 2));
     });
-    Confere(Ate(2000, [] { return I.view == IslandView::Card && g_island.expanded; }), "o clique não abriu o cartão");
+    Confere(Ate(2000, [] { return I.view == IslandView::Card && g_island.expanded; }), "o mouse parado não abriu o cartão");
     Sleep(600);
     On("cartao", [&] {
         RECT r;
@@ -199,8 +198,8 @@ inline void Ilha() {
         Confere(r.right - r.left == (int)(kIslandCard * g_scale + .5f) && r.bottom - r.top == (int)(kIslandCardH * g_scale + .5f),
                 "a janela do mouse não chegou ao tamanho do cartão: %ld x %ld", r.right - r.left, r.bottom - r.top);
         Confere(em(r.left - 8, r.top + 60) != I.input && em((r.left + r.right) / 2, r.bottom + 8) != I.input, "o cartão segura o clique fora dele");
-        Confere(I.regs.size() == 3, "o cartão tem %zu botões", I.regs.size());
-        if (I.regs.size() != 3)
+        Confere(I.regs.size() == 4, "o cartão tem %zu áreas clicáveis", I.regs.size());  // três botões e o resto
+        if (I.regs.size() != 4)
             return;
         const Rect& b = I.regs[2].r;
         const Rect& l = I.layers[I.front].rect;
@@ -364,8 +363,46 @@ inline void NoDock() {
                 break;
             }
         Confere(PeekShowing() && !g_peek.cards.empty(), "a prévia não abriu");
+        if (!g_peek.cards.empty()) {
+            const auto& c = g_peek.cards[0];
+            Confere(S.buttonsLeft == (c.close.left < (c.card.left + c.card.right) / 2), "o × da prévia está do lado errado");
+        }
     });
     Sleep(60);
+    // Como a pessoa faz: o mouse para sobre o ícone, vai até a prévia e depois vai embora.
+    POINT antes = falso::S().mouse;
+    On("previa pelo mouse", [] {
+        PeekClose();
+        for (auto& i : D.items)
+            if (!i->windows.empty()) {
+                falso::S().mouse = {D.at.mon.left + (LONG)(i->x + i->w / 2), D.at.mon.bottom - 30};
+                POINT p = falso::S().mouse;
+                ScreenToClient(D.hit, &p);
+                SendMessageW(D.hit, WM_MOUSEMOVE, 0, MAKELPARAM(p.x, p.y));
+                break;
+            }
+    });
+    Confere(Ate(3000, [] { return PeekShowing(); }), "parar o mouse sobre o ícone não abriu a prévia");
+    On("mouse na previa", [] {
+        if (!PeekShowing() || g_peek.cards.empty())
+            return;
+        RECT r;
+        GetWindowRect(g_peek.win.hwnd, &r);
+        const Rect& k = g_peek.cards[0].card;
+        const POINT no{(LONG)((k.left + k.right) / 2 * D.at.scale), (LONG)((k.top + k.bottom) / 2 * D.at.scale)};
+        falso::S().mouse = {r.left + no.x, r.top + no.y};
+        SendMessageW(D.hit, WM_MOUSELEAVE, 0, 0);
+        SendMessageW(g_peek.win.hwnd, WM_MOUSEMOVE, 0, MAKELPARAM(no.x, no.y));
+    });
+    Sleep(kPeekGrace + 300);
+    On("mouse fora da previa", [] {
+        Confere(PeekShowing() && g_peek.hot == 0, "a prévia fechou com o mouse sobre ela");
+        falso::S().mouse = {D.at.mon.left + 5, D.at.mon.top + 200};
+        if (PeekShowing())
+            SendMessageW(g_peek.win.hwnd, WM_MOUSELEAVE, 0, 0);
+    });
+    Confere(Ate(2000, [] { return !PeekShowing(); }), "a prévia não fechou com o mouse longe dela");
+    falso::S().mouse = antes;
     On("arraste", [] {
         for (auto& i : D.items)
             if (i->kind == Kind::App && i->pinned) {

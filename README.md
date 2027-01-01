@@ -9,7 +9,7 @@
 <p align="center">
   <img alt="Windows 11 22H2 ou mais recente" src="https://img.shields.io/badge/Windows%2011-22H2%2B-0078D4">
   <img alt="Windhawk 1.7 ou mais recente" src="https://img.shields.io/badge/Windhawk-1.7%2B-5C2D91">
-  <img alt="Versão 3.2" src="https://img.shields.io/badge/vers%C3%A3o-3.2-2ea44f">
+  <img alt="Versão 3.3" src="https://img.shields.io/badge/vers%C3%A3o-3.3-2ea44f">
   <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-lightgrey"></a>
 </p>
 
@@ -55,7 +55,8 @@ esperado antes de instalar.
 ### Ilha dinâmica
 
 Uma cápsula preta no meio da barra de menus. Com música tocando, ela mostra a capa e uma onda;
-um clique, ou o mouse parado sobre ela, abre o cartão com os controles. As teclas de volume
+o mouse parado sobre ela abre o cartão com os controles, e um clique leva ao app que está
+tocando. As teclas de volume
 fazem o aviso descer dela. Ela também avisa, por alguns segundos, quando um aparelho Bluetooth
 conecta (com a bateria dele), quando o carregador é ligado ou a bateria está fraca, quando um
 pendrive é ligado (com um botão para abrir), quando o Wi-Fi conecta ou cai e quando a saída de
@@ -121,7 +122,7 @@ demonstração, sobre o papel de parede do Windows 11. O Explorador é uma captu
 | Menu Iniciar | Fixados, todos os apps, recentes e busca de apps, ajustes e arquivos. A busca faz contas e conversões, perdoa erro de digitação, entende siglas e põe primeiro os apps mais usados. Nos recentes, o botão direito copia, recorta, compartilha, compacta em ZIP e mais |
 | Central de Controle | Wi-Fi, Bluetooth, modo avião, não perturbe, modo escuro, brilho, som e mídia. O som tem um volume para cada app, e uma rede Wi-Fi nova que só pede senha é conectada ali mesmo |
 | Bluetooth | Ícone de cada dispositivo e um anel com a carga da bateria |
-| Janelas | Botões vermelho, amarelo e verde, com título centralizado |
+| Janelas | Botões vermelho, amarelo e verde, à direita ou à esquerda, com título centralizado |
 | Menus | Menus de contexto, das barras de menus e do sistema em vidro, com ícones |
 | Explorador | Barra única, quatro modos de exibição, abas, barra lateral, busca e pastas azuis. **Espaço** abre uma prévia de imagem, PDF ou texto |
 | Painéis do Windows | Notificações, calendário, Projetar (Win+P) e Transmitir (Win+K) com o vidro, os cantos e a cor de destaque do MacUI |
@@ -147,7 +148,8 @@ do mod no Windhawk e as mensagens do instalador também.
 ## Configurações
 
 Abra o Windhawk, escolha o MacUI e entre em **Configurações**. Dá para ajustar, entre
-outras coisas, o modo claro ou escuro, o papel de parede, os apps e o comportamento do Dock,
+outras coisas, o modo claro ou escuro, o papel de parede, o lado dos botões das janelas, os
+apps e o comportamento do Dock,
 a cidade do clima (vazia, ela é detectada) e cada parte do mod, que pode ser ligada ou
 desligada separadamente.
 
@@ -177,6 +179,14 @@ desligada separadamente.
   indicador de volume volta a ser o de antes) e *Manter a ilha à vista em repouso* a deixa
   sempre na barra. Para abrir espaço no meio, um nome de app comprido é encurtado e, em telas
   estreitas, os últimos menus vão para **»** e o relógio mostra só a hora.
+- **Ir para o app que está tocando:** clique na ilha, ou na capa e no nome no cartão. O app que
+  já está aberto vem para a frente, também se estiver minimizado, com uma animação; nenhum outro
+  é aberto. Em um navegador, o MacUI escolhe a janela e a aba pelo nome do que toca. Um app que
+  só está na bandeja é chamado como pelo menu Iniciar, para mostrar a janela que já tem.
+- **Botões das janelas:** em *Lado dos botões das janelas*, **Direita** (o padrão) deixa os três
+  no mesmo lugar em todos os apps. **Esquerda**, como no macOS, muda nas janelas comuns, no
+  Explorador, no *Sobre o Windows* e nas prévias do Dock; Chrome, Edge, VS Code, Office e os
+  outros apps que desenham a própria barra continuam à direita.
 - **Avisos da ilha:** cada tipo tem sua opção (*Ilha: aparelhos Bluetooth*, *Ilha: carregador e
   bateria fraca* e *Ilha: unidades USB, Wi-Fi e saída de som*). Ao ligar o computador, ao voltar
   do repouso e com a tela apagada, o que já estava conectado não é anunciado. A bateria fraca
@@ -274,7 +284,9 @@ janelas voltam ao que eram. O Windhawk continua instalado; se não quiser mais, 
 ## Limitações
 
 - Chrome, Edge, Claude e VS Code desenham a própria barra de título: os botões coloridos
-  ficam à direita, no lugar dos originais.
+  ficam à direita, no lugar dos originais, também com a opção *Esquerda*.
+- A aba que está tocando é achada pelo título: em um site que não o põe na aba, o clique na ilha
+  traz o navegador sem trocar de aba.
 - Janelas de apps executados como administrador podem manter os botões originais, como a do
   próprio editor do Windhawk.
 - Menus que o próprio app desenha, como os do Chrome e do Office, não mudam.
@@ -349,7 +361,9 @@ quando houver versão nova* nas opções do mod.
 Para a ilha dinâmica, o MacUI lê o título, o artista e a capa do que está tocando e, para os
 avisos, o nome e a bateria dos aparelhos Bluetooth pareados (sem procurar aparelhos novos), o
 nome da rede Wi-Fi, o da saída de som e o rótulo das unidades removíveis. Tudo isso é só
-mostrado na tela: não é guardado, registrado nem enviado.
+mostrado na tela: não é guardado, registrado nem enviado. Quando você clica na ilha, ele também
+lê os títulos das janelas abertas e, se o som vem de um navegador, os nomes das abas, só para
+achar a que está tocando; o conteúdo das páginas não é lido.
 
 **Notificações:** só se você aceitar o convite ou ligar a opção, o MacUI lê as notificações que
 o Windows guarda na central: de que app são, o título e o texto. Elas podem trazer mensagens

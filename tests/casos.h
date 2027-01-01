@@ -1048,6 +1048,47 @@ CASO(contraste_nao_troca_o_modo_nem_o_papel) {
     CONFERE(SystemDark() && AppsDark());
 }
 
+// Os três botões ficam no lado escolhido; nos apps com barra própria, sempre à direita.
+CASO(botoes_das_janelas_do_lado_escolhido) {
+    HWND app = ambiente::JanelaDeExemplo(L"Exemplo");
+    Win::Frame f{};
+    f.hwnd = app;
+    f.rc = {0, 0, 800, 600};
+    auto direita = [&] {  // minimizar, maximizar e fechar, na metade da direita
+        return Win::ButtonX(f, 1) > 400 && Win::ButtonX(f, 1) < Win::ButtonX(f, 2) && Win::ButtonX(f, 2) < Win::ButtonX(f, 0);
+    };
+    auto esquerda = [&] {  // fechar, minimizar e maximizar, na metade da esquerda
+        return Win::ButtonX(f, 0) < Win::ButtonX(f, 1) && Win::ButtonX(f, 1) < Win::ButtonX(f, 2) && Win::ButtonX(f, 2) < 400;
+    };
+    falso::CarregarPadroes(g_mod);
+    Win::LoadSettings();
+    LoadSettings();
+    CONFERE(!Win::g_set.left && !S.buttonsLeft);
+    CONFERE(direita());
+    f.custom = true;
+    CONFERE(direita());
+    falso::Definir("buttonsSide", "left");
+    Win::LoadSettings();
+    LoadSettings();
+    CONFERE(Win::g_set.left && S.buttonsLeft);
+    CONFERE(direita());
+    f.custom = false;
+    CONFERE(esquerda());
+    falso::CarregarPadroes(g_mod);
+    Win::LoadSettings();
+    LoadSettings();
+    DestroyWindow(app);
+}
+
+// O lugar de cada botão desenhado e o botão de cada lugar são um o inverso do outro.
+CASO(botoes_das_janelas_em_ordem) {
+    for (bool right : {false, true})
+        for (int i = 0; i < 3; i++)
+            IGUAL(LightAt(LightSlot(i, right), right), i);
+    IGUAL(LightAt(2, true), 0);   // o fechar, no canto direito
+    IGUAL(LightAt(0, false), 0);  // e no canto esquerdo
+}
+
 // A barra de título e os botões dos apps: com um tema de contraste, os do Windows.
 CASO(contraste_na_barra_de_titulo) {
     Win::LoadSettings();
@@ -1149,6 +1190,36 @@ static bool NoLog(PCWSTR texto) {
 
 static bool Houve(PCWSTR efeito) {
     return std::find(falso::S().efeitos.begin(), falso::S().efeitos.end(), efeito) != falso::S().efeitos.end();
+}
+
+// O windhawk.exe é de 32 bits: dali, o atalho do Office iria para "Program Files (x86)".
+CASO(abrir_apps_pelo_explorador_em_32_bits) {
+    const bool antes = g_wow64;
+    const wchar_t* app = L"shell:AppsFolder\\Microsoft.Office.EXCEL.EXE.15";
+    g_explorerOpen = [](const std::wstring& o, const std::wstring& a, const std::wstring& v) {
+        falso::Efeito(L"explorador " + o + L"|" + a + L"|" + v);
+        return true;
+    };
+    g_wow64 = true;
+    Open(app, nullptr, L"runas");
+    CONFERE(Aguardar(2000, [] { return Houve(L"explorador shell:AppsFolder\\Microsoft.Office.EXCEL.EXE.15||runas"); }) < 2000);
+    ambiente::Esperar(100);
+    CONFERE(!Houve(L"abrir shell:AppsFolder\\Microsoft.Office.EXCEL.EXE.15"));
+    // Sem o Explorador, abre como antes.
+    g_explorerOpen = ambiente::g_explorador;
+    Open(app);
+    CONFERE(Aguardar(2000, [] { return Houve(L"abrir shell:AppsFolder\\Microsoft.Office.EXCEL.EXE.15"); }) < 2000);
+    // Em um Windows de 32 bits não há o que contornar.
+    g_wow64 = false;
+    g_explorerOpen = [](const std::wstring&, const std::wstring&, const std::wstring&) {
+        falso::Efeito(L"explorador à toa");
+        return true;
+    };
+    falso::S().efeitos.clear();
+    Open(app);
+    CONFERE(Aguardar(2000, [] { return Houve(L"abrir shell:AppsFolder\\Microsoft.Office.EXCEL.EXE.15"); }) < 2000);
+    CONFERE(!Houve(L"explorador à toa"));
+    g_wow64 = antes;
 }
 
 static void PedirSenha() {
@@ -2631,13 +2702,95 @@ CASO(ilha_troca_de_sessao) {
     CONFERE(!g_island.playing && g_island.MediaVisible(GetTickCount64()));
 }
 
+// O clique na ilha: qual janela é a de quem toca.
+CASO(ilha_clique_escolhe_a_janela) {
+    auto janela = [](PCWSTR own, PCWSTR app, PCWSTR exe, PCWSTR titulo) {
+        PlayerWindow w;
+        w.own = own, w.app = app, w.exe = exe, w.title = titulo;
+        return w;
+    };
+    const std::vector<PlayerWindow> v = {
+        janela(L"Exemplo.Notas", L"Exemplo.Notas", L"notas.exe", L"Faixa de exemplo - anotações"),
+        janela(L"Chrome._crx_abc", L"Chrome._crx_abc", L"chrome.exe", L"App instalado como site"),
+        janela(L"Chrome", L"Chrome", L"chrome.exe", L"Outra página - Navegador"),
+        janela(L"Chrome", L"Chrome", L"chrome.exe", L"Faixa de exemplo - Navegador"),
+        janela(L"", L"", L"Tocador.exe", L"Tocador"),
+    };
+    IGUAL(PickPlayer(v, L"Chrome", L"Faixa de exemplo"), 3);      // a do título, e não a das notas
+    IGUAL(PickPlayer(v, L"Chrome", L"Nada parecido"), 2);         // a identidade antes do programa
+    IGUAL(PickPlayer(v, L"Chrome._crx_abc", L"Nada"), 1);         // o site instalado, e não o navegador
+    IGUAL(PickPlayer(v, L"tocador.exe", L""), 4);                 // a fonte é o nome do programa
+    IGUAL(PickPlayer(v, L"Outro.App", L"Faixa de exemplo"), 3);   // navegador com outra identidade
+    IGUAL(PickPlayer(v, L"Outro.App", L"Nada"), -1);
+    IGUAL(PickPlayer(v, L"", L"Faixa de exemplo"), -1);
+}
+
+CASO(ilha_clique_escolhe_a_aba) {
+    const std::vector<std::wstring> abas = {L"Notícias", L"Canal - Reprodução de áudio", L"Canção Nova - Vídeos", L"Canção Nova - Vídeos - Reprodução de áudio"};
+    IGUAL(PickTab(abas, L"cancao nova", L""), 3);  // o título e o som, sem ligar para acentos
+    IGUAL(PickTab(abas, L"Não está em nenhuma", L""), 1);  // a que tem som
+    IGUAL(PickTab({L"A", L"Rádio da Banda"}, L"Música", L"Banda"), 1);
+    IGUAL(PickTab({L"A - Audio playing", L"B"}, L"x", L""), 0);
+    IGUAL(PickTab({L"A", L"B"}, L"Música", L"Banda"), -1);
+}
+
+static std::vector<HWND> g_procuradas;  // as janelas em que a aba foi procurada
+static HWND g_daAba;
+
+// O clique leva à janela já aberta, sem abrir o app outra vez.
+CASO(ilha_clique_leva_ao_app_aberto) {
+    ComIlha ui;
+    const AppPtr app = FindAumid(L"Exemplo.Musica");
+    g_track.source = app->aumid;
+    g_track.title = L"Faixa de exemplo";
+    HWND w = ambiente::JanelaDeExemplo(L"Outra coisa"), outra = ambiente::JanelaDeExemplo(L"Mais uma");
+    falso::S().deOutros = {w, outra};
+    g_resolved[w] = {4, app, GetTickCount64(), true};
+    g_resolved[outra] = {4, FindAumid(L"Exemplo.Notas"), GetTickCount64(), true};
+    falso::S().efeitos.clear();
+    IslandOpenPlayer();
+    CONFERE(GetForegroundWindow() == w);
+    ambiente::Esperar(600);
+    CONFERE(falso::S().efeitos.empty());
+    CONFERE(!g_flight.hwnd);  // a placa da passagem não fica
+
+    // No navegador, com outra aba à mostra, a música é procurada nas abas.
+    g_playerWindow = [](HWND h) {
+        PlayerWindow p = ReadPlayerWindow(h);
+        p.exe = L"chrome.exe";
+        return p;
+    };
+    g_daAba = outra;
+    g_resolved[outra] = g_resolved[w];
+    g_procuradas.clear();
+    g_playerTab = [](const std::vector<HWND>& v, const std::wstring& titulo, const std::wstring&) {
+        g_procuradas = v;
+        return titulo == L"Faixa de exemplo" ? g_daAba : (HWND) nullptr;
+    };
+    falso::S().emFoco = nullptr;
+    IslandOpenPlayer();
+    CONFERE(Aguardar(3000, [] { return GetForegroundWindow() == g_daAba; }) < 3000);
+    IGUAL((int)g_procuradas.size(), 2);
+    g_playerWindow = ReadPlayerWindow;
+    g_playerTab = PlayerTab;
+
+    // Sem janela nenhuma (recolhido perto do relógio), o app é chamado.
+    DestroyWindow(w);
+    DestroyWindow(outra);
+    falso::S().deOutros.clear();
+    g_resolved.clear();
+    falso::S().efeitos.clear();
+    IslandOpenPlayer();
+    CONFERE(Aguardar(3000, [] { return Houve(L"abrir exemplo:exemplo.musica"); }) < 3000);
+}
+
 CASO(ilha_cartao_e_comandos) {
     ComIlha ui;
     CONFERE(Vista(IslandView::Compact));
     g_island.Expand(true, GetTickCount64());
     IslandUpdate(false);
     IGUAL((int)I.view, (int)IslandView::Card);
-    IGUAL(I.regs.size(), 3u);
+    IGUAL(I.regs.size(), 4u);  // três botões e, fora deles, o resto do cartão
     for (int i = 0; i < 3; i++)
         I.regs.at(i).click();
     Aguardar(1000, [] { return ambiente::C().midia[0] && ambiente::C().midia[1] && ambiente::C().midia[2]; });

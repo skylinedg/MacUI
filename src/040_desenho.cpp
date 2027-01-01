@@ -337,10 +337,20 @@ void Gfx::DrawOn(HDC dc, int w, int h, float scale, const std::function<void(Can
         rt = nullptr;
 }
 
-static void DrawTrafficLights(Canvas& c, float x, float y, bool active, int hover, int pressed, bool dark, bool zoom, bool zoomed) {
+// Em que lugar, da esquerda para a direita, fica cada botão (0 fechar, 1 minimizar, 2
+// maximizar). À direita a ordem é a do Windows, com o fechar no canto.
+static int LightSlot(int i, bool right) {
+    return right ? (i + 2) % 3 : i;
+}
+static int LightAt(int slot, bool right) {
+    return right ? (slot + 1) % 3 : slot;
+}
+
+// `x`: o centro do botão mais à esquerda.
+static void DrawTrafficLights(Canvas& c, float x, float y, bool active, int hover, int pressed, bool dark, bool zoom, bool zoomed, bool right) {
     const UINT32 col[] = {0xFF5F57, 0xFEBC2E, 0x28C840};
     for (int i = 0; i < 3; i++) {
-        float cx = x + i * 20.f;
+        float cx = x + LightSlot(i, right) * 20.f;
         bool on = (active || hover >= 0) && (i < 2 || zoom);
         if (g_hc.on) {  // sem as três cores: o contorno, e o sinal sempre à vista
             c.Disc(cx, y, 6.25f, {}, on && hover == i);

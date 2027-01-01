@@ -90,7 +90,13 @@ void Ler(SysState& s) {
     CopyPart(P, d, s);
 }
 
+// O que foi pedido ao Explorador (processos de 32 bits). Por padrão ele recusa, e o pedido segue
+// para o ShellExecuteEx falso, como com o Explorador reiniciando.
+inline bool (*g_explorador)(const std::wstring&, const std::wstring&, const std::wstring&) =
+    [](const std::wstring&, const std::wstring&, const std::wstring&) { return false; };
+
 inline void SistemaFalso() {
+    g_explorerOpen = g_explorador;
     for (int i = 0; i < PART_COUNT; i++)
         C().leituras[i] = 0, C().atraso[i] = 0;
     for (auto& m : C().midia)

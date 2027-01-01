@@ -131,6 +131,7 @@ struct Handled {             // avisos em que a pessoa já agiu pela ilha
 std::vector<Handled> g_handled;
 
 static void Launch(const std::wstring& what, PCWSTR verb);
+static void FlightEnd();
 
 // A opção manda; em "perguntar uma vez", vale a resposta dada no convite. Assim o convite
 // nunca apaga o que foi escolhido nas opções.
@@ -699,10 +700,8 @@ static LRESULT IslandProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 return 0;
             }
             ULONGLONG t = GetTickCount64();
-            if (I.view == IslandView::Compact) {
-                KillTimer(g_ctl, TIMER_ISLAND_HOVER);
-                g_island.Expand(true, t);
-                IslandUpdate(false);
+            if (I.view == IslandView::Compact) {  // o cartão abre com o mouse parado; o clique vai ao app
+                RunLater(IslandOpenPlayer);
             } else if (I.view == IslandView::Event && g_island.now && (!g_island.now->cards.empty() || g_island.now->ok)) {
                 if (int i = IslandHit(IslandPoint(l)); i >= 0 && I.regs[i].click)
                     RunLater(I.regs[i].click);
@@ -804,6 +803,7 @@ static void CreateIsland() {
 }
 
 static void DestroyIsland() {
+    FlightEnd();
     if (g_ctl)
         for (UINT id : {TIMER_ISLAND, TIMER_ISLAND_HOVER, TIMER_ISLAND_SHAPE, TIMER_NOTE_WIPE})
             KillTimer(g_ctl, id);

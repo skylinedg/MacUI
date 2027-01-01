@@ -12,6 +12,7 @@ struct Settings {
     std::wstring notes;  // "invite", "on" ou "off"
     int invite;          // o que a pessoa fez com o convite (não é uma opção)
     bool runningApps, taskbarPins, previews, badges, weather, calendar;
+    bool buttonsLeft;                 // fechar, minimizar e maximizar à esquerda
     bool barAllScreens, dockFollows;  // com mais de um monitor
     int barHeight, iconSize, magnification;
     std::vector<std::wstring> dockApps;
@@ -33,7 +34,7 @@ enum { WM_APP_STOP = WM_APP + 1, WM_APP_REBUILD, WM_APP_APPBAR, WM_APP_RUN, WM_A
 enum { TIMER_STATUS = 1, TIMER_WINDOWS, TIMER_SLIDE, TIMER_GUARD, TIMER_REBUILD, TIMER_OSD, TIMER_SYS, TIMER_CLOCK, TIMER_NET, TIMER_RECHECK,
        TIMER_ISLAND, TIMER_ISLAND_HOVER, TIMER_ISLAND_SHAPE, TIMER_NOTICE,
        TIMER_NOTE, TIMER_NOTE_AGAIN, TIMER_NOTE_WIPE, TIMER_INVITE, TIMER_APPS, TIMER_BIN,
-       TIMER_PEEK, TIMER_PEEK_CLOSE, TIMER_PEEK_ASK, TIMER_BADGE, TIMER_EDGE, TIMER_CORNER };
+       TIMER_PEEK, TIMER_PEEK_CLOSE, TIMER_PEEK_ASK, TIMER_BADGE, TIMER_EDGE, TIMER_CORNER, TIMER_FLIGHT };
 
 // O temporizador lento só garante o que os avisos e os ganchos não cobrem: um aviso
 // perdido, a barra de tarefas que volta sem avisar, a Lixeira e o modo por horário. A 5 s,
@@ -109,6 +110,7 @@ static void LoadSettings() {
     S.runningApps = Wh_GetIntSetting(L"dockRunningApps");
     S.taskbarPins = Wh_GetIntSetting(L"dockTaskbarPins");
     S.previews = Wh_GetIntSetting(L"dockPreviews");
+    S.buttonsLeft = StrSetting(L"buttonsSide") == L"left";
     S.badges = Wh_GetIntSetting(L"dockBadges");
     S.weather = Wh_GetIntSetting(L"widgetWeather");
     S.calendar = Wh_GetIntSetting(L"widgetCalendar");

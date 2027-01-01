@@ -22,6 +22,7 @@
 #include <dwrite.h>
 #include <dxgi1_3.h>
 #include <endpointvolume.h>
+#include <exdisp.h>
 #include <iphlpapi.h>
 #include <mmdeviceapi.h>
 #include <dbt.h>
@@ -30,6 +31,8 @@
 #include <propsys.h>
 #include <propvarutil.h>
 #include <shellapi.h>
+#include <shldisp.h>
+#include <shlguid.h>
 #include <shlobj.h>
 #include <sddl.h>
 #include <shcore.h>
@@ -38,6 +41,7 @@
 #include <shobjidl.h>
 #include <structuredquerycondition.h>
 #include <tlogstg.h>
+#include <uiautomation.h>
 #include <uxtheme.h>
 #include <wbemidl.h>
 #include <wincodec.h>

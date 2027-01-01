@@ -18,10 +18,66 @@ static void SendChord(std::initializer_list<WORD> keys) {
     SendInput((UINT)in.size(), in.data(), sizeof(INPUT));
 }
 
+// O windhawk.exe, onde a interface roda, é de 32 bits. Dali, um atalho com %ProgramFiles%
+// (o do Office, por exemplo) aponta para "Program Files (x86)" e não abre. Em um Windows de
+// 64 bits, quem abre é o Explorador, como no Iniciar do próprio Windows.
+static bool g_wow64 = [] {
+    BOOL w = FALSE;
+    return IsWow64Process(GetCurrentProcess(), &w) && w;
+}();
+
+static bool ExplorerOpen(const std::wstring& what, const std::wstring& args, const std::wstring& verb) {
+    com_ptr<IShellWindows> windows;
+    if (FAILED(CoCreateInstance(CLSID_ShellWindows, nullptr, CLSCTX_LOCAL_SERVER, IID_PPV_ARGS(windows.put()))))
+        return false;
+    VARIANT where{}, none{};
+    where.vt = VT_I4;
+    where.lVal = CSIDL_DESKTOP;
+    long hwnd = 0;
+    com_ptr<IDispatch> desktop, background, application;
+    if (windows->FindWindowSW(&where, &none, SWC_DESKTOP, &hwnd, SWFO_NEEDDISPATCH, desktop.put()) != S_OK || !desktop)
+        return false;
+    com_ptr<IServiceProvider> services;
+    com_ptr<IShellBrowser> browser;
+    com_ptr<IShellView> view;
+    com_ptr<IShellFolderViewDual> folder;
+    com_ptr<IShellDispatch2> shell;
+    if (FAILED(desktop->QueryInterface(IID_PPV_ARGS(services.put()))) ||
+        FAILED(services->QueryService(SID_STopLevelBrowser, IID_PPV_ARGS(browser.put()))) ||
+        FAILED(browser->QueryActiveShellView(view.put())) ||
+        FAILED(view->GetItemObject(SVGIO_BACKGROUND, IID_PPV_ARGS(background.put()))) ||
+        FAILED(background->QueryInterface(IID_PPV_ARGS(folder.put()))) || FAILED(folder->get_Application(application.put())) ||
+        !application || FAILED(application->QueryInterface(IID_PPV_ARGS(shell.put()))))
+        return false;
+    CoAllowSetForegroundWindow(shell.get(), nullptr);  // o app aberto vem para a frente
+    auto text = [](const std::wstring& s) {
+        VARIANT v{};
+        if (!s.empty()) {
+            v.vt = VT_BSTR;
+            v.bstrVal = SysAllocString(s.c_str());
+        }
+        return v;
+    };
+    VARIANT a = text(args), dir{}, operation = text(verb), show{};
+    show.vt = VT_I4;
+    show.lVal = SW_SHOWNORMAL;
+    BSTR file = SysAllocString(what.c_str());
+    const HRESULT hr = shell->ShellExecute(file, a, dir, operation, show);
+    SysFreeString(file);
+    VariantClear(&a);
+    VariantClear(&operation);
+    return hr == S_OK;
+}
+
+static bool (*g_explorerOpen)(const std::wstring&, const std::wstring&, const std::wstring&) = ExplorerOpen;
+
 static void Open(const std::wstring& what, PCWSTR args = nullptr, PCWSTR verb = nullptr) {
     // Em uma thread própria, porque o shell pode demorar ou exibir diálogos.
     std::thread([what, a = std::wstring(args ? args : L""), v = std::wstring(verb ? verb : L"")] {
         ComThread com;
+        if (g_wow64 && g_explorerOpen(what, a, v))
+            return;
+        // Sem o Explorador (reiniciando, por exemplo), ou em um Windows de 32 bits.
         SHELLEXECUTEINFOW x{sizeof x};
         x.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
         x.lpFile = what.c_str();

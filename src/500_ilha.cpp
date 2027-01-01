@@ -242,6 +242,7 @@ static float PromptTextHeight(const std::wstring& s) {
 static D2D1_SIZE_F PromptSize(const IslandEvent& e) { return {kIslandCard, std::min(kNoteTall, ceilf(PromptTextHeight(e.text)) + 98)}; }
 
 static void NoteOpen(uint32_t id);
+static void IslandOpenPlayer();
 static void NoteDismiss(uint32_t id);
 static void NoteCenter();
 
@@ -448,6 +449,7 @@ static void DrawIsland(Canvas& c, IslandView v, D2D1_SIZE_F size) {
                 MediaCommand(i);
             });
         }
+        add({0, 0, W, H}, [] { IslandOpenPlayer(); });  // depois dos botões: fora deles, leva ao app
     }
 }
 

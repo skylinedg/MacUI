@@ -657,6 +657,33 @@ inline void Previas() {
     FotoPrevia(L"previa_sem_previa", Conteudo(p, Tr(L"Relatório.pdf", L"Report.pdf"), "%PDF-1.4\nlixo"));
 }
 
+// A barra única do Explorador, com os botões da janela em cada um dos lados.
+inline void Explorador() {
+    if (!falso::Portugues())
+        return;
+    HWND janela = ambiente::JanelaDeExemplo(L"Documentos");
+    Win::LoadSettings();
+    for (bool esquerda : {false, true}) {
+        Win::g_set.left = esquerda;
+        Win::Finder f;
+        f.top = janela;
+        f.title = L"Documentos";
+        f.info = L"12 itens";
+        f.view = Win::FA_ICONS;
+        f.back = true;
+        f.side = (int)(180 * Win::FinderScale(f));
+        const SIZE s{Px(860), Px(Win::kBarH)};
+        Win::Layer t(s.cx, s.cy);
+        G->DrawOn(t.dc, s.cx, s.cy, g_scale, [&](Canvas& c) { Win::DrawFinder(f, c, s.cx / g_scale, s.cy / g_scale); });
+        GdiFlush();
+        imagem::Imagem barra(s.cx, s.cy);
+        memcpy(barra.em(0, 0), t.px, (size_t)s.cx * s.cy * 4);
+        imagem::Gravar(barra, g_saida + (esquerda ? L"\\explorador_botoes_esquerda.png" : L"\\explorador.png"));
+    }
+    Win::g_set.left = false;
+    DestroyWindow(janela);
+}
+
 // Alto contraste: as telas principais com um tema do Windows ("Deserto" no claro, "Aquático"
 // no escuro), que entra e sai com o MacUI aberto.
 inline void AltoContraste(HWND app) {
@@ -1079,6 +1106,7 @@ inline void Todas() {
     Notificacoes();
     NovidadesDoDock();
     Previas();
+    Explorador();
     if (falso::Portugues()) {  // as cenas de contraste, só em português
         HWND janela = ambiente::JanelaDeExemplo(Tr(L"Planilha de exemplo", L"Example sheet"));
         AltoContraste(janela);

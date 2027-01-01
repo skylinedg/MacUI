@@ -4,7 +4,7 @@
 // @description     Gives Windows 11 a macOS look: menu bar, Dock, Start menu, Control Center, context menus, File Explorer and window buttons, in light and dark modes
 // @description:pt-BR Deixa o Windows 11 no estilo macOS: barra de menus, Dock, menu Iniciar, Central de Controle, menus de contexto, Explorador e botões de janela, nos modos claro e escuro
 // @description:es-ES Da a Windows 11 el aspecto de macOS: barra de menús, Dock, menú Inicio, Centro de control, menús contextuales, Explorador y botones de ventana, en los modos claro y oscuro
-// @version         3.2
+// @version         3.3
 // @author          skylinedg
 // @github          https://github.com/skylinedg
 // @license         MIT
@@ -778,13 +778,29 @@ conhecidas. Nenhum outro dado sai do computador.
   $name: Colored window buttons
   $name:pt-BR: Botões coloridos nas janelas
   $name:es-ES: Botones de colores en las ventanas
+- buttonsSide: right
+  $name: Side of the window buttons
+  $name:pt-BR: Lado dos botões das janelas
+  $name:es-ES: Lado de los botones de las ventanas
+  $description: Right looks the same in every app. Left, as on macOS, moves them in ordinary windows, File Explorer and MacUI's own windows; apps that draw their own title bar (Chrome, Edge, VS Code, Office) keep them on the right
+  $description:pt-BR: À direita fica igual em todos os apps. À esquerda, como no macOS, muda nas janelas comuns, no Explorador e nas janelas do MacUI; os apps que desenham a própria barra (Chrome, Edge, VS Code, Office) continuam à direita
+  $description:es-ES: A la derecha se ve igual en todas las apps. A la izquierda, como en macOS, cambia en las ventanas comunes, el Explorador y las ventanas de MacUI; las apps que dibujan su propia barra (Chrome, Edge, VS Code, Office) los mantienen a la derecha
+  $options:
+  - right: Right, the same in every app
+  - left: Left, as on macOS
+  $options:pt-BR:
+  - right: Direita, igual em todos os apps
+  - left: Esquerda, como no macOS
+  $options:es-ES:
+  - right: Derecha, igual en todas las apps
+  - left: Izquierda, como en macOS
 - appButtons: true
   $name: Colored buttons in apps with their own title bar
   $name:pt-BR: Botões coloridos em apps com barra própria
   $name:es-ES: Botones de colores en las apps con barra propia
-  $description: Chrome, Edge, Claude, VS Code and similar apps. The buttons are on the right
-  $description:pt-BR: Chrome, Edge, Claude, VS Code e semelhantes. Os botões ficam à direita
-  $description:es-ES: Chrome, Edge, Claude, VS Code y similares. Los botones quedan a la derecha
+  $description: Chrome, Edge, Claude, VS Code and similar apps. Their buttons are always on the right
+  $description:pt-BR: Chrome, Edge, Claude, VS Code e semelhantes. Neles os botões ficam sempre à direita
+  $description:es-ES: Chrome, Edge, Claude, VS Code y similares. En ellas los botones quedan siempre a la derecha
 - appButtonsExclude: [""]
   $name: Apps with their own title bar that keep the original buttons
   $name:pt-BR: Apps com barra própria que mantêm os botões originais
@@ -883,6 +899,7 @@ conhecidas. Nenhum outro dado sai do computador.
 #include <dwrite.h>
 #include <dxgi1_3.h>
 #include <endpointvolume.h>
+#include <exdisp.h>
 #include <iphlpapi.h>
 #include <mmdeviceapi.h>
 #include <dbt.h>
@@ -891,6 +908,8 @@ conhecidas. Nenhum outro dado sai do computador.
 #include <propsys.h>
 #include <propvarutil.h>
 #include <shellapi.h>
+#include <shldisp.h>
+#include <shlguid.h>
 #include <shlobj.h>
 #include <sddl.h>
 #include <shcore.h>
@@ -899,6 +918,7 @@ conhecidas. Nenhum outro dado sai do computador.
 #include <shobjidl.h>
 #include <structuredquerycondition.h>
 #include <tlogstg.h>
+#include <uiautomation.h>
 #include <uxtheme.h>
 #include <wbemidl.h>
 #include <wincodec.h>
@@ -2013,10 +2033,20 @@ void Gfx::DrawOn(HDC dc, int w, int h, float scale, const std::function<void(Can
         rt = nullptr;
 }
 
-static void DrawTrafficLights(Canvas& c, float x, float y, bool active, int hover, int pressed, bool dark, bool zoom, bool zoomed) {
+// Em que lugar, da esquerda para a direita, fica cada botão (0 fechar, 1 minimizar, 2
+// maximizar). À direita a ordem é a do Windows, com o fechar no canto.
+static int LightSlot(int i, bool right) {
+    return right ? (i + 2) % 3 : i;
+}
+static int LightAt(int slot, bool right) {
+    return right ? (slot + 1) % 3 : slot;
+}
+
+// `x`: o centro do botão mais à esquerda.
+static void DrawTrafficLights(Canvas& c, float x, float y, bool active, int hover, int pressed, bool dark, bool zoom, bool zoomed, bool right) {
     const UINT32 col[] = {0xFF5F57, 0xFEBC2E, 0x28C840};
     for (int i = 0; i < 3; i++) {
-        float cx = x + i * 20.f;
+        float cx = x + LightSlot(i, right) * 20.f;
         bool on = (active || hover >= 0) && (i < 2 || zoom);
         if (g_hc.on) {  // sem as três cores: o contorno, e o sinal sempre à vista
             c.Disc(cx, y, 6.25f, {}, on && hover == i);
@@ -2225,6 +2255,7 @@ struct Settings {
     std::wstring notes;  // "invite", "on" ou "off"
     int invite;          // o que a pessoa fez com o convite (não é uma opção)
     bool runningApps, taskbarPins, previews, badges, weather, calendar;
+    bool buttonsLeft;                 // fechar, minimizar e maximizar à esquerda
     bool barAllScreens, dockFollows;  // com mais de um monitor
     int barHeight, iconSize, magnification;
     std::vector<std::wstring> dockApps;
@@ -2246,7 +2277,7 @@ enum { WM_APP_STOP = WM_APP + 1, WM_APP_REBUILD, WM_APP_APPBAR, WM_APP_RUN, WM_A
 enum { TIMER_STATUS = 1, TIMER_WINDOWS, TIMER_SLIDE, TIMER_GUARD, TIMER_REBUILD, TIMER_OSD, TIMER_SYS, TIMER_CLOCK, TIMER_NET, TIMER_RECHECK,
        TIMER_ISLAND, TIMER_ISLAND_HOVER, TIMER_ISLAND_SHAPE, TIMER_NOTICE,
        TIMER_NOTE, TIMER_NOTE_AGAIN, TIMER_NOTE_WIPE, TIMER_INVITE, TIMER_APPS, TIMER_BIN,
-       TIMER_PEEK, TIMER_PEEK_CLOSE, TIMER_PEEK_ASK, TIMER_BADGE, TIMER_EDGE, TIMER_CORNER };
+       TIMER_PEEK, TIMER_PEEK_CLOSE, TIMER_PEEK_ASK, TIMER_BADGE, TIMER_EDGE, TIMER_CORNER, TIMER_FLIGHT };
 
 // O temporizador lento só garante o que os avisos e os ganchos não cobrem: um aviso
 // perdido, a barra de tarefas que volta sem avisar, a Lixeira e o modo por horário. A 5 s,
@@ -2322,6 +2353,7 @@ static void LoadSettings() {
     S.runningApps = Wh_GetIntSetting(L"dockRunningApps");
     S.taskbarPins = Wh_GetIntSetting(L"dockTaskbarPins");
     S.previews = Wh_GetIntSetting(L"dockPreviews");
+    S.buttonsLeft = StrSetting(L"buttonsSide") == L"left";
     S.badges = Wh_GetIntSetting(L"dockBadges");
     S.weather = Wh_GetIntSetting(L"widgetWeather");
     S.calendar = Wh_GetIntSetting(L"widgetCalendar");
@@ -2624,10 +2656,66 @@ static void SendChord(std::initializer_list<WORD> keys) {
     SendInput((UINT)in.size(), in.data(), sizeof(INPUT));
 }
 
+// O windhawk.exe, onde a interface roda, é de 32 bits. Dali, um atalho com %ProgramFiles%
+// (o do Office, por exemplo) aponta para "Program Files (x86)" e não abre. Em um Windows de
+// 64 bits, quem abre é o Explorador, como no Iniciar do próprio Windows.
+static bool g_wow64 = [] {
+    BOOL w = FALSE;
+    return IsWow64Process(GetCurrentProcess(), &w) && w;
+}();
+
+static bool ExplorerOpen(const std::wstring& what, const std::wstring& args, const std::wstring& verb) {
+    com_ptr<IShellWindows> windows;
+    if (FAILED(CoCreateInstance(CLSID_ShellWindows, nullptr, CLSCTX_LOCAL_SERVER, IID_PPV_ARGS(windows.put()))))
+        return false;
+    VARIANT where{}, none{};
+    where.vt = VT_I4;
+    where.lVal = CSIDL_DESKTOP;
+    long hwnd = 0;
+    com_ptr<IDispatch> desktop, background, application;
+    if (windows->FindWindowSW(&where, &none, SWC_DESKTOP, &hwnd, SWFO_NEEDDISPATCH, desktop.put()) != S_OK || !desktop)
+        return false;
+    com_ptr<IServiceProvider> services;
+    com_ptr<IShellBrowser> browser;
+    com_ptr<IShellView> view;
+    com_ptr<IShellFolderViewDual> folder;
+    com_ptr<IShellDispatch2> shell;
+    if (FAILED(desktop->QueryInterface(IID_PPV_ARGS(services.put()))) ||
+        FAILED(services->QueryService(SID_STopLevelBrowser, IID_PPV_ARGS(browser.put()))) ||
+        FAILED(browser->QueryActiveShellView(view.put())) ||
+        FAILED(view->GetItemObject(SVGIO_BACKGROUND, IID_PPV_ARGS(background.put()))) ||
+        FAILED(background->QueryInterface(IID_PPV_ARGS(folder.put()))) || FAILED(folder->get_Application(application.put())) ||
+        !application || FAILED(application->QueryInterface(IID_PPV_ARGS(shell.put()))))
+        return false;
+    CoAllowSetForegroundWindow(shell.get(), nullptr);  // o app aberto vem para a frente
+    auto text = [](const std::wstring& s) {
+        VARIANT v{};
+        if (!s.empty()) {
+            v.vt = VT_BSTR;
+            v.bstrVal = SysAllocString(s.c_str());
+        }
+        return v;
+    };
+    VARIANT a = text(args), dir{}, operation = text(verb), show{};
+    show.vt = VT_I4;
+    show.lVal = SW_SHOWNORMAL;
+    BSTR file = SysAllocString(what.c_str());
+    const HRESULT hr = shell->ShellExecute(file, a, dir, operation, show);
+    SysFreeString(file);
+    VariantClear(&a);
+    VariantClear(&operation);
+    return hr == S_OK;
+}
+
+static bool (*g_explorerOpen)(const std::wstring&, const std::wstring&, const std::wstring&) = ExplorerOpen;
+
 static void Open(const std::wstring& what, PCWSTR args = nullptr, PCWSTR verb = nullptr) {
     // Em uma thread própria, porque o shell pode demorar ou exibir diálogos.
     std::thread([what, a = std::wstring(args ? args : L""), v = std::wstring(verb ? verb : L"")] {
         ComThread com;
+        if (g_wow64 && g_explorerOpen(what, a, v))
+            return;
+        // Sem o Explorador (reiniciando, por exemplo), ou em um Windows de 32 bits.
         SHELLEXECUTEINFOW x{sizeof x};
         x.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
         x.lpFile = what.c_str();
@@ -3763,7 +3851,7 @@ static void PaintAbout() {
         if (!g_hc.on)
             c.dc->FillRectangle({0, 0, kAboutW, 36}, c.Brush(T.dark ? C(0xFFFFFF, .05f) : C(0xFFFFFF, .55f)).get());
         c.dc->FillRectangle({0, 36, kAboutW, 37}, c.Brush(Ink(C(0x000000, .07f))).get());
-        DrawTrafficLights(c, 20, 18, A.active, A.hot >= 0 && A.hot < 3 ? A.hot : -1, -1, T.dark, false, false);
+        DrawTrafficLights(c, S.buttonsLeft ? 20 : kAboutW - 60, 18, A.active, A.hot >= 0 && A.hot < 3 ? A.hot : -1, -1, T.dark, false, false, !S.buttonsLeft);
         c.Center(Tr(L"Sobre o Windows", L"About Windows"), {80, 0, kAboutW - 80, 36}, 14, T.text, 600);
 
         float mid = kAboutW / 2;
@@ -3801,8 +3889,9 @@ static void PaintAbout() {
 
 static int AboutHit(HWND h, POINT p) {
     float s = GetDpiForWindow(h) / 96.f, x = p.x / s, y = p.y / s;
-    if (y > 8 && y < 28 && x > 10 && x < 70)
-        return std::min(2, (int)((x - 10) / 20));
+    const float first = S.buttonsLeft ? 10 : kAboutW - 70;
+    if (y > 8 && y < 28 && x > first && x < first + 60)
+        return LightAt(std::min(2, (int)((x - first) / 20)), !S.buttonsLeft);
     for (int i = 0; i < 2; i++) {
         auto& r = kAboutBtn[i];
         if (x >= r.left && x < r.right && y >= r.top && y < r.bottom)
@@ -6811,7 +6900,8 @@ static void PeekPaint() {
             const auto x = !red ? T.text : g_hc.on ? OnAccent() : C(0x000000, .65f);
             c.Line(cx - 2.7f, cy - 2.7f, cx + 2.7f, cy + 2.7f, x, 1.4f);
             c.Line(cx - 2.7f, cy + 2.7f, cx + 2.7f, cy - 2.7f, x, 1.4f);
-            c.Text(k.title, {k.close.right + 6, k.card.top, k.card.right - 8, k.card.top + kPeekHead - 1}, 12.5f, T.text);
+            const float t0 = S.buttonsLeft ? k.close.right + 6 : k.card.left + 9, t1 = S.buttonsLeft ? k.card.right - 8 : k.close.left - 6;
+            c.Text(k.title, {t0, k.card.top, t1, k.card.top + kPeekHead - 1}, 12.5f, T.text);
             if (!k.live) {
                 c.Plate(k.picture, 6, T.off);
                 const float mx = (k.picture.left + k.picture.right) / 2, my = (k.picture.top + k.picture.bottom) / 2 - (k.minimized ? 8 : 0);
@@ -7020,7 +7110,8 @@ static void PeekShow(const std::wstring& key, float anchor) {
         c.minimized = IsIconic(c.window);
         const float cx = kPeekEdge + (i % cols) * (cardW + kPeekGap), cy = kPeekEdge + (i / cols) * (cardH + kPeekGap);
         c.card = {cx, cy, cx + cardW, cy + cardH};
-        c.close = {cx + 9, cy + kPeekHead / 2 - 7.5f, cx + 24, cy + kPeekHead / 2 + 7.5f};
+        const float bx = S.buttonsLeft ? cx + 9 : cx + cardW - 24;
+        c.close = {bx, cy + kPeekHead / 2 - 7.5f, bx + 15, cy + kPeekHead / 2 + 7.5f};
         const Rect area{cx + kPeekPad, cy + kPeekHead, cx + kPeekPad + kPeekW * k, cy + kPeekHead + kPeekH * k};
         c.picture = area;
         SIZE src{};
@@ -11950,6 +12041,7 @@ static float PromptTextHeight(const std::wstring& s) {
 static D2D1_SIZE_F PromptSize(const IslandEvent& e) { return {kIslandCard, std::min(kNoteTall, ceilf(PromptTextHeight(e.text)) + 98)}; }
 
 static void NoteOpen(uint32_t id);
+static void IslandOpenPlayer();
 static void NoteDismiss(uint32_t id);
 static void NoteCenter();
 
@@ -12156,6 +12248,7 @@ static void DrawIsland(Canvas& c, IslandView v, D2D1_SIZE_F size) {
                 MediaCommand(i);
             });
         }
+        add({0, 0, W, H}, [] { IslandOpenPlayer(); });  // depois dos botões: fora deles, leva ao app
     }
 }
 
@@ -12613,6 +12706,7 @@ struct Handled {             // avisos em que a pessoa já agiu pela ilha
 std::vector<Handled> g_handled;
 
 static void Launch(const std::wstring& what, PCWSTR verb);
+static void FlightEnd();
 
 // A opção manda; em "perguntar uma vez", vale a resposta dada no convite. Assim o convite
 // nunca apaga o que foi escolhido nas opções.
@@ -13181,10 +13275,8 @@ static LRESULT IslandProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 return 0;
             }
             ULONGLONG t = GetTickCount64();
-            if (I.view == IslandView::Compact) {
-                KillTimer(g_ctl, TIMER_ISLAND_HOVER);
-                g_island.Expand(true, t);
-                IslandUpdate(false);
+            if (I.view == IslandView::Compact) {  // o cartão abre com o mouse parado; o clique vai ao app
+                RunLater(IslandOpenPlayer);
             } else if (I.view == IslandView::Event && g_island.now && (!g_island.now->cards.empty() || g_island.now->ok)) {
                 if (int i = IslandHit(IslandPoint(l)); i >= 0 && I.regs[i].click)
                     RunLater(I.regs[i].click);
@@ -13286,6 +13378,7 @@ static void CreateIsland() {
 }
 
 static void DestroyIsland() {
+    FlightEnd();
     if (g_ctl)
         for (UINT id : {TIMER_ISLAND, TIMER_ISLAND_HOVER, TIMER_ISLAND_SHAPE, TIMER_NOTE_WIPE})
             KillTimer(g_ctl, id);
@@ -14480,6 +14573,317 @@ static void OpenHit(const Hit& h) {
     if (h.app)
         CountUse(h.app->key);
     Launch(h.target);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Ilha dinâmica: o clique leva a quem está tocando
+//
+// A fonte da mídia é a identidade que o app deu ao Windows. A janela dele é procurada entre as
+// abertas, sem abrir outra; no navegador, a aba é procurada pela interface de acessibilidade, a
+// mesma dos leitores de tela. A passagem é uma placa que sai da ilha, cresce até a janela e some,
+// animada pelo compositor.
+
+constexpr int kFlightMs = 420;
+
+// Uma janela que pode ser a de quem está tocando.
+struct PlayerWindow {
+    HWND hwnd{};
+    std::wstring own, app, exe, title;  // identidade da janela ou do processo, a do app, programa e título
+};
+
+static PlayerWindow ReadPlayerWindow(HWND h) {
+    PlayerWindow w;
+    w.hwnd = h;
+    w.title = TitleOf(h);
+    DWORD pid = 0;
+    GetWindowThreadProcessId(h, &pid);
+    const std::wstring path = ProcessPath(pid, &w.own);
+    w.exe = path.substr(path.rfind(L'\\') + 1);
+    com_ptr<IPropertyStore> ps;
+    if (SUCCEEDED(SHGetPropertyStoreForWindow(h, IID_PPV_ARGS(ps.put())))) {
+        PROPVARIANT v;
+        PropVariantInit(&v);
+        if (SUCCEEDED(ps->GetValue(kPropAumid, &v)) && v.vt == VT_LPWSTR)
+            w.own = v.pwszVal;  // a identidade da janela vale mais que a do processo
+        PropVariantClear(&v);
+    }
+    if (AppPtr a = ResolveWindow(h))
+        w.app = a->aumid;
+    return w;
+}
+
+static PlayerWindow (*g_playerWindow)(HWND) = ReadPlayerWindow;
+
+static bool IsBrowser(const std::wstring& exe) {
+    const std::wstring e = Lower(exe);
+    for (PCWSTR b : {L"chrome.exe", L"msedge.exe", L"firefox.exe", L"brave.exe", L"opera.exe", L"vivaldi.exe", L"helium.exe", L"chromium.exe",
+                     L"zen.exe", L"librewolf.exe", L"waterfox.exe", L"thorium.exe", L"arc.exe", L"browser.exe"})
+        if (e == b)
+            return true;
+    return false;
+}
+
+static bool Mentions(const std::wstring& text, const std::wstring& what) {
+    return what.size() >= 2 && Fold(text).find(Fold(what)) != std::wstring::npos;
+}
+
+// A janela de quem toca `source`, ou -1. Pesa a identidade, depois o programa e o título; no
+// empate, vale a que está mais à frente.
+static int PickPlayer(const std::vector<PlayerWindow>& windows, const std::wstring& source, const std::wstring& title) {
+    const std::wstring s = Lower(source);
+    int best = -1, most = 0;
+    for (int i = 0; i < (int)windows.size() && !s.empty(); i++) {
+        const PlayerWindow& w = windows[i];
+        const std::wstring exe = Lower(w.exe);
+        int score = Lower(w.own) == s || Lower(w.app) == s ? 4 : exe == s || exe == s + L".exe" ? 2 : 0;
+        if (Mentions(w.title, title))
+            score += score ? 3 : IsBrowser(w.exe) ? 1 : 0;  // um navegador com outra identidade
+        if (score > most)
+            best = i, most = score;
+    }
+    return best;
+}
+
+// A aba que está tocando, ou -1. O navegador marca no nome da aba a que tem som.
+static int PickTab(const std::vector<std::wstring>& tabs, const std::wstring& title, const std::wstring& artist) {
+    int best = -1, most = 0;
+    for (int i = 0; i < (int)tabs.size(); i++) {
+        const std::wstring name = Fold(tabs[i]);
+        int score = Mentions(tabs[i], title) ? 4 : 0;
+        for (PCWSTR mark : {L"audio playing", L"playing audio", L"reproducao de audio", L"reproduzindo audio", L"audio em reproducao",
+                            L"reproduccion de audio", L"reproduciendo audio"})
+            if (name.find(mark) != std::wstring::npos) {
+                score += 2;
+                break;
+            }
+        score += Mentions(tabs[i], artist);
+        if (score > most)
+            best = i, most = score;
+    }
+    return best;
+}
+
+// Procura a aba nas janelas de um navegador e a escolhe. Devolve a janela dela. Só a moldura do
+// navegador é percorrida: o conteúdo das páginas não é lido.
+static HWND PlayerTab(const std::vector<HWND>& windows, const std::wstring& title, const std::wstring& artist) {
+    com_ptr<IUIAutomation> ui;
+    com_ptr<IUIAutomationCacheRequest> cache;
+    com_ptr<IUIAutomationTreeWalker> walker;
+    if (FAILED(CoCreateInstance(__uuidof(CUIAutomation), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(ui.put()))) ||
+        FAILED(ui->CreateCacheRequest(cache.put())) || FAILED(ui->get_ControlViewWalker(walker.put())))
+        return nullptr;
+    cache->AddProperty(UIA_NamePropertyId);
+    cache->AddProperty(UIA_ControlTypePropertyId);
+    std::vector<com_ptr<IUIAutomationElement>> tabs;
+    std::vector<std::wstring> names;
+    std::vector<HWND> owners;
+    for (HWND h : windows) {
+        std::deque<std::pair<com_ptr<IUIAutomationElement>, int>> queue;
+        com_ptr<IUIAutomationElement> root;
+        if (SUCCEEDED(ui->ElementFromHandleBuildCache(h, cache.get(), root.put())) && root)
+            queue.push_back({root, 0});
+        for (int seen = 0; !queue.empty() && seen < 1500 && !g_stopping;) {
+            auto [parent, depth] = std::move(queue.front());
+            queue.pop_front();
+            com_ptr<IUIAutomationElement> child;
+            walker->GetFirstChildElementBuildCache(parent.get(), cache.get(), child.put());
+            while (child && seen < 1500) {
+                seen++;
+                CONTROLTYPEID type = 0;
+                child->get_CachedControlType(&type);
+                if (type == UIA_TabItemControlTypeId) {
+                    BSTR name = nullptr;
+                    child->get_CachedName(&name);
+                    names.push_back(name ? name : L"");
+                    SysFreeString(name);
+                    tabs.push_back(child);
+                    owners.push_back(h);
+                } else if (type != UIA_DocumentControlTypeId && depth < 14) {
+                    queue.push_back({child, depth + 1});
+                }
+                com_ptr<IUIAutomationElement> next;
+                walker->GetNextSiblingElementBuildCache(child.get(), cache.get(), next.put());
+                child = std::move(next);
+            }
+        }
+    }
+    const int i = PickTab(names, title, artist);
+    if (i < 0)
+        return nullptr;
+    com_ptr<IUIAutomationSelectionItemPattern> select;
+    com_ptr<IUIAutomationLegacyIAccessiblePattern> old;
+    if (SUCCEEDED(tabs[i]->GetCurrentPatternAs(UIA_SelectionItemPatternId, IID_PPV_ARGS(select.put()))) && select)
+        select->Select();
+    else if (SUCCEEDED(tabs[i]->GetCurrentPatternAs(UIA_LegacyIAccessiblePatternId, IID_PPV_ARGS(old.put()))) && old)
+        old->DoDefaultAction();
+    return owners[i];
+}
+
+static HWND (*g_playerTab)(const std::vector<HWND>&, const std::wstring&, const std::wstring&) = PlayerTab;
+
+////////////////////////////////////////////////////////////////////////////////
+// A passagem
+
+struct Flight {
+    HWND hwnd{};
+    wucd::DesktopWindowTarget target{nullptr};
+    Surface icon;
+} g_flight;
+
+static void FlightEnd() {
+    if (g_ctl)
+        KillTimer(g_ctl, TIMER_FLIGHT);
+    if (g_flight.target)
+        g_flight.target.Close();
+    HWND h = g_flight.hwnd;
+    g_flight = Flight();
+    if (h)
+        DestroyWindow(h);
+}
+
+// Onde a janela vai aparecer. Minimizada, é onde o Windows vai restaurá-la.
+static RECT PlayerRect(HWND h) {
+    RECT r{};
+    if (!IsIconic(h)) {
+        if (FAILED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof r)))
+            GetWindowRect(h, &r);
+        return r;
+    }
+    WINDOWPLACEMENT p{sizeof p};
+    MONITORINFO m{sizeof m};
+    if (!GetWindowPlacement(h, &p) || !GetMonitorInfoW(MonitorFromRect(&p.rcNormalPosition, MONITOR_DEFAULTTONEAREST), &m))
+        return r;
+    if (p.flags & WPF_RESTORETOMAXIMIZED)
+        return m.rcWork;
+    r = p.rcNormalPosition;  // em coordenadas da área de trabalho, sem as barras reservadas
+    OffsetRect(&r, m.rcWork.left - m.rcMonitor.left, m.rcWork.top - m.rcMonitor.top);
+    return r;
+}
+
+static void FlightStart(HWND to) {
+    FlightEnd();
+    const RECT from = I.hit, end = PlayerRect(to);
+    if (IsRectEmpty(&from) || IsRectEmpty(&end))
+        return;
+    RECT all;
+    UnionRect(&all, &from, &end);
+    g_flight.hwnd = MakeWindow(L"MacUI.Flight", SafeProc<PlainProc>, kOverlayEx | WS_EX_LAYERED | WS_EX_TRANSPARENT, WS_POPUP, all);
+    auto& c = G->comp;
+    winrt::check_hresult(c.as<ICompDesktopInterop>()->CreateDesktopWindowTarget(g_flight.hwnd, TRUE, winrt::put_abi(g_flight.target)));
+    using winrt::Windows::Foundation::Numerics::float2;
+    using winrt::Windows::Foundation::Numerics::float3;
+    const float2 size{(float)(all.right - all.left), (float)(all.bottom - all.top)};
+    const float2 a{(float)(from.left - all.left), (float)(from.top - all.top)}, as{(float)(from.right - from.left), (float)(from.bottom - from.top)};
+    const float2 b{(float)(end.left - all.left), (float)(end.top - all.top)}, bs{(float)(end.right - end.left), (float)(end.bottom - end.top)};
+    auto ease = c.CreateCubicBezierEasingFunction({.22f, .8f}, {.2f, 1});
+    const auto time = std::chrono::milliseconds(kFlightMs);
+    auto move = [&](float2 first, float2 last) {
+        auto k = c.CreateVector2KeyFrameAnimation();
+        k.InsertKeyFrame(0, first);
+        k.InsertKeyFrame(1, last, ease);
+        k.Duration(time);
+        return k;
+    };
+    auto root = c.CreateContainerVisual();
+    auto plate = c.CreateSpriteVisual();
+    plate.Size(size);
+    // Sai preta como a ilha e chega na cor de uma janela.
+    const D2D1_COLOR_F dark = Ground(C(0x000000)), light = Ground(C(T.dark ? 0x2B2D32 : 0xF6F7FA));
+    auto color = [](D2D1_COLOR_F v) { return winrt::Windows::UI::Color{255, (BYTE)(v.r * 255), (BYTE)(v.g * 255), (BYTE)(v.b * 255)}; };
+    auto brush = c.CreateColorBrush(color(dark));
+    plate.Brush(brush);
+    auto geo = c.CreateRoundedRectangleGeometry();
+    plate.Clip(c.CreateGeometricClip(geo));
+    root.Children().InsertAtTop(plate);
+
+    const int px = (int)(72 * g_scale);
+    auto icon = c.CreateSpriteVisual();
+    if (AppPtr app = ResolveWindow(to)) {
+        g_flight.icon.Draw(px, px, px / 100.f, [&](Canvas& cv) {
+            if (!DrawKnownApp(cv, app->key))
+                DrawAppTile(cv, app->icon.get());
+        });
+        icon.Brush(c.CreateSurfaceBrush(g_flight.icon.s));
+        icon.Size({(float)px, (float)px});
+        root.Children().InsertAtTop(icon);
+    }
+    g_flight.target.Root(root);
+
+    geo.StartAnimation(L"Offset", move(a, b));
+    geo.StartAnimation(L"Size", move(as, bs));
+    const float round = std::min(as.y, bs.y) / 2, corner = 10 * g_scale;
+    geo.StartAnimation(L"CornerRadius", move({round, round}, {corner, corner}));
+    auto middle = c.CreateVector3KeyFrameAnimation();
+    middle.InsertKeyFrame(0, float3{a.x + (as.x - px) / 2, a.y + (as.y - px) / 2, 0});
+    middle.InsertKeyFrame(1, float3{b.x + (bs.x - px) / 2, b.y + (bs.y - px) / 2, 0}, ease);
+    middle.Duration(time);
+    icon.StartAnimation(L"Offset", middle);
+    auto tone = c.CreateColorKeyFrameAnimation();
+    tone.InsertKeyFrame(0, color(dark));
+    tone.InsertKeyFrame(.5f, color(light));
+    tone.Duration(time);
+    brush.StartAnimation(L"Color", tone);
+    auto fade = c.CreateScalarKeyFrameAnimation();
+    fade.InsertKeyFrame(0, 1);
+    fade.InsertKeyFrame(.55f, 1);
+    fade.InsertKeyFrame(1, 0);
+    fade.Duration(time);
+    root.StartAnimation(L"Opacity", fade);
+    ShowWindow(g_flight.hwnd, SW_SHOWNOACTIVATE);
+    SetTimer(g_ctl, TIMER_FLIGHT, kFlightMs + 40, nullptr);
+}
+
+static void PlayerShow(HWND h) {
+    if (!IsWindow(h))
+        return;
+    if (!ReduceMotion() && !g_fullscreen)
+        FlightStart(h);
+    ActivateWindow(h);
+}
+
+// O clique na ilha: leva à janela, ou à aba, de quem está tocando.
+static void IslandOpenPlayer() {
+    const std::wstring source = g_track.source, title = g_track.title, artist = g_track.artist;
+    KillTimer(g_ctl, TIMER_ISLAND_HOVER);
+    if (g_island.expanded) {
+        g_island.Expand(false, GetTickCount64());
+        IslandUpdate(false);
+    }
+    std::vector<PlayerWindow> windows;
+    for (HWND h : ZOrderedAppWindows())
+        windows.push_back(g_playerWindow(h));
+    const int best = PickPlayer(windows, source, title);
+    if (best < 0) {
+        // Sem janela, o app está recolhido perto do relógio: pedir para abri-lo mostra a que ele
+        // já tem. Um navegador não, porque abriria uma janela nova.
+        AppPtr app = FindAumid(source);
+        for (auto i = Db.byAumid.begin(); !app && i != Db.byAumid.end(); ++i)
+            if (!_wcsicmp(PathFindFileNameW(i->second->target.c_str()), source.c_str()))
+                app = i->second;
+        if (app && !IsBrowser(PathFindFileNameW(app->target.c_str())))
+            LaunchApp(app);
+        return;
+    }
+    const HWND found = windows[best].hwnd;
+    // O título da janela é o da aba à mostra: se não é ele, a música está em outra.
+    if (!IsBrowser(windows[best].exe) || Mentions(windows[best].title, title))
+        return PlayerShow(found);
+    std::vector<HWND> browsers;
+    for (auto& w : windows)
+        if (Lower(w.exe) == Lower(windows[best].exe))
+            browsers.push_back(w.hwnd);
+    std::thread([browsers, title, artist, found] {
+        HWND tab = nullptr;
+        if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) {
+            try {
+                tab = g_playerTab(browsers, title, artist);
+            } catch (...) {
+                Wh_Log(L"A procura da aba falhou");
+            }
+            CoUninitialize();
+        }
+        NewsLater([show = tab ? tab : found] { PlayerShow(show); });
+    }).detach();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -15970,6 +16374,9 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 case TIMER_ISLAND_SHAPE:
                     IslandFollow();
                     break;
+                case TIMER_FLIGHT:
+                    FlightEnd();
+                    break;
                 case TIMER_NOTICE:
                     KillTimer(h, TIMER_NOTICE);
                     NoticeFlush();
@@ -16938,7 +17345,7 @@ namespace Win {
 
 struct {
     COLORREF light, dark;
-    bool title, buttons, appButtons, menus, explorer, blueFolders, quickLook;
+    bool title, buttons, appButtons, menus, explorer, blueFolders, quickLook, left;
     std::vector<std::wstring> keep;  // executáveis que mantêm os botões originais
     bool keepSelf;                   // este processo é um deles
 } g_set;
@@ -17006,6 +17413,7 @@ static void LoadSettings() {
     g_set.explorer = Wh_GetIntSetting(L"explorer");
     g_set.blueFolders = Wh_GetIntSetting(L"blueFolders");
     g_set.quickLook = Wh_GetIntSetting(L"quickLook");
+    g_set.left = wcscmp(WindhawkUtils::StringSetting::make(L"buttonsSide").get(), L"left") == 0;
     ReadAccentOption();
     g_set.keep.clear();
     for (int i = 0; i < 100; i++) {
@@ -17109,11 +17517,12 @@ static bool ButtonEnabled(HWND h, int i) {
     return s == (UINT)-1 || !(s & (MF_GRAYED | MF_DISABLED));
 }
 
-// Centro de cada botão, a partir da esquerda da sobreposição. Nos apps com barra
-// própria, a ordem é a do Windows: minimizar, maximizar e fechar.
+// Centro de cada botão, a partir da esquerda da sobreposição. À direita a ordem é a do
+// Windows: minimizar, maximizar e fechar. Nos apps com barra própria é sempre assim: os
+// botões deles ficam lá, e à esquerda há abas e menus.
 static float ButtonX(const Frame& f, int i) {
     float s = Dpi(f.hwnd) / 96.f;
-    if (!f.custom)
+    if (!f.custom && g_set.left)
         return (20 + 20 * i) * s;
     const int fromRight[] = {20, 60, 40};
     return (f.rc.right - f.rc.left) - fromRight[i] * s;
@@ -17327,7 +17736,8 @@ static void Paint(Frame& f) {
     if (g_set.title && !f.custom) {
         WCHAR t[256]{};
         InternalGetWindowText(f.hwnd, t, 256);
-        int side = (int)(ButtonX(f, 2) + 16 * s);
+        // O mesmo recuo dos dois lados, para o título ficar no meio da janela.
+        int side = (int)((g_set.left ? ButtonX(f, 2) : w - ButtonX(f, 1)) + 16 * s);
         RECT r{side, 0, w - side, h - (int)s};
         HGDIOBJ oldFont = SelectObject(dc, TitleFont(dpi));
         SetBkMode(dc, TRANSPARENT);
@@ -18744,12 +19154,16 @@ static void DrawFinder(Finder& f, Canvas& c, float W, float H) {
     c.dc->FillRectangle({0, 0, side, H}, c.Brush(C(k.side)).get());
 
     int light = f.hot >= FA_CLOSE && f.hot <= FA_ZOOM ? f.hot - 1 : -1;
-    DrawTrafficLights(c, 21, 26, f.active, light, f.down && f.down == f.hot ? f.down - 1 : -1, k.dark, true, IsZoomed(f.top));
-    for (int i = 0; i < 3; i++)
-        add({11 + i * 20.f, 15, 31 + i * 20.f, 37}, FA_CLOSE + i);
+    const bool atRight = !g_set.left;
+    const float lights = atRight ? W - 61 : 21;
+    DrawTrafficLights(c, lights, 26, f.active, light, f.down && f.down == f.hot ? f.down - 1 : -1, k.dark, true, IsZoomed(f.top), atRight);
+    for (int i = 0; i < 3; i++) {
+        const float x0 = lights - 10 + LightSlot(i, atRight) * 20.f;
+        add({x0, 15, x0 + 20, 37}, FA_CLOSE + i);
+    }
 
     auto ink = f.active ? k.ink : k.dim;
-    float x = std::max(side, 78.f) + 12;
+    float x = std::max(side, atRight ? 0.f : 78.f) + 12;
     // Voltar e avançar
     c.Plate({x, 11, x + 66, 41}, 15, k.fill);
     for (int i = 0; i < 2; i++) {
@@ -18765,7 +19179,7 @@ static void DrawFinder(Finder& f, Canvas& c, float W, float H) {
     x += 80;
 
     // Da direita para a esquerda: busca, mais, compartilhar, nova pasta, ordem, modos
-    float right = W - 12, room = W - x;
+    float right = atRight ? W - 80 : W - 12, room = right + 12 - x;
     bool wide = room > 640, editing = f.field == 1;  // o caminho em edição ocupa o lugar dos botões
     float sw = wide ? 190 : 34;
     if (f.field == 2)

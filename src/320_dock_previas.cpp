@@ -25,7 +25,8 @@ static void PeekPaint() {
             const auto x = !red ? T.text : g_hc.on ? OnAccent() : C(0x000000, .65f);
             c.Line(cx - 2.7f, cy - 2.7f, cx + 2.7f, cy + 2.7f, x, 1.4f);
             c.Line(cx - 2.7f, cy + 2.7f, cx + 2.7f, cy - 2.7f, x, 1.4f);
-            c.Text(k.title, {k.close.right + 6, k.card.top, k.card.right - 8, k.card.top + kPeekHead - 1}, 12.5f, T.text);
+            const float t0 = S.buttonsLeft ? k.close.right + 6 : k.card.left + 9, t1 = S.buttonsLeft ? k.card.right - 8 : k.close.left - 6;
+            c.Text(k.title, {t0, k.card.top, t1, k.card.top + kPeekHead - 1}, 12.5f, T.text);
             if (!k.live) {
                 c.Plate(k.picture, 6, T.off);
                 const float mx = (k.picture.left + k.picture.right) / 2, my = (k.picture.top + k.picture.bottom) / 2 - (k.minimized ? 8 : 0);
@@ -234,7 +235,8 @@ static void PeekShow(const std::wstring& key, float anchor) {
         c.minimized = IsIconic(c.window);
         const float cx = kPeekEdge + (i % cols) * (cardW + kPeekGap), cy = kPeekEdge + (i / cols) * (cardH + kPeekGap);
         c.card = {cx, cy, cx + cardW, cy + cardH};
-        c.close = {cx + 9, cy + kPeekHead / 2 - 7.5f, cx + 24, cy + kPeekHead / 2 + 7.5f};
+        const float bx = S.buttonsLeft ? cx + 9 : cx + cardW - 24;
+        c.close = {bx, cy + kPeekHead / 2 - 7.5f, bx + 15, cy + kPeekHead / 2 + 7.5f};
         const Rect area{cx + kPeekPad, cy + kPeekHead, cx + kPeekPad + kPeekW * k, cy + kPeekHead + kPeekH * k};
         c.picture = area;
         SIZE src{};

@@ -4,7 +4,7 @@
 // @description     Gives Windows 11 a macOS look: menu bar, Dock, Start menu, Control Center, context menus, File Explorer and window buttons, in light and dark modes
 // @description:pt-BR Deixa o Windows 11 no estilo macOS: barra de menus, Dock, menu Iniciar, Central de Controle, menus de contexto, Explorador e botões de janela, nos modos claro e escuro
 // @description:es-ES Da a Windows 11 el aspecto de macOS: barra de menús, Dock, menú Inicio, Centro de control, menús contextuales, Explorador y botones de ventana, en los modos claro y oscuro
-// @version         3.2
+// @version         3.3
 // @author          skylinedg
 // @github          https://github.com/skylinedg
 // @license         MIT
@@ -778,13 +778,29 @@ conhecidas. Nenhum outro dado sai do computador.
   $name: Colored window buttons
   $name:pt-BR: Botões coloridos nas janelas
   $name:es-ES: Botones de colores en las ventanas
+- buttonsSide: right
+  $name: Side of the window buttons
+  $name:pt-BR: Lado dos botões das janelas
+  $name:es-ES: Lado de los botones de las ventanas
+  $description: Right looks the same in every app. Left, as on macOS, moves them in ordinary windows, File Explorer and MacUI's own windows; apps that draw their own title bar (Chrome, Edge, VS Code, Office) keep them on the right
+  $description:pt-BR: À direita fica igual em todos os apps. À esquerda, como no macOS, muda nas janelas comuns, no Explorador e nas janelas do MacUI; os apps que desenham a própria barra (Chrome, Edge, VS Code, Office) continuam à direita
+  $description:es-ES: A la derecha se ve igual en todas las apps. A la izquierda, como en macOS, cambia en las ventanas comunes, el Explorador y las ventanas de MacUI; las apps que dibujan su propia barra (Chrome, Edge, VS Code, Office) los mantienen a la derecha
+  $options:
+  - right: Right, the same in every app
+  - left: Left, as on macOS
+  $options:pt-BR:
+  - right: Direita, igual em todos os apps
+  - left: Esquerda, como no macOS
+  $options:es-ES:
+  - right: Derecha, igual en todas las apps
+  - left: Izquierda, como en macOS
 - appButtons: true
   $name: Colored buttons in apps with their own title bar
   $name:pt-BR: Botões coloridos em apps com barra própria
   $name:es-ES: Botones de colores en las apps con barra propia
-  $description: Chrome, Edge, Claude, VS Code and similar apps. The buttons are on the right
-  $description:pt-BR: Chrome, Edge, Claude, VS Code e semelhantes. Os botões ficam à direita
-  $description:es-ES: Chrome, Edge, Claude, VS Code y similares. Los botones quedan a la derecha
+  $description: Chrome, Edge, Claude, VS Code and similar apps. Their buttons are always on the right
+  $description:pt-BR: Chrome, Edge, Claude, VS Code e semelhantes. Neles os botões ficam sempre à direita
+  $description:es-ES: Chrome, Edge, Claude, VS Code y similares. En ellas los botones quedan siempre a la derecha
 - appButtonsExclude: [""]
   $name: Apps with their own title bar that keep the original buttons
   $name:pt-BR: Apps com barra própria que mantêm os botões originais

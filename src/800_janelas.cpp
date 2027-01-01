@@ -5,7 +5,7 @@ namespace Win {
 
 struct {
     COLORREF light, dark;
-    bool title, buttons, appButtons, menus, explorer, blueFolders, quickLook;
+    bool title, buttons, appButtons, menus, explorer, blueFolders, quickLook, left;
     std::vector<std::wstring> keep;  // executáveis que mantêm os botões originais
     bool keepSelf;                   // este processo é um deles
 } g_set;
@@ -73,6 +73,7 @@ static void LoadSettings() {
     g_set.explorer = Wh_GetIntSetting(L"explorer");
     g_set.blueFolders = Wh_GetIntSetting(L"blueFolders");
     g_set.quickLook = Wh_GetIntSetting(L"quickLook");
+    g_set.left = wcscmp(WindhawkUtils::StringSetting::make(L"buttonsSide").get(), L"left") == 0;
     ReadAccentOption();
     g_set.keep.clear();
     for (int i = 0; i < 100; i++) {
@@ -176,11 +177,12 @@ static bool ButtonEnabled(HWND h, int i) {
     return s == (UINT)-1 || !(s & (MF_GRAYED | MF_DISABLED));
 }
 
-// Centro de cada botão, a partir da esquerda da sobreposição. Nos apps com barra
-// própria, a ordem é a do Windows: minimizar, maximizar e fechar.
+// Centro de cada botão, a partir da esquerda da sobreposição. À direita a ordem é a do
+// Windows: minimizar, maximizar e fechar. Nos apps com barra própria é sempre assim: os
+// botões deles ficam lá, e à esquerda há abas e menus.
 static float ButtonX(const Frame& f, int i) {
     float s = Dpi(f.hwnd) / 96.f;
-    if (!f.custom)
+    if (!f.custom && g_set.left)
         return (20 + 20 * i) * s;
     const int fromRight[] = {20, 60, 40};
     return (f.rc.right - f.rc.left) - fromRight[i] * s;
@@ -394,7 +396,8 @@ static void Paint(Frame& f) {
     if (g_set.title && !f.custom) {
         WCHAR t[256]{};
         InternalGetWindowText(f.hwnd, t, 256);
-        int side = (int)(ButtonX(f, 2) + 16 * s);
+        // O mesmo recuo dos dois lados, para o título ficar no meio da janela.
+        int side = (int)((g_set.left ? ButtonX(f, 2) : w - ButtonX(f, 1)) + 16 * s);
         RECT r{side, 0, w - side, h - (int)s};
         HGDIOBJ oldFont = SelectObject(dc, TitleFont(dpi));
         SetBkMode(dc, TRANSPARENT);

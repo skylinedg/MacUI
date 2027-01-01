@@ -259,12 +259,16 @@ static void DrawFinder(Finder& f, Canvas& c, float W, float H) {
     c.dc->FillRectangle({0, 0, side, H}, c.Brush(C(k.side)).get());
 
     int light = f.hot >= FA_CLOSE && f.hot <= FA_ZOOM ? f.hot - 1 : -1;
-    DrawTrafficLights(c, 21, 26, f.active, light, f.down && f.down == f.hot ? f.down - 1 : -1, k.dark, true, IsZoomed(f.top));
-    for (int i = 0; i < 3; i++)
-        add({11 + i * 20.f, 15, 31 + i * 20.f, 37}, FA_CLOSE + i);
+    const bool atRight = !g_set.left;
+    const float lights = atRight ? W - 61 : 21;
+    DrawTrafficLights(c, lights, 26, f.active, light, f.down && f.down == f.hot ? f.down - 1 : -1, k.dark, true, IsZoomed(f.top), atRight);
+    for (int i = 0; i < 3; i++) {
+        const float x0 = lights - 10 + LightSlot(i, atRight) * 20.f;
+        add({x0, 15, x0 + 20, 37}, FA_CLOSE + i);
+    }
 
     auto ink = f.active ? k.ink : k.dim;
-    float x = std::max(side, 78.f) + 12;
+    float x = std::max(side, atRight ? 0.f : 78.f) + 12;
     // Voltar e avançar
     c.Plate({x, 11, x + 66, 41}, 15, k.fill);
     for (int i = 0; i < 2; i++) {
@@ -280,7 +284,7 @@ static void DrawFinder(Finder& f, Canvas& c, float W, float H) {
     x += 80;
 
     // Da direita para a esquerda: busca, mais, compartilhar, nova pasta, ordem, modos
-    float right = W - 12, room = W - x;
+    float right = atRight ? W - 80 : W - 12, room = right + 12 - x;
     bool wide = room > 640, editing = f.field == 1;  // o caminho em edição ocupa o lugar dos botões
     float sw = wide ? 190 : 34;
     if (f.field == 2)

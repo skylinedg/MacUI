@@ -22,6 +22,48 @@ Levantado em 24/12/2026 sobre a versão 2.4.3 (commit `ecb05d0`), com leitura do
 
 **Feito na 3.2 (lote "Alcance"):** F-17 (espanhol) e C-5 (alto contraste), que saíram do quadrante, e o estudo de Q-6, sem nada enviado. Q-5 continua pendente: não há aparelho ARM64. Falta o que só o computador prova (veja as fichas). Com isso o plano de ação acabou.
 
+**Feito na 3.3**, quatro pedidos de 01/01/2027, na frente do resto: C-6, I-5, F-21 e C-7 (fichas logo abaixo). Falta o que só o computador prova.
+
+## Pedidos de 01/01/2027 (3.3)
+
+| Item | P | E | O que é | Issue |
+| --- | --- | --- | --- | --- |
+| C-6 Apps que não abrem | 5 | 2 | Iniciar, busca e Dock mostram "O caminho especificado não existe" para apps de 64 bits, como o Office | [#17](https://github.com/skylinedg/MacUI/issues/17) |
+| I-5 Clique na ilha | 5 | 3 | Clicar na ilha leva ao app, ou à aba, que está tocando, com animação | [#18](https://github.com/skylinedg/MacUI/issues/18) |
+| F-21 Lado dos botões | 4 | 3 | Escolher o lado dos botões de janela, igual em todos os apps | [#19](https://github.com/skylinedg/MacUI/issues/19) |
+| C-7 Prévia do Dock | 5 | 2 | A prévia das janelas (F-1) não funciona | [#20](https://github.com/skylinedg/MacUI/issues/20) |
+
+### C-6. Apps que não abrem (feito na 3.3)
+
+A interface é um processo de 32 bits, e os atalhos de apps de 64 bits apontam para `C:\Program Files`, que um processo de 32 bits resolve como `C:\Program Files (x86)`. Agora, em 32 bits, quem abre é o Explorador (`IShellDispatch2::ShellExecute`), que é de 64 bits e não herda a elevação da interface; sem ele, vale o caminho de antes.
+
+**Conferido no Windows de verdade:** com um atalho sintético para um programa de 64 bits, o modo antigo falha com o erro 3 e o novo abre; um app do menu Iniciar em `Program Files` também abriu.
+
+**Falta conferir no computador:**
+- [ ] Os apps do Office pelo Iniciar, pela busca e pelo Dock, com o mod instalado.
+
+### I-5. Clique na ilha (feito na 3.3)
+
+Um clique na ilha, ou na capa e no nome no cartão, leva ao app que está tocando; o cartão continua abrindo com o mouse parado. A janela é escolhida pela identidade do app, pelo executável e pelo título; em um navegador, a aba é selecionada pela árvore de acessibilidade, que não inclui o conteúdo das páginas. Uma placa cresce da ilha até a janela; com a redução de movimento ou em tela cheia, a janela só vem para a frente. Nenhum app novo é aberto, salvo o que só está na bandeja, chamado como pelo Iniciar para mostrar a janela que já tem.
+
+**Conferido no Windows de verdade:** no Chrome aberto, a aba aparece na árvore de acessibilidade e aceita a seleção. A janela tinha uma aba só, então a troca entre abas não foi provada.
+
+**Falta conferir no computador:**
+- [ ] A animação em uma tela de verdade, em 100% e 150% e com dois monitores.
+- [ ] A troca de aba no Chrome, no Edge e no Firefox, com o aviso de áudio em cada idioma.
+- [ ] Spotify minimizado e fechado na bandeja.
+
+### F-21. Lado dos botões (feito na 3.3)
+
+Opção `buttonsSide`. **Direita** é o padrão: fica igual em todos os apps, porque os que desenham a própria barra não têm como receber os botões à esquerda, onde há abas e menus. **Esquerda** vale nas janelas comuns, no Explorador, no *Sobre o Windows* e no **×** das prévias. À direita a ordem é a do Windows: minimizar, maximizar e fechar. Quem atualiza vê os botões das janelas comuns irem para a direita.
+
+### C-7. Prévia do Dock (conferida na 3.3)
+
+O mod instalado no computador do pedido era o 2.10, anterior às prévias (2.11), e estava desativado. Nada foi mudado no código da prévia, além do lado do **×**. Na 3.3 entraram o teste do caminho do mouse (parar no ícone, ir até a prévia e sair) e a conferência das miniaturas em uma tela de verdade, em 32 e 64 bits, que fecha o item em aberto da F-1.
+
+**Falta conferir no computador:**
+- [ ] Atualizar para a 3.3 e parar o mouse sobre um app aberto.
+
 **Destaque: ilha dinâmica (I-1 a I-4).** É viável: os testes confirmaram que o processo da interface consegue ler notificações, dispositivos Bluetooth e mídia.
 
 ## Como ler
@@ -539,7 +581,7 @@ Com o mouse parado meio segundo sobre um app aberto, aparece um cartão por jane
 **Conferido no Windows de verdade** (área de trabalho isolada, com janelas da própria prova): registrar a miniatura, ler o tamanho da origem e posicioná-la funcionam com a janela aberta e minimizada.
 
 **Falta conferir no computador:**
-- [ ] O desenho das miniaturas: sem uma tela de verdade, o DWM não compõe. As imagens usam janelas desenhadas pelo teste.
+- [x] O desenho das miniaturas: conferido na 3.3 em uma tela de verdade (C-7). As imagens dos testes usam janelas desenhadas por eles.
 - [ ] Apps da Store minimizados, janelas de vídeo protegido e apps que rodam como administrador.
 - [ ] O conforto dos tempos (aparecer, trocar, sumir) com o mouse de verdade.
 

@@ -335,7 +335,7 @@ static void PaintAbout() {
         if (!g_hc.on)
             c.dc->FillRectangle({0, 0, kAboutW, 36}, c.Brush(T.dark ? C(0xFFFFFF, .05f) : C(0xFFFFFF, .55f)).get());
         c.dc->FillRectangle({0, 36, kAboutW, 37}, c.Brush(Ink(C(0x000000, .07f))).get());
-        DrawTrafficLights(c, 20, 18, A.active, A.hot >= 0 && A.hot < 3 ? A.hot : -1, -1, T.dark, false, false);
+        DrawTrafficLights(c, S.buttonsLeft ? 20 : kAboutW - 60, 18, A.active, A.hot >= 0 && A.hot < 3 ? A.hot : -1, -1, T.dark, false, false, !S.buttonsLeft);
         c.Center(Tr(L"Sobre o Windows", L"About Windows"), {80, 0, kAboutW - 80, 36}, 14, T.text, 600);
 
         float mid = kAboutW / 2;
@@ -373,8 +373,9 @@ static void PaintAbout() {
 
 static int AboutHit(HWND h, POINT p) {
     float s = GetDpiForWindow(h) / 96.f, x = p.x / s, y = p.y / s;
-    if (y > 8 && y < 28 && x > 10 && x < 70)
-        return std::min(2, (int)((x - 10) / 20));
+    const float first = S.buttonsLeft ? 10 : kAboutW - 70;
+    if (y > 8 && y < 28 && x > first && x < first + 60)
+        return LightAt(std::min(2, (int)((x - first) / 20)), !S.buttonsLeft);
     for (int i = 0; i < 2; i++) {
         auto& r = kAboutBtn[i];
         if (x >= r.left && x < r.right && y >= r.top && y < r.bottom)

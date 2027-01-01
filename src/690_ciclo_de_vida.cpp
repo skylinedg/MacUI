@@ -381,6 +381,9 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 case TIMER_ISLAND_SHAPE:
                     IslandFollow();
                     break;
+                case TIMER_FLIGHT:
+                    FlightEnd();
+                    break;
                 case TIMER_NOTICE:
                     KillTimer(h, TIMER_NOTICE);
                     NoticeFlush();
