@@ -9,7 +9,7 @@
 <p align="center">
   <img alt="Windows 11 22H2 ou mais recente" src="https://img.shields.io/badge/Windows%2011-22H2%2B-0078D4">
   <img alt="Windhawk 1.7 ou mais recente" src="https://img.shields.io/badge/Windhawk-1.7%2B-5C2D91">
-  <img alt="Versão 3.0" src="https://img.shields.io/badge/vers%C3%A3o-3.0-2ea44f">
+  <img alt="Versão 3.1" src="https://img.shields.io/badge/vers%C3%A3o-3.1-2ea44f">
   <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-lightgrey"></a>
 </p>
 
@@ -114,12 +114,14 @@ demonstração, sobre o papel de parede do Windows 11. O Explorador é uma captu
 | Ilha dinâmica | Música em reprodução, com capa, onda e controles, o volume, os avisos de Bluetooth, carregador, bateria, USB, Wi-Fi e saída de som e, se você quiser, as notificações dos apps. Preta nos dois modos, como a da Apple |
 | Dock | Oculto até o mouse tocar a borda inferior da tela. Vidro, ampliação, indicadores e menus de contexto. Mostra os apps fixados na sua barra de tarefas e encolhe os ícones quando eles não cabem. Arraste para reordenar ou remover, pare o mouse num app aberto para ver as janelas dele e solte arquivos num app ou na Lixeira. Com vários monitores, vai para a tela do mouse |
 | Menu Iniciar | Fixados, todos os apps, recentes e busca de apps, ajustes e arquivos. A busca faz contas e conversões, perdoa erro de digitação, entende siglas e põe primeiro os apps mais usados. Nos recentes, o botão direito copia, recorta, compartilha, compacta em ZIP e mais |
-| Central de Controle | Wi-Fi, Bluetooth, modo avião, não perturbe, modo escuro, brilho, som e mídia |
+| Central de Controle | Wi-Fi, Bluetooth, modo avião, não perturbe, modo escuro, brilho, som e mídia. O som tem um volume para cada app, e uma rede Wi-Fi nova que só pede senha é conectada ali mesmo |
 | Bluetooth | Ícone de cada dispositivo e um anel com a carga da bateria |
 | Janelas | Botões vermelho, amarelo e verde, com título centralizado |
 | Menus | Menus de contexto, das barras de menus e do sistema em vidro, com ícones |
 | Explorador | Barra única, quatro modos de exibição, abas, barra lateral, busca e pastas azuis. **Espaço** abre uma prévia de imagem, PDF ou texto |
-| Painéis do Windows | Notificações, calendário, Projetar (Win+P) e Transmitir (Win+K) com o vidro, os cantos e o azul do MacUI |
+| Painéis do Windows | Notificações, calendário, Projetar (Win+P) e Transmitir (Win+K) com o vidro, os cantos e a cor de destaque do MacUI |
+| Cantos ativos | Uma ação ao levar o mouse a um canto da tela, como mostrar a área de trabalho ou bloquear. Vêm desligados |
+| Cor de destaque | O azul do MacUI ou a cor do Windows, ajustada quando preciso para o texto continuar legível |
 | Extras | Widgets de clima (com a previsão de alguns dias ao clicar) e calendário, indicador de volume (com a ilha desligada) e "Sobre o Windows" |
 
 A interface fica em português quando o Windows está em português e em inglês nos demais
@@ -187,6 +189,17 @@ desligada separadamente.
   você digita (renomeando, buscando ou procurando um arquivo pelo nome), o Espaço só escreve.
   Nada do arquivo é executado, e o que está só na nuvem não é baixado. A opção *Prévia de
   arquivos com a barra de espaço* desliga.
+- **Volume por app:** a página de som (clique no ícone de som da barra) lista os apps com som
+  aberto, cada um com o seu controle; um clique no ícone do app silencia só ele.
+- **Rede Wi-Fi nova:** clique nela no painel de Wi-Fi e digite a senha. O MacUI não a guarda
+  nem a registra: ela vai para o Windows, que só guarda a rede se a conexão der certo, cifrada,
+  como pelo painel dele (*Configurações > Rede e Internet > Wi-Fi > Gerenciar redes
+  conhecidas*). Redes de empresa e redes com página de entrada abrem o painel do Windows.
+- **Cantos ativos:** nas opções, *Canto superior esquerdo* e as outras três escolhem a ação de
+  cada canto, em todos os monitores. O mouse precisa parar um instante no canto.
+  Em tela cheia e durante um arraste, nada acontece.
+- **Cor de destaque:** em *Cor de destaque*, escolha a cor do Windows. Ela vale para as chaves,
+  os botões, o item selecionado e os links, e acompanha a troca feita com o MacUI aberto.
 - **Bandeja do sistema:** logo do Windows > *Mostrar Barra de Tarefas*.
 - **Dock:** leve o mouse até a borda inferior da tela para exibi-lo. Em *Comportamento do
   Dock*, ele pode ficar sempre visível.
@@ -272,6 +285,9 @@ janelas voltam ao que eram. O Windhawk continua instalado; se não quiser mais, 
   dos avisos dela. Sem ilha, só o volume e o brilho têm indicador. Ela some quando um app fica em
   tela cheia e na tela bloqueada.
 - A bateria de um aparelho Bluetooth só aparece quando ele a informa ao Windows.
+- No painel de Wi-Fi, só redes domésticas novas (WPA2 ou WPA3 pessoal, ou WPA antiga) pedem a
+  senha ali; redes ocultas não aparecem.
+- O volume por app mostra os apps com som aberto na saída atual.
 - O aviso de Wi-Fi e o de saída de som não aparecem com a Central de Controle aberta.
 - A ilha não responde nem aciona os botões de uma notificação, e não mostra as imagens dela.
 - O aviso de volume da ilha aparece com as teclas de volume do teclado. Quando outro app muda

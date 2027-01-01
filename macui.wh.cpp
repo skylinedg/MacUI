@@ -3,7 +3,7 @@
 // @name            MacUI
 // @description     Gives Windows 11 a macOS look: menu bar, Dock, Start menu, Control Center, context menus, File Explorer and window buttons, in light and dark modes
 // @description:pt-BR Deixa o Windows 11 no estilo macOS: barra de menus, Dock, menu Iniciar, Central de Controle, menus de contexto, Explorador e botões de janela, nos modos claro e escuro
-// @version         3.0
+// @version         3.1
 // @author          skylinedg
 // @github          https://github.com/skylinedg
 // @license         MIT
@@ -32,7 +32,10 @@ Turns Windows 11 into a macOS-style environment, in light and dark modes.
   settings and files, with calculations and unit conversions. Opens with the Windows key,
   above the Dock.
 * **Control Center**: Wi-Fi, Bluetooth, airplane mode, do not disturb, dark mode,
-  brightness, sound, audio output and media playback.
+  brightness, sound, audio output and media playback. The sound page has a volume for each app,
+  and a new Wi-Fi network that only needs a password is joined right there.
+* **Hot corners** (off until you choose an action) and, if you prefer, the Windows **accent
+  color** instead of blue.
 * **Battery level of Bluetooth devices**: mouse, headphones, keyboard and others, each
   with its own icon and a charge ring.
 * Glass **context menus** across the system, including File Explorer.
@@ -59,6 +62,13 @@ when Windows is in Portuguese, and in English for all other languages.
   screen. Try `200 + 10%` or `10 km in miles` (Enter copies the result). Acronyms work, a typo
   is forgiven, and the apps you open most come first.
 * **Control Center:** Win+A or its icon in the menu bar.
+* **Volume per app:** the sound page lists the apps with sound open. Click an app's icon to
+  mute only that app.
+* **New Wi-Fi network:** click it and type the password. Company networks and networks with a
+  sign-in page open the Windows panel.
+* **Hot corners:** in the options, choose what happens when the mouse reaches each corner of a
+  screen: Start, search, Control Center, notifications, show the desktop, Task View or lock.
+  Nothing happens in full screen or while you are dragging.
 * **Dock:** drag an icon to move it, or away from the Dock to remove it (Esc cancels; the
   Windows taskbar is not changed). Rest the mouse on an open app to see its windows, and
   click one or close it with **×**. Drop a file on an app to open it there, or on the
@@ -124,7 +134,13 @@ and never sent. With notifications accepted, the Dock counts them per app: only 
 which app, in memory. The window previews are live images drawn by Windows itself; MacUI
 does not read, copy or store what they show. Files dropped on the Dock are only handed to
 the app or to the Recycle Bin. The Space preview reads the selected file only to show it:
-nothing of it is kept, logged, run or sent. No other data leaves the computer.
+nothing of it is kept, logged, run or sent. For the volume of each app, MacUI reads which
+programs have sound open, only to show them. A Wi-Fi password typed in the Wi-Fi panel goes
+straight to Windows: MacUI does not store, log or copy it, and erases it from its memory as soon
+as Windows has it. Windows saves the network only if the connection works, as a network added in
+its own panel: with the password encrypted, for every account on the computer when the account is
+allowed to, and it can be seen and removed later in Settings > Network & internet > Wi-Fi >
+Manage known networks. No other data leaves the computer.
 
 ---
 
@@ -144,7 +160,10 @@ Transforma o Windows 11 em um ambiente no estilo macOS, nos modos claro e escuro
 * **Menu Iniciar** próprio: fixados, todos os apps, recentes e busca de apps,
   ajustes e arquivos, com contas e conversões. Abre com a tecla Windows, acima do Dock.
 * **Central de Controle**: Wi-Fi, Bluetooth, modo avião, não perturbe, modo escuro,
-  brilho, som, saída de áudio e mídia em reprodução.
+  brilho, som, saída de áudio e mídia em reprodução. A página de som tem um volume para cada
+  app, e uma rede Wi-Fi nova que só pede senha é conectada ali mesmo.
+* **Cantos ativos** (desligados até você escolher uma ação) e, se preferir, a **cor de
+  destaque** do Windows no lugar do azul.
 * **Bateria dos dispositivos Bluetooth**: mouse, fones, teclado e outros, cada um com
   seu ícone e um anel com a carga.
 * **Menus de contexto** de vidro em todo o sistema, inclusive no Explorador.
@@ -174,6 +193,13 @@ está em português e em inglês nos demais.
   `200 + 10%` ou `10 km em milhas` (Enter copia o resultado). Siglas funcionam, um erro de
   digitação é perdoado e os apps que você mais abre vêm primeiro.
 * **Central de Controle:** Win+A ou o ícone na barra de menus.
+* **Volume por app:** a página de som lista os apps com som aberto. Um clique no ícone de um
+  app silencia só ele.
+* **Rede Wi-Fi nova:** clique nela e digite a senha. Redes de empresa e redes com página de
+  entrada abrem o painel do Windows.
+* **Cantos ativos:** nas opções, escolha o que acontece quando o mouse chega a cada canto de
+  uma tela: Iniciar, busca, Central de Controle, notificações, mostrar a área de trabalho,
+  Visão de Tarefas ou bloquear. Em tela cheia e durante um arraste, nada acontece.
 * **Dock:** arraste um ícone para mudá-lo de lugar, ou para longe do Dock para removê-lo
   (Esc cancela; a barra de tarefas do Windows não muda). Deixe o mouse parado sobre um app
   aberto para ver as janelas dele, e clique em uma ou feche no **×**. Solte um arquivo em um
@@ -242,7 +268,13 @@ só o número e de qual app são, na memória. As prévias das janelas são imag
 desenhadas pelo próprio Windows; o MacUI não lê, copia nem guarda o que elas mostram. Os
 arquivos soltos no Dock só são entregues ao app ou à Lixeira. A prévia com o Espaço lê o
 arquivo selecionado só para mostrá-lo: nada dele é guardado, registrado, executado nem
-enviado. Nenhum outro dado sai do computador.
+enviado. Para o volume de cada app, o MacUI lê quais programas têm som aberto, só para
+mostrá-los. A senha digitada no painel de Wi-Fi vai direto para o Windows: o MacUI não a
+guarda, não a registra e não a copia, e a apaga da memória dele assim que o Windows a recebe.
+O Windows só guarda a rede se a conexão der certo, como uma rede adicionada pelo painel dele:
+com a senha cifrada, para todas as contas do computador quando a conta pode fazer isso, e ela
+pode ser vista e removida depois em Configurações > Rede e Internet > Wi-Fi > Gerenciar redes
+conhecidas. Nenhum outro dado sai do computador.
 */
 // ==/WindhawkModReadme==
 

@@ -18,6 +18,8 @@ Levantado em 24/12/2026 sobre a versão 2.4.3 (commit `ecb05d0`), com leitura do
 
 **Feito na 3.0 (etapa 9, estrutura):** Q-4, F-6 e F-14. Eles saíram do quadrante. Falta o que só o computador prova (veja as fichas).
 
+**Feito na 3.1 (lote "Painéis"):** F-13, F-15, F-16 e F-18. Eles saíram do quadrante. Falta o que só o computador prova (veja as fichas).
+
 **Destaque: ilha dinâmica (I-1 a I-4).** É viável: os testes confirmaram que o processo da interface consegue ler notificações, dispositivos Bluetooth e mídia.
 
 ## Como ler
@@ -39,7 +41,7 @@ Códigos: **I** ilha, **D** desempenho, **F** funcionalidade, **C** correção e
 | | Esforço baixo (1 a 3) | Esforço alto (4 a 5) |
 | --- | --- | --- |
 | **Prioridade alta (4 a 5)** | **Fazer primeiro**<br>I-2 Ilha: dispositivos, energia e rede | **Planejar**<br>I-1 Ilha: base, animações, mídia e volume<br>I-3 Ilha: notificações |
-| **Prioridade baixa (1 a 3)** | **Encaixar quando der**<br>F-12 Indicador de brilho<br>F-13 Volume por app<br>F-15 Cantos ativos<br>F-16 Cor de destaque<br>F-17 Mais idiomas<br>F-18 Senha do Wi-Fi no painel<br>C-5 Alto contraste<br>Q-5 Testar em ARM64<br>Q-6 Catálogo do Windhawk | **Adiar ou repensar**<br>D-6 Explorador sem verificação periódica<br>D-7 Botões externos mais leves<br>D-9 Cache das pastas azuis<br>I-4 Ilha: atividades extras<br>F-4 Listas de atalhos no Dock<br>F-7 Menus reais do app na barra<br>F-20 Visão geral das janelas<br>C-4 Leitor de tela e teclado |
+| **Prioridade baixa (1 a 3)** | **Encaixar quando der**<br>F-12 Indicador de brilho<br>F-17 Mais idiomas<br>C-5 Alto contraste<br>Q-5 Testar em ARM64<br>Q-6 Catálogo do Windhawk | **Adiar ou repensar**<br>D-6 Explorador sem verificação periódica<br>D-7 Botões externos mais leves<br>D-9 Cache das pastas azuis<br>I-4 Ilha: atividades extras<br>F-4 Listas de atalhos no Dock<br>F-7 Menus reais do app na barra<br>F-20 Visão geral das janelas<br>C-4 Leitor de tela e teclado |
 
 ## Ordem sugerida
 
@@ -226,6 +228,21 @@ Medido em 01/01/2027, como na 2.11: sem instalar, em áreas de trabalho isoladas
 | Memória privada | 43,9 e 44,2 MB | 45,1 e 44,3 MB | 44,9 e 43,8 MB | 45,2 e 44,6 MB |
 
 Nenhum temporizador nem consulta nova com um monitor só, e a diferença entre as voltas da mesma versão é maior que a diferença entre as versões; a memória ficou até cerca de 1 MB maior. Com mais de um monitor há uma barra a mais por tela, que não foi medida em telas de verdade. A prévia com o Espaço não pesa nada na interface: ela vive no processo do Explorador e só trabalha quando é aberta. No teste de uso, que agora liga e desliga uma segunda tela, a memória privada vai de 72 a 73 MB (32 bits) e fica em 75 MB (64 bits) entre a quarta e a oitava volta, sem objetos nem janelas sobrando.
+
+### Antes e depois da 3.1
+
+Medido em 01/01/2027, como na 3.0: sem instalar, em áreas de trabalho isoladas, 32 bits, duas voltas de 60 s alternando as versões, com 20 apps no Dock e um monitor.
+
+| Parada, por minuto (duas voltas) | 3.0, oculta | 3.1, oculta | 3.0, compacta | 3.1, compacta |
+| --- | --- | --- | --- | --- |
+| Temporizadores que acordam a interface | 13 | 13 | 13 | 13 |
+| Trocas de contexto da thread da interface | 74 e 92 | 79 e 100 | 92 e 77 | 80 e 81 |
+| CPU do processo | 31 e 47 ms | 16 e 31 ms | 16 e 47 ms | 47 e 78 ms |
+| Ciclos do processo | 111 e 100 milhões | 93 e 99 milhões | 119 e 97 milhões | 115 e 107 milhões |
+| Memória privada | 44,1 e 45,1 MB | 45,3 e 45,6 MB | 45,3 e 44,4 MB | 44,6 e 45,2 MB |
+| Threads | 22 e 23 | 23 e 23 | 23 e 22 | 23 e 24 |
+
+Nenhum temporizador nem consulta nova com as opções no padrão: os cantos só contam tempo com o mouse em um canto, a cor de destaque só é lida quando o Windows avisa de uma mudança, e o volume por app e a senha do Wi-Fi só trabalham com o painel aberto. A diferença de CPU fica dentro do passo de 16 ms do relógio, e os ciclos não aumentaram; a memória ficou em média 0,5 MB maior, e houve de zero a duas threads a mais entre as voltas (as da fila de trabalho do Windows variam assim). No teste de uso a memória privada fica em 71 MB (32 bits) e 73 MB (64 bits) da quarta à oitava volta, sem objetos nem janelas sobrando.
 
 ### Teste de viabilidade da ilha
 
@@ -481,12 +498,12 @@ O instalador apagava as versões anteriores e ignorava a falha. Quem as segura �
 | F-10 Pôr do sol | 3 | 1 | **Feito na 2.10** (ficha abaixo) |
 | F-11 Primeiro dia da semana | 3 | 1 | **Feito na 2.10** (ficha abaixo) |
 | F-12 Indicador de brilho | 3 | 2 | **Feito na 2.7**, desligado por padrão (`brightnessIndicator`): o Windows mostra o próprio indicador nas teclas de brilho e não há como escondê-lo sem injetar no ShellHost. Usa o mesmo indicador do volume, na ilha ou, sem ela, o antigo. A fonte é o aviso do brilho guardado no plano de energia (`GUID_DEVICE_POWER_POLICY_VIDEO_BRIGHTNESS`), que confere com o valor do WMI; escurecer sozinho não o muda, e a troca de fonte é ignorada por 3 s. Falta conferir com as teclas de verdade |
-| F-13 Volume por app | 3 | 3 | Um controle por app na página de som |
+| F-13 Volume por app | 3 | 3 | **Feito na 3.1** (ficha abaixo) |
 | F-14 Visualização rápida | 4 | 4 | **Feito na 3.0** (ficha abaixo) |
-| F-15 Cantos ativos | 2 | 1 | Ação ao levar o mouse a um canto da tela. Desligado por padrão |
-| F-16 Cor de destaque | 3 | 2 | O azul é fixo (`kAccent`, linha 529). Oferecer a cor do Windows |
+| F-15 Cantos ativos | 2 | 1 | **Feito na 3.1** (ficha abaixo) |
+| F-16 Cor de destaque | 3 | 2 | **Feito na 3.1** (ficha abaixo) |
 | F-17 Mais idiomas | 2 | 3 | Os textos vêm em pares português e inglês (`Tr`). Um terceiro idioma pede uma tabela |
-| F-18 Senha do Wi-Fi | 3 | 3 | Rede nova abre o painel do Windows (`Join`, linha 4356). Pedir a senha no próprio painel |
+| F-18 Senha do Wi-Fi | 3 | 3 | **Feito na 3.1** (ficha abaixo) |
 | F-19 Aviso de versão nova | 4 | 2 | **Feito na 2.5.** Uma consulta por dia ao GitHub; havendo versão mais nova, o menu do logo oferece a página dela. Se o GitHub recusar, o que inclui o limite de uso por endereço de internet, tenta de novo em uma hora. Nada é baixado nem executado. Com opção para desligar e registro na privacidade |
 | F-20 Visão geral das janelas | 2 | 5 | Todas as janelas lado a lado. O Win+Tab já cobre boa parte |
 
@@ -604,6 +621,53 @@ A opção *Aparência: clara de dia e escura à noite* segue o nascer e o pôr d
 ### F-11. Primeiro dia da semana (feito na 2.10)
 
 O calendário do widget e o da Central começam no dia escolhido na região do Windows (`LOCALE_IFIRSTDAYOFWEEK`); o realce do fim de semana continua no sábado e no domingo.
+
+### F-13. Volume por app (feito na 3.1)
+
+A página de som ganhou a seção dos apps, como o mixer do Windows: uma linha por app com som aberto na saída atual, com o ícone (um clique liga e desliga o mudo só dele), o nome e o controle de volume. As sessões de um mesmo app (um navegador, por exemplo) aparecem juntas, os sons do sistema ficam por último e a lista rola quando passa de cinco. Nada muda sozinho: o MacUI só altera o volume de um app quando a pessoa mexe na linha dele.
+
+**Conferido no Windows de verdade** (só leitura, só contagens): a enumeração devolveu as sessões abertas na máquina.
+
+**Falta conferir no computador:**
+- [ ] Mudar o volume e o mudo de apps de verdade, comparando com o mixer do Windows.
+- [ ] Abrir e fechar um app com som, e trocar a saída, com a página aberta.
+
+### F-15. Cantos ativos (feito na 3.1)
+
+Uma opção por canto (`cornerTopLeft`, `cornerTopRight`, `cornerBottomLeft`, `cornerBottomRight`), todas desligadas: Iniciar, busca, Central de Controle, notificações, mostrar a área de trabalho, Visão de Tarefas ou bloquear.
+
+- O mouse precisa parar 0,2 s no canto, e a ação só se repete depois que ele sai de lá.
+- Vale nos cantos de cada tela. Nada acontece com app em tela cheia naquela tela, durante um arraste, com um botão apertado ou com a tela bloqueada.
+- Nos cantos de cima quem percebe o mouse é a barra; nos de baixo, e onde não há barra, uma janela invisível de 2 pixels (vezes a escala). Sem o mouse em um canto, nenhum temporizador roda.
+
+**Falta conferir no computador:**
+- [ ] Os quatro cantos com dois monitores de verdade, inclusive cantos que encostam no meio da outra tela.
+- [ ] Um jogo e um vídeo em tela cheia.
+- [ ] O conforto da espera de 0,2 s e o canto de baixo junto do Dock.
+
+### F-16. Cor de destaque (feito na 3.1)
+
+Opção `accentColor`: o azul do MacUI (padrão) ou a cor do Windows, lida do Registro (`DWM\AccentColor`). Vale para chaves, botões, item selecionado, links e os painéis do Windows redesenhados, e acompanha a troca feita com o MacUI aberto.
+
+A cor é escurecida ou clareada quando preciso, para o texto branco sobre ela e ela sobre o vidro claro e o escuro continuarem à vista (luminância entre 0,16 e 0,22, o que dá pelo menos 3,8:1 com o branco).
+
+**Falta conferir no computador:** trocar a cor de destaque nas Configurações do Windows com o MacUI instalado, inclusive a escolha automática pelo papel de parede.
+
+### F-18. Senha do Wi-Fi no painel (feito na 3.1)
+
+Clicar em uma rede nova que só pede senha (WPA2 ou WPA3 pessoal, e WPA) abre o campo no próprio painel, com pontos no lugar das letras. Redes de empresa, abertas, com página de entrada ou WEP continuam no painel do Windows.
+
+- **Conexão:** por um perfil temporário (`WlanConnect`). Só depois de conectar o MacUI pede ao Windows para guardar a rede (`WlanSaveTemporaryProfile`), para todas as contas e, sem permissão, só para a da pessoa. Um perfil que já exista não é sobrescrito. Com a senha errada nada é guardado, e o campo volta vazio com o aviso.
+- **O que o Windows guarda:** o mesmo de uma rede adicionada pelo painel dele, com a senha cifrada; ela é vista e removida em *Configurações > Rede e Internet > Wi-Fi > Gerenciar redes conhecidas*.
+- **A senha no MacUI:** fica em um espaço fixo de memória, apagado ao enviar, ao sair da página ou ao fechar o painel; o perfil montado com ela é apagado logo depois do pedido ao Windows. Não é gravada nem registrada (o log tem só o código do erro). Colar é aceito (a área de transferência não é alterada); copiar não existe.
+- **Teclado:** enquanto o campo está aberto o painel fica com o foco, e fecha se perder o foco. Enter conecta, Esc volta.
+
+Nos testes todas as chamadas de Wi-Fi vão para um adaptador falso; nenhum perfil foi criado nem conexão feita neste computador.
+
+**Falta conferir no computador:**
+- [ ] Conectar a uma rede WPA2 e a uma WPA3 de verdade, com a senha certa e com a errada, e ver em *Redes conhecidas* que só a certa ficou.
+- [ ] Uma conta sem permissão de administrador.
+- [ ] Um adaptador ou roteador lento (o MacUI espera a resposta por até 30 s).
 
 ## Correções e acessibilidade
 
