@@ -3,6 +3,7 @@
 // @name            MacUI
 // @description     Gives Windows 11 a macOS look: menu bar, Dock, Start menu, Control Center, context menus, File Explorer and window buttons, in light and dark modes
 // @description:pt-BR Deixa o Windows 11 no estilo macOS: barra de menus, Dock, menu Iniciar, Central de Controle, menus de contexto, Explorador e botões de janela, nos modos claro e escuro
+// @description:es-ES Da a Windows 11 el aspecto de macOS: barra de menús, Dock, menú Inicio, Centro de control, menús contextuales, Explorador y botones de ventana, en los modos claro y oscuro
 // @version         3.1
 // @author          skylinedg
 // @github          https://github.com/skylinedg
@@ -52,7 +53,8 @@ When disabled, the mod restores the taskbar, the theme and the wallpaper.
 Requires Windows 11 22H2 or later. The mod is not affiliated with Apple or Microsoft.
 
 **Language:** the interface follows the Windows display language. It is in Portuguese
-when Windows is in Portuguese, and in English for all other languages.
+when Windows is in Portuguese, in Spanish when it is in Spanish, and in English for all other
+languages.
 
 ## Tips
 
@@ -183,7 +185,7 @@ Requer o Windows 11 22H2 ou mais recente. O mod não tem vínculo com a Apple ne
 Microsoft.
 
 **Idioma:** a interface acompanha o idioma do Windows. Fica em português quando o Windows
-está em português e em inglês nos demais.
+está em português, em espanhol quando está em espanhol e em inglês nos demais.
 
 ## Dicas
 
@@ -283,6 +285,7 @@ conhecidas. Nenhum outro dado sai do computador.
 - appearance: windows
   $name: Appearance
   $name:pt-BR: Aparência
+  $name:es-ES: Apariencia
   $description: >-
     Dark mode can also be toggled in the Control Center. The schedule follows the real sunrise
     and sunset when the weather widget is on; without it, or while those times are unknown,
@@ -290,6 +293,9 @@ conhecidas. Nenhum outro dado sai do computador.
   $description:pt-BR: >-
     O modo escuro também pode ser alternado na Central de Controle. O horário segue o nascer e
     o pôr do sol de verdade com o widget de clima ligado; sem ele, ou sem esses horários, 6h e 18h
+  $description:es-ES: >-
+    El modo oscuro también se puede alternar en el Centro de control. El horario sigue el amanecer y
+    el atardecer reales con el widget del tiempo activado; sin él, o sin esas horas, 6:00 y 18:00
   $options:
   - windows: Follow Windows
   - light: Always light
@@ -300,74 +306,107 @@ conhecidas. Nenhum outro dado sai do computador.
   - light: Sempre clara
   - dark: Sempre escura
   - schedule: Clara de dia e escura à noite
+  $options:es-ES:
+  - windows: Seguir Windows
+  - light: Siempre clara
+  - dark: Siempre oscura
+  - schedule: Clara de día y oscura de noche
 - accentColor: blue
   $name: Accent color
   $name:pt-BR: Cor de destaque
+  $name:es-ES: Color de énfasis
   $description: >-
     Color of switches, the selected item and links. The Windows color is made darker or lighter
     when needed, so that text stays readable
   $description:pt-BR: >-
     Cor das chaves, do item selecionado e dos links. A cor do Windows é escurecida ou clareada
     quando preciso, para o texto continuar legível
+  $description:es-ES: >-
+    Color de los interruptores, el elemento seleccionado y los enlaces. El color de Windows se
+    oscurece o se aclara cuando hace falta, para que el texto siga siendo legible
   $options:
   - blue: MacUI blue
   - windows: Windows accent color
   $options:pt-BR:
   - blue: Azul do MacUI
   - windows: Cor de destaque do Windows
+  $options:es-ES:
+  - blue: Azul de MacUI
+  - windows: Color de énfasis de Windows
 - wallpaper: bloom
   $name: Wallpaper
   $name:pt-BR: Papel de parede
+  $name:es-ES: Fondo de pantalla
   $description: >-
     "bloom" uses the Windows 11 Bloom and follows the light or dark mode. Enter the path
     of an image to use another one, or leave it empty to keep the current wallpaper
   $description:pt-BR: >-
     "bloom" usa o Bloom do Windows 11 e acompanha o modo claro ou escuro. Informe o
     caminho de uma imagem para usar outra, ou deixe vazio para não alterar
+  $description:es-ES: >-
+    "bloom" usa el Bloom de Windows 11 y acompaña el modo claro u oscuro. Indica la ruta de una
+    imagen para usar otra, o déjalo vacío para no cambiarlo
 - font: ""
   $name: Font
   $name:pt-BR: Fonte
+  $name:es-ES: Fuente
   $description: >-
     When empty, uses SF Pro or Inter, if installed, or Segoe UI Variable
   $description:pt-BR: >-
     Vazio usa SF Pro ou Inter, se instaladas, ou Segoe UI Variable
+  $description:es-ES: >-
+    Vacío usa SF Pro o Inter, si están instaladas, o Segoe UI Variable
 - hideTaskbar: true
   $name: Hide the Windows taskbar
   $name:pt-BR: Ocultar a barra de tarefas do Windows
+  $name:es-ES: Ocultar la barra de tareas de Windows
 - menuBar: true
   $name: Menu bar
   $name:pt-BR: Barra de menus
+  $name:es-ES: Barra de menús
 - menuBarAllScreens: true
   $name: Menu bar on all screens
   $name:pt-BR: Barra de menus em todas as telas
+  $name:es-ES: Barra de menús en todas las pantallas
   $description: With more than one monitor. Turned off, only the main screen has a bar
   $description:pt-BR: Com mais de um monitor. Desligada, só a tela principal tem barra
+  $description:es-ES: Con más de un monitor. Desactivada, solo la pantalla principal tiene barra
 - menuBarHeight: 34
   $name: Menu bar height
   $name:pt-BR: Altura da barra de menus
+  $name:es-ES: Altura de la barra de menús
 - batteryPercentage: false
   $name: Show the battery percentage
   $name:pt-BR: Mostrar a porcentagem da bateria
+  $name:es-ES: Mostrar el porcentaje de la batería
 - updateCheck: true
   $name: Tell me when there is a new version
   $name:pt-BR: Avisar quando houver versão nova
+  $name:es-ES: Avisar cuando haya una versión nueva
   $description: >-
     Once a day, asks GitHub for the number of the latest MacUI version. The Windows logo
     menu then offers its page; nothing is downloaded or installed by itself
   $description:pt-BR: >-
     Uma vez por dia, pergunta ao GitHub o número da versão mais recente do MacUI. O menu do
     logo do Windows passa a oferecer a página dela; nada é baixado nem instalado sozinho
+  $description:es-ES: >-
+    Una vez al día, pregunta a GitHub el número de la versión más reciente de MacUI. El menú del
+    logotipo de Windows pasa a ofrecer su página; no se descarga ni se instala nada por sí solo
 - startMenu: true
   $name: MacUI Start menu
   $name:pt-BR: Menu Iniciar do MacUI
+  $name:es-ES: Menú Inicio de MacUI
   $description: Replaces the Start menu opened by the Windows key and the Dock
   $description:pt-BR: Substitui o menu Iniciar aberto pela tecla Windows e pelo Dock
+  $description:es-ES: Sustituye al menú Inicio que abren la tecla Windows y el Dock
 - volumeIndicator: true
   $name: MacUI volume indicator
   $name:pt-BR: Indicador de volume do MacUI
+  $name:es-ES: Indicador de volumen de MacUI
 - island: true
   $name: Dynamic island
   $name:pt-BR: Ilha dinâmica
+  $name:es-ES: Isla dinámica
   $description: >-
     A black capsule in the middle of the menu bar that shows the music playing, with its
     controls, and the volume (when the MacUI volume indicator is on). It needs the menu bar:
@@ -376,29 +415,42 @@ conhecidas. Nenhum outro dado sai do computador.
     Uma cápsula preta no meio da barra de menus que mostra a música que está tocando, com
     os controles, e o volume (com o indicador de volume do MacUI ligado). Precisa da barra
     de menus: sem ela, não há ilha e o indicador de volume aparece como antes
+  $description:es-ES: >-
+    Una cápsula negra en el centro de la barra de menús que muestra la música que suena, con sus
+    controles, y el volumen (con el indicador de volumen de MacUI activado). Necesita la barra de
+    menús: sin ella no hay isla y el indicador de volumen aparece como antes
 - islandAlways: false
   $name: Keep the island visible at rest
   $name:pt-BR: Manter a ilha à vista em repouso
+  $name:es-ES: Mantener la isla a la vista en reposo
   $description: When off, the island only appears when there is something to show
   $description:pt-BR: Desligada, a ilha só aparece quando há algo para mostrar
+  $description:es-ES: Desactivada, la isla solo aparece cuando hay algo que mostrar
 - islandBluetooth: true
   $name: "Island: Bluetooth devices"
   $name:pt-BR: "Ilha: aparelhos Bluetooth"
+  $name:es-ES: "Isla: dispositivos Bluetooth"
   $description: A notice when a paired device connects, with its battery, or disconnects
   $description:pt-BR: Um aviso quando um aparelho pareado conecta, com a bateria dele, ou desconecta
+  $description:es-ES: Un aviso cuando un dispositivo emparejado se conecta, con su batería, o se desconecta
 - islandPower: true
   $name: "Island: charger and low battery"
   $name:pt-BR: "Ilha: carregador e bateria fraca"
+  $name:es-ES: "Isla: cargador y batería baja"
   $description: A notice when the charger is plugged in or out, and at 20% and 10% of battery
   $description:pt-BR: Um aviso ao ligar ou desligar o carregador, e com 20% e 10% de bateria
+  $description:es-ES: Un aviso al conectar o desconectar el cargador, y con el 20 % y el 10 % de batería
 - islandConnections: true
   $name: "Island: USB drives, Wi-Fi and sound output"
   $name:pt-BR: "Ilha: unidades USB, Wi-Fi e saída de som"
+  $name:es-ES: "Isla: unidades USB, Wi-Fi y salida de sonido"
   $description: A short notice when a USB drive is plugged in, Wi-Fi connects or drops, or the sound output changes
   $description:pt-BR: Um aviso curto quando uma unidade USB é ligada, o Wi-Fi conecta ou cai, ou a saída de som muda
+  $description:es-ES: Un aviso breve cuando se conecta una unidad USB, el Wi-Fi se conecta o se cae, o cambia la salida de sonido
 - islandNotifications: invite
   $name: "Island: notifications"
   $name:pt-BR: "Ilha: notificações"
+  $name:es-ES: "Isla: notificaciones"
   $description: >-
     Shows app notifications in the island. To do that, MacUI reads the app, title and text of
     your Windows notifications; they are only shown on screen, never stored or sent. With
@@ -407,6 +459,11 @@ conhecidas. Nenhum outro dado sai do computador.
     Mostra as notificações dos apps na ilha. Para isso, o MacUI lê o app, o título e o texto
     das notificações do Windows; eles só aparecem na tela, sem serem guardados nem enviados.
     Em "Perguntar uma vez", ficam desligadas até você aceitar o convite que a ilha mostra
+  $description:es-ES: >-
+    Muestra en la isla las notificaciones de las apps. Para eso, MacUI lee la app, el título y el
+    texto de tus notificaciones de Windows; solo aparecen en pantalla, nunca se guardan ni se
+    envían. Con "Preguntar una vez", quedan desactivadas hasta que aceptes la invitación que la
+    isla muestra una sola vez
   $options:
   - invite: Ask once (off until you accept)
   - "on": "On"
@@ -415,14 +472,21 @@ conhecidas. Nenhum outro dado sai do computador.
   - invite: Perguntar uma vez (desligadas até você aceitar)
   - "on": Ligadas
   - "off": Desligadas
+  $options:es-ES:
+  - invite: Preguntar una vez (desactivadas hasta que aceptes)
+  - "on": Activadas
+  - "off": Desactivadas
 - islandHideContent: false
   $name: "Island: hide the content of notifications"
   $name:pt-BR: "Ilha: esconder o conteúdo das notificações"
+  $name:es-ES: "Isla: ocultar el contenido de las notificaciones"
   $description: The notice shows only which app it is from, without title or text
   $description:pt-BR: O aviso mostra só de que app é, sem título nem texto
+  $description:es-ES: El aviso muestra solo de qué app es, sin título ni texto
 - islandHideWindowsToast: false
   $name: "Island: hide the Windows pop-up (experimental)"
   $name:pt-BR: "Ilha: ocultar o aviso do Windows (experimental)"
+  $name:es-ES: "Isla: ocultar el aviso de Windows (experimental)"
   $description: >-
     Hides the corner pop-up while the island is showing the same notification. Pop-ups with
     buttons or reply fields are never hidden. It may flash before hiding, and if anything goes
@@ -431,9 +495,14 @@ conhecidas. Nenhum outro dado sai do computador.
     Esconde o aviso do canto da tela enquanto a ilha mostra a mesma notificação. Avisos com
     botões ou campo de resposta nunca são escondidos. Ele pode piscar antes de sumir e, se algo
     der errado, o aviso do Windows aparece normalmente
+  $description:es-ES: >-
+    Oculta el aviso de la esquina mientras la isla muestra la misma notificación. Los avisos con
+    botones o campo de respuesta nunca se ocultan. Puede parpadear antes de desaparecer y, si algo
+    sale mal, el aviso de Windows aparece con normalidad
 - brightnessIndicator: false
   $name: MacUI brightness indicator
   $name:pt-BR: Indicador de brilho do MacUI
+  $name:es-ES: Indicador de brillo de MacUI
   $description: >-
     Shows the screen brightness in the island (or, without it, where the volume indicator
     appears). Off by default because Windows also shows its own indicator for the brightness
@@ -442,17 +511,25 @@ conhecidas. Nenhum outro dado sai do computador.
     Mostra o brilho da tela na ilha (ou, sem ela, onde aparece o indicador de volume). Vem
     desligado porque o Windows também mostra o indicador dele para as teclas de brilho, e o
     MacUI não consegue escondê-lo: ligado, aparecem os dois
+  $description:es-ES: >-
+    Muestra el brillo de la pantalla en la isla (o, sin ella, donde aparece el indicador de
+    volumen). Viene desactivado porque Windows también muestra su indicador para las teclas de
+    brillo, y MacUI no puede ocultarlo: activado, se ven los dos
 - windowsPanels: true
   $name: MacUI look on the Windows panels
   $name:pt-BR: Visual do MacUI nos painéis do Windows
+  $name:es-ES: Aspecto de MacUI en los paneles de Windows
   $description: Notifications, calendar, Project (Win+P) and Cast (Win+K)
   $description:pt-BR: Notificações, calendário, Projetar (Win+P) e Transmitir (Win+K)
+  $description:es-ES: Notificaciones, calendario, Proyectar (Win+P) y Transmitir (Win+K)
 - dock: true
   $name: Dock
   $name:pt-BR: Dock
+  $name:es-ES: Dock
 - dockBehavior: autohide
   $name: Dock behavior
   $name:pt-BR: Comportamento do Dock
+  $name:es-ES: Comportamiento del Dock
   $options:
   - autohide: Hidden, appears when the mouse is at the bottom edge of the screen
   - smart: Hide when a window takes its place
@@ -461,53 +538,76 @@ conhecidas. Nenhum outro dado sai do computador.
   - autohide: Oculto, aparece com o mouse na borda inferior da tela
   - smart: Ocultar quando uma janela ocupar o lugar dele
   - always: Sempre visível, sem cobrir janelas maximizadas
+  $options:es-ES:
+  - autohide: Oculto, aparece con el ratón en el borde inferior de la pantalla
+  - smart: Ocultar cuando una ventana ocupe su lugar
+  - always: Siempre visible, sin tapar las ventanas maximizadas
 - dockFollowsMouse: true
   $name: Move the Dock to the screen with the mouse
   $name:pt-BR: Levar o Dock para a tela do mouse
+  $name:es-ES: Llevar el Dock a la pantalla del ratón
   $description: >-
     With more than one monitor, rest the mouse at the bottom edge of another screen to bring the
     Dock there. Turned off, the Dock stays on the main screen
   $description:pt-BR: >-
     Com mais de um monitor, pare o mouse na borda de baixo de outra tela para levar o Dock até
     ela. Desligada, o Dock fica na tela principal
+  $description:es-ES: >-
+    Con más de un monitor, detén el ratón en el borde inferior de otra pantalla para llevar el
+    Dock hasta ella. Desactivado, el Dock se queda en la pantalla principal
 - dockSize: 40
   $name: Dock icon size
   $name:pt-BR: Tamanho dos ícones do Dock
+  $name:es-ES: Tamaño de los iconos del Dock
 - dockMagnification: 135
   $name: Dock magnification (%)
   $name:pt-BR: Ampliação do Dock (%)
+  $name:es-ES: Ampliación del Dock (%)
   $description: 100 disables magnification
   $description:pt-BR: 100 desativa a ampliação
+  $description:es-ES: 100 desactiva la ampliación
 - dockIndicators: true
   $name: Open app indicator
   $name:pt-BR: Indicador de apps abertos
+  $name:es-ES: Indicador de apps abiertas
 - dockRunningApps: true
   $name: Show open apps that are not pinned
   $name:pt-BR: Mostrar apps abertos que não estão fixados
+  $name:es-ES: Mostrar las apps abiertas que no están fijadas
 - dockTaskbarPins: true
   $name: Include the apps pinned to the taskbar
   $name:pt-BR: Incluir os apps fixados na barra de tarefas
+  $name:es-ES: Incluir las apps fijadas en la barra de tareas
 - dockPreviews: true
   $name: Window previews in the Dock
   $name:pt-BR: Prévias das janelas no Dock
+  $name:es-ES: Vistas previas de las ventanas en el Dock
   $description: >-
     Rest the mouse on an open app to see its windows. Click one to bring it forward, or
     close it with ×
   $description:pt-BR: >-
     Deixe o mouse parado sobre um app aberto para ver as janelas dele. Clique em uma para
     trazê-la para a frente, ou feche no ×
+  $description:es-ES: >-
+    Detén el ratón sobre una app abierta para ver sus ventanas. Haz clic en una para traerla al
+    frente, o ciérrala con ×
 - dockBadges: true
   $name: Notification count in the Dock
   $name:pt-BR: Número de notificações no Dock
+  $name:es-ES: Número de notificaciones en el Dock
   $description: >-
     Only after you accept notifications in the island. Only the count per app is kept, and
     only in memory
   $description:pt-BR: >-
     Só depois de você aceitar as notificações na ilha. Guarda apenas a contagem por app, e
     só na memória
+  $description:es-ES: >-
+    Solo después de que aceptes las notificaciones en la isla. Solo se guarda la cuenta por app,
+    y solo en la memoria
 - dockExtraApps: [start]
   $name: Dock apps besides the taskbar ones
   $name:pt-BR: Apps do Dock além dos da barra de tarefas
+  $name:es-ES: Apps del Dock además de las de la barra de tareas
   $description: >-
     They come before the apps pinned to the taskbar. Ready-made names: start, explorer,
     edge, word, excel, copilot, store, settings, terminal, photos. Also accepts the path
@@ -516,15 +616,23 @@ conhecidas. Nenhum outro dado sai do computador.
     Aparecem antes dos apps fixados na barra de tarefas. Nomes prontos: start, explorer,
     edge, word, excel, copilot, store, settings, terminal, photos. Também aceita o caminho
     de um programa ou um AppUserModelID. Apps não instalados são ignorados
+  $description:es-ES: >-
+    Aparecen antes de las apps fijadas en la barra de tareas. Nombres listos: start, explorer,
+    edge, word, excel, copilot, store, settings, terminal, photos. También admite la ruta de un
+    programa o un AppUserModelID. Las apps no instaladas se ignoran
 - cornerTopLeft: none
   $name: Top left corner
   $name:pt-BR: Canto superior esquerdo
+  $name:es-ES: Esquina superior izquierda
   $description: >-
     What happens when the mouse rests in this corner of a screen. Nothing happens over a
     full-screen app or while a mouse button is held down
   $description:pt-BR: >-
     O que acontece quando o mouse para neste canto de uma tela. Nada acontece sobre um app em
     tela cheia nem com um botão do mouse apertado
+  $description:es-ES: >-
+    Qué pasa cuando el ratón se detiene en esta esquina de una pantalla. No pasa nada sobre una
+    app a pantalla completa ni con un botón del ratón pulsado
   $options:
   - none: Nothing
   - start: Start menu
@@ -543,9 +651,19 @@ conhecidas. Nenhum outro dado sai do computador.
   - desktop: Mostrar a área de trabalho
   - taskview: Visão de Tarefas
   - lock: Bloquear a tela
+  $options:es-ES:
+  - none: Nada
+  - start: Menú Inicio
+  - search: Búsqueda
+  - control: Centro de control
+  - notifications: Notificaciones
+  - desktop: Mostrar el escritorio
+  - taskview: Vista de tareas
+  - lock: Bloquear la pantalla
 - cornerTopRight: none
   $name: Top right corner
   $name:pt-BR: Canto superior direito
+  $name:es-ES: Esquina superior derecha
   $options:
   - none: Nothing
   - start: Start menu
@@ -564,9 +682,19 @@ conhecidas. Nenhum outro dado sai do computador.
   - desktop: Mostrar a área de trabalho
   - taskview: Visão de Tarefas
   - lock: Bloquear a tela
+  $options:es-ES:
+  - none: Nada
+  - start: Menú Inicio
+  - search: Búsqueda
+  - control: Centro de control
+  - notifications: Notificaciones
+  - desktop: Mostrar el escritorio
+  - taskview: Vista de tareas
+  - lock: Bloquear la pantalla
 - cornerBottomLeft: none
   $name: Bottom left corner
   $name:pt-BR: Canto inferior esquerdo
+  $name:es-ES: Esquina inferior izquierda
   $options:
   - none: Nothing
   - start: Start menu
@@ -585,9 +713,19 @@ conhecidas. Nenhum outro dado sai do computador.
   - desktop: Mostrar a área de trabalho
   - taskview: Visão de Tarefas
   - lock: Bloquear a tela
+  $options:es-ES:
+  - none: Nada
+  - start: Menú Inicio
+  - search: Búsqueda
+  - control: Centro de control
+  - notifications: Notificaciones
+  - desktop: Mostrar el escritorio
+  - taskview: Vista de tareas
+  - lock: Bloquear la pantalla
 - cornerBottomRight: none
   $name: Bottom right corner
   $name:pt-BR: Canto inferior direito
+  $name:es-ES: Esquina inferior derecha
   $options:
   - none: Nothing
   - start: Start menu
@@ -606,79 +744,117 @@ conhecidas. Nenhum outro dado sai do computador.
   - desktop: Mostrar a área de trabalho
   - taskview: Visão de Tarefas
   - lock: Bloquear a tela
+  $options:es-ES:
+  - none: Nada
+  - start: Menú Inicio
+  - search: Búsqueda
+  - control: Centro de control
+  - notifications: Notificaciones
+  - desktop: Mostrar el escritorio
+  - taskview: Vista de tareas
+  - lock: Bloquear la pantalla
 - widgetWeather: true
   $name: Weather widget
   $name:pt-BR: Widget de clima
+  $name:es-ES: Widget del tiempo
 - weatherLocation: ""
   $name: Weather city
   $name:pt-BR: Cidade do clima
+  $name:es-ES: Ciudad del tiempo
   $description: >-
     Empty finds where you are: the Windows location, when it is on, or your internet
     address. Type a city name to pin it
   $description:pt-BR: >-
     Vazio descobre onde você está: a localização do Windows, quando ligada, ou o seu
     endereço de internet. Informe o nome de uma cidade para fixá-la
+  $description:es-ES: >-
+    Vacío averigua dónde estás: la ubicación de Windows, si está activada, o tu dirección de
+    internet. Escribe el nombre de una ciudad para fijarla
 - widgetCalendar: true
   $name: Calendar widget
   $name:pt-BR: Widget de calendário
+  $name:es-ES: Widget de calendario
 - windowButtons: true
   $name: Colored window buttons
   $name:pt-BR: Botões coloridos nas janelas
+  $name:es-ES: Botones de colores en las ventanas
 - appButtons: true
   $name: Colored buttons in apps with their own title bar
   $name:pt-BR: Botões coloridos em apps com barra própria
+  $name:es-ES: Botones de colores en las apps con barra propia
   $description: Chrome, Edge, Claude, VS Code and similar apps. The buttons are on the right
   $description:pt-BR: Chrome, Edge, Claude, VS Code e semelhantes. Os botões ficam à direita
+  $description:es-ES: Chrome, Edge, Claude, VS Code y similares. Los botones quedan a la derecha
 - appButtonsExclude: [""]
   $name: Apps with their own title bar that keep the original buttons
   $name:pt-BR: Apps com barra própria que mantêm os botões originais
+  $name:es-ES: Apps con barra propia que conservan los botones originales
   $description: "Executable name. Example: chrome.exe"
   $description:pt-BR: "Nome do executável. Exemplo: chrome.exe"
+  $description:es-ES: "Nombre del ejecutable. Ejemplo: chrome.exe"
 - showTitle: true
   $name: Show window titles
   $name:pt-BR: Mostrar o título das janelas
+  $name:es-ES: Mostrar el título de las ventanas
 - lightColor: F6F7FA
   $name: Title bar color (light)
   $name:pt-BR: Cor da barra de título (claro)
+  $name:es-ES: Color de la barra de título (claro)
   $description: Hexadecimal RRGGBB
   $description:pt-BR: Hexadecimal RRGGBB
+  $description:es-ES: Hexadecimal RRGGBB
 - darkColor: 2B2D32
   $name: Title bar color (dark)
   $name:pt-BR: Cor da barra de título (escuro)
+  $name:es-ES: Color de la barra de título (oscuro)
   $description: Hexadecimal RRGGBB
   $description:pt-BR: Hexadecimal RRGGBB
+  $description:es-ES: Hexadecimal RRGGBB
 - contextMenus: true
   $name: macOS-style context menus
   $name:pt-BR: Menus de contexto no estilo macOS
+  $name:es-ES: Menús contextuales al estilo de macOS
 - explorer: true
   $name: Finder-style File Explorer
   $name:pt-BR: Explorador de Arquivos no estilo Finder
+  $name:es-ES: Explorador de archivos al estilo del Finder
 - blueFolders: true
   $name: Blue folders in File Explorer
   $name:pt-BR: Pastas azuis no Explorador
+  $name:es-ES: Carpetas azules en el Explorador
 - quickLook: true
   $name: Preview files with the Space bar
   $name:pt-BR: Prévia de arquivos com a barra de espaço
+  $name:es-ES: Vista previa de archivos con la barra espaciadora
   $description: >-
     In File Explorer, Space shows the selected picture, PDF or text file, and Space or Esc closes
     the preview. Space keeps its usual job while you type
   $description:pt-BR: >-
     No Explorador de Arquivos, Espaço mostra a imagem, o PDF ou o texto selecionado, e Espaço ou
     Esc fecha a prévia. Enquanto você digita, o Espaço continua escrevendo
+  $description:es-ES: >-
+    En el Explorador de archivos, Espacio muestra la imagen, el PDF o el texto seleccionado, y
+    Espacio o Esc cierra la vista previa. Mientras escribes, Espacio sigue escribiendo
 - aboutModel: ""
   $name: "About: computer model"
   $name:pt-BR: "Sobre: modelo do computador"
+  $name:es-ES: "Acerca de: modelo del equipo"
   $description: When empty, uses the model reported by the manufacturer
   $description:pt-BR: Vazio usa o modelo informado pelo fabricante
+  $description:es-ES: Vacío usa el modelo que informa el fabricante
 - aboutVersion: ""
   $name: "About: version"
   $name:pt-BR: "Sobre: versão"
+  $name:es-ES: "Acerca de: versión"
   $description: When empty, shows the actual Windows version
   $description:pt-BR: Vazio mostra a versão real do Windows
+  $description:es-ES: Vacío muestra la versión real de Windows
 - aboutTagline: ""
   $name: "About: tagline"
   $name:pt-BR: "Sobre: legenda"
+  $name:es-ES: "Acerca de: lema"
   $description: "Leave blank for “Windows 11, macOS style”"
   $description:pt-BR: "Deixe em branco para “Windows 11 no estilo macOS”"
+  $description:es-ES: "Déjalo en blanco para “Windows 11 al estilo de macOS”"
 */
 // ==/WindhawkModSettings==

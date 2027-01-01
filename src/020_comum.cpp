@@ -7,10 +7,6 @@
 // `namespace Win`.
 
 HINSTANCE g_inst;
-// Idioma da interface: português quando o Windows está em português, inglês nos demais.
-static const bool g_portuguese = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_PORTUGUESE;
-static PCWSTR Tr(PCWSTR pt, PCWSTR en) { return g_portuguese ? pt : en; }
-
 std::wstring g_fontText, g_fontIcon = L"Segoe Fluent Icons";
 
 static std::wstring Lower(std::wstring s) {

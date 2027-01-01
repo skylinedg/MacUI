@@ -114,16 +114,19 @@ inline std::vector<AppPtr> Fixados() {
 }
 
 inline std::vector<Recent> Recentes() {
+    // O "há quanto tempo" sai do mesmo texto que o mod usa, para aparecer no idioma da tela.
     struct {
-        PCWSTR pt, en, qpt, qen;
+        PCWSTR pt, en, n, upt, uen;
         UINT32 cor;
-    } f[] = {{L"Orçamento 2027.xlsx", L"Budget 2027.xlsx", L"Há 5 min", L"5 min ago", 0x14794A},
-             {L"Relatório final.docx", L"Final report.docx", L"Há 2 h", L"2 h ago", 0x2B4FB8},
-             {L"Apresentação.pptx", L"Presentation.pptx", L"Ontem", L"Yesterday", 0xC2410C},
-             {L"Notas da reunião.txt", L"Meeting notes.txt", L"Há 3 dias", L"3 days ago", 0x4B5563}};
+    } f[] = {{L"Orçamento 2027.xlsx", L"Budget 2027.xlsx", L"5", L" min", L" min", 0x14794A},
+             {L"Relatório final.docx", L"Final report.docx", L"2", L" h", L" h", 0x2B4FB8},
+             {L"Apresentação.pptx", L"Presentation.pptx", nullptr, L"", L"", 0xC2410C},
+             {L"Notas da reunião.txt", L"Meeting notes.txt", L"3", L" dias", L" days", 0x4B5563}};
     std::vector<Recent> v;
     for (auto& i : f)
-        v.push_back({Tr(i.pt, i.en), std::wstring(L"C:\\Exemplo\\") + Tr(i.pt, i.en), Tr(i.qpt, i.qen), Icone(1, i.cor, i.cor, false, 64), L""});
+        v.push_back({Tr(i.pt, i.en), std::wstring(L"C:\\Exemplo\\") + Tr(i.pt, i.en),
+                     i.n ? FillIn(Tr(L"Há {0}{1}", L"{0}{1} ago"), i.n, Tr(i.upt, i.uen)) : std::wstring(Tr(L"Ontem", L"Yesterday")),
+                     Icone(1, i.cor, i.cor, false, 64), L""});
     return v;
 }
 

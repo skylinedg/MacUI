@@ -502,7 +502,7 @@ O instalador apagava as versões anteriores e ignorava a falha. Quem as segura �
 | F-14 Visualização rápida | 4 | 4 | **Feito na 3.0** (ficha abaixo) |
 | F-15 Cantos ativos | 2 | 1 | **Feito na 3.1** (ficha abaixo) |
 | F-16 Cor de destaque | 3 | 2 | **Feito na 3.1** (ficha abaixo) |
-| F-17 Mais idiomas | 2 | 3 | Os textos vêm em pares português e inglês (`Tr`). Um terceiro idioma pede uma tabela |
+| F-17 Mais idiomas | 2 | 3 | **Feito na 3.2** (ficha abaixo) |
 | F-18 Senha do Wi-Fi | 3 | 3 | **Feito na 3.1** (ficha abaixo) |
 | F-19 Aviso de versão nova | 4 | 2 | **Feito na 2.5.** Uma consulta por dia ao GitHub; havendo versão mais nova, o menu do logo oferece a página dela. Se o GitHub recusar, o que inclui o limite de uso por endereço de internet, tenta de novo em uma hora. Nada é baixado nem executado. Com opção para desligar e registro na privacidade |
 | F-20 Visão geral das janelas | 2 | 5 | Todas as janelas lado a lado. O Win+Tab já cobre boa parte |
@@ -668,6 +668,16 @@ Nos testes todas as chamadas de Wi-Fi vão para um adaptador falso; nenhum perfi
 - [ ] Conectar a uma rede WPA2 e a uma WPA3 de verdade, com a senha certa e com a errada, e ver em *Redes conhecidas* que só a certa ficou.
 - [ ] Uma conta sem permissão de administrador.
 - [ ] Um adaptador ou roteador lento (o MacUI espera a resposta por até 30 s).
+
+### F-17. Mais idiomas (feito na 3.2)
+
+O espanhol entrou ao lado do português e do inglês. O idioma segue o do Windows (qualquer espanhol) e, nos que o MacUI não tem, sai o inglês. Vale para a interface, as datas (no formato da região do Windows quando ela é de língua espanhola, senão no da Espanha), a busca (unidades de medida e palavras que acham cada página das Configurações), o idioma pedido aos serviços de clima, as opções do mod no Windhawk e as mensagens do `install.ps1`.
+
+- **Estrutura:** o português e o inglês continuam escritos em cada chamada (`Tr`), então nada muda neles; os demais idiomas são tabelas em `src/025_idiomas.cpp` que partem do texto em inglês. Um idioma novo pede as duas tabelas, uma linha em `kLanguages`, as linhas `$name:xx-XX` das opções, a tabela do `install.ps1` e o README.
+- **Verificação:** o `tests/verificar.ps1` acusa texto sem tradução no mod, nas opções e no instalador, e tradução que perdeu `{0}`, tabulação ou espaço nas pontas. Os casos rodam em português, inglês e espanhol.
+- **Imagens:** em espanhol, só as telas com mais texto, no modo claro (`tests/referencia/es/`), nas duas resoluções. Conferidas uma a uma, sem cortes nem sobreposições; as imagens em português ficaram iguais.
+
+**Falta conferir no computador:** um Windows em espanhol de verdade (interface, datas, opções no Windhawk e o instalador) e uma revisão do texto por quem fala a língua.
 
 ## Correções e acessibilidade
 

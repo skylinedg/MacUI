@@ -102,15 +102,18 @@ inline Avisos& A() {
     return a;
 }
 
-inline bool Portugues() {
-    static const bool pt = [] {
+// O idioma do Windows do teste: MACUI_IDIOMA é "pt" (o padrão), "en" ou "es".
+inline const std::string& Idioma() {
+    static const std::string idioma = [] {
         const char* e = getenv("MACUI_IDIOMA");
-        return !e || _stricmp(e, "en");
+        return std::string(e && *e ? e : "pt");
     }();
-    return pt;
+    return idioma;
 }
+inline bool Portugues() { return Idioma() == "pt"; }
+inline bool Espanhol() { return Idioma() == "es"; }
 
-inline PCWSTR Regiao() { return !S().regiao.empty() ? S().regiao.c_str() : Portugues() ? L"pt-BR" : L"en-US"; }
+inline PCWSTR Regiao() { return !S().regiao.empty() ? S().regiao.c_str() : Portugues() ? L"pt-BR" : Espanhol() ? L"es-ES" : L"en-US"; }
 
 // Miniaturas pedidas ao Windows: anotadas para o teste conferir e desenhar. Cada uma tem de
 // ser desfeita.
@@ -534,7 +537,9 @@ inline HRESULT WINAPI CoCreateInstance_(REFCLSID c, LPUNKNOWN fora, DWORD ctx, R
 
 inline void WINAPI GetLocalTime_(SYSTEMTIME* t) { *t = S().agora; }
 inline void WINAPI GetSystemTimeAsFileTime_(FILETIME* f) { SystemTimeToFileTime(&S().agora, f); }
-inline LANGID WINAPI GetUserDefaultUILanguage_() { return Portugues() ? MAKELANGID(LANG_PORTUGUESE, 1) : MAKELANGID(LANG_ENGLISH, 1); }
+inline LANGID WINAPI GetUserDefaultUILanguage_() {
+    return Portugues() ? MAKELANGID(LANG_PORTUGUESE, 1) : Espanhol() ? MAKELANGID(LANG_SPANISH, 3) : MAKELANGID(LANG_ENGLISH, 1);
+}
 inline int WINAPI GetUserDefaultLocaleName_(LPWSTR b, int n) {
     wcsncpy_s(b, (size_t)n, Regiao(), _TRUNCATE);
     return (int)wcslen(b) + 1;
@@ -547,7 +552,7 @@ inline int WINAPI GetDateFormatEx_(LPCWSTR l, DWORD f, const SYSTEMTIME* t, LPCW
 }
 inline int WINAPI GetLocaleInfoEx_(LPCWSTR l, LCTYPE t, LPWSTR b, int n) { return GetLocaleInfoEx(l ? l : Regiao(), t | LOCALE_NOUSEROVERRIDE, b, n); }
 inline int WINAPI GetUserDefaultGeoName_(LPWSTR b, int n) {
-    wcsncpy_s(b, (size_t)n, !S().pais.empty() ? S().pais.c_str() : Portugues() ? L"BR" : L"US", _TRUNCATE);
+    wcsncpy_s(b, (size_t)n, !S().pais.empty() ? S().pais.c_str() : Portugues() ? L"BR" : Espanhol() ? L"ES" : L"US", _TRUNCATE);
     return (int)wcslen(b) + 1;
 }
 inline DWORD WINAPI GetTimeZoneInformation_(LPTIME_ZONE_INFORMATION z) {

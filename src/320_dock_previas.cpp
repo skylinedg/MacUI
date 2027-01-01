@@ -42,8 +42,8 @@ static void PeekPaint() {
             }
         }
         if (g_peek.more > 0) {
-            const std::wstring t = Tr(L"Mais ", L"") + std::to_wstring(g_peek.more) +
-                                   Tr(L" no menu do ícone (botão direito)", L" more in the icon menu (right-click)");
+            const std::wstring t = FillIn(Tr(L"Mais {0} no menu do ícone (botão direito)", L"{0} more in the icon menu (right-click)"),
+                                          std::to_wstring(g_peek.more));
             c.Center(t, {0, g_peek.h - kPeekEdge - kPeekMore, g_peek.w, g_peek.h - kPeekEdge}, 12, T.dim);
         }
     }, D.at.scale);

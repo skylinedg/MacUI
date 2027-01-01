@@ -51,7 +51,25 @@ inline void JanelaDesenhada(imagem::Imagem& tela, RECT r, int jeito) {
     }
 }
 
+// Em outro idioma, que não o português das referências, só as telas com mais texto, onde um
+// corte ou uma sobreposição apareceria.
+inline bool MuitoTexto(PCWSTR nome) {
+    static const std::set<std::wstring> telas = {
+        L"alerta_desligar", L"area_de_trabalho", L"barra_nome_longo", L"busca", L"busca_conta", L"busca_conversao",
+        L"busca_resultados", L"calendario", L"central", L"central_bateria", L"central_bluetooth",
+        L"central_bluetooth_buscando", L"central_desligada", L"central_som", L"central_som_muitos_apps", L"central_wifi",
+        L"central_wifi_senha", L"central_wifi_senha_errada", L"dock_menu", L"dock_previas_muitas", L"dock_remover",
+        L"dock_soltar_na_lixeira", L"dock_soltar_no_app", L"ilha_aviso_bateria_fraca", L"ilha_aviso_carregador",
+        L"ilha_aviso_desconectado", L"ilha_aviso_sem_wifi", L"ilha_convite", L"ilha_notas_escondidas_apps",
+        L"ilha_notas_varios_apps", L"ilha_sem_acesso", L"iniciar", L"iniciar_busca", L"iniciar_energia",
+        L"iniciar_menu_recente", L"iniciar_todos", L"menu_arquivo", L"menu_logo", L"menu_logo_versao_nova",
+        L"previa_carregando", L"previa_sem_previa", L"previsao", L"previsao_sem_dados", L"sobre", L"widgets_segunda"};
+    return telas.contains(nome);
+}
+
 inline void Fotografar(PCWSTR nome, std::initializer_list<RECT> foco = {}) {
+    if (!falso::Portugues() && !MuitoTexto(nome))
+        return;
     if (getenv("MACUI_LOG"))
         fwprintf(stderr, L"  cena %s\n", nome);
     compositor::Quadro q;
@@ -710,8 +728,8 @@ inline void Todas() {
     Fotografar(L"busca_resultados", {Area(N.p)});
     FecharTudo();
 
-    Busca(L"busca_conta", Tr(L"1.250,5 x 4", L"1,250.5 x 4"));
-    Busca(L"busca_conversao", Tr(L"10 km em milhas", L"10 km in miles"));
+    Busca(L"busca_conta", falso::Espanhol() ? L"1.250,5 x 4" : Tr(L"1.250,5 x 4", L"1,250.5 x 4"));
+    Busca(L"busca_conversao", falso::Espanhol() ? L"10 km en millas" : Tr(L"10 km em milhas", L"10 km in miles"));
     Busca(L"busca_erro_digitacao", Tr(L"navegadr", L"browsr"));
     Busca(L"busca_sigla", Tr(L"gbfv", L"pvlm"));
 

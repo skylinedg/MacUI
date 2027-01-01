@@ -311,7 +311,7 @@ static void DrawNotes(Canvas& c, const IslandEvent& e, D2D1_SIZE_F size) {
     }
     if (int more = NoteMore(e.cards, rows)) {
         Rect r{16, y, W - 16, y + 22};
-        std::wstring s = std::wstring(Tr(L"Mais ", L"")) + std::to_wstring(more) + Tr(L" na central de notificações", L" more in the notification center");
+        std::wstring s = FillIn(Tr(L"Mais {0} na central de notificações", L"{0} more in the notification center"), std::to_wstring(more));
         c.Center(s, r, 12, C(AccentLink(), I.hot == (int)I.regs.size() ? 1.f : .85f), 600);
         I.regs.push_back({r, [] { NoteCenter(); }, {}, {}});
     }

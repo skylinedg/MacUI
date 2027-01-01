@@ -813,7 +813,7 @@ static void PaintSound(Canvas& c) {
     if (!Y.apps.empty()) {
         if (Y.outs.empty())
             y += 36;  // a linha do aviso de que não há saída
-        c.Text(L"Apps", {16, y + 1, 200, y + 21}, 11.5f, T.dim, 600);
+        c.Text(Tr(L"Apps", L"Apps"), {16, y + 1, 200, y + 21}, 11.5f, T.dim, 600);
         PaintAudioApps(c, y + 23);
     }
     PageLink(c, Tr(L"Ajustes de Som…", L"Sound Settings…"), L"ms-settings:sound");
@@ -831,7 +831,7 @@ static void PaintBattery(Canvas& c) {
     c.Text(std::wstring(Tr(L"Fonte de alimentação: ", L"Power source: ")) + (B.charging ? Tr(L"Adaptador", L"Power Adapter") : Tr(L"Bateria", L"Battery")), {16, 86, Q.p.w - 12, 108}, 13, T.text);
     std::wstring t = B.charging ? (B.battery >= 99 ? Tr(L"Totalmente carregada", L"Fully charged") : ps.BatteryFlag & 8 ? Tr(L"Carregando", L"Charging") : Tr(L"Conectada, sem carregar", L"Plugged in, not charging")) : Tr(L"Calculando o tempo restante…", L"Calculating time remaining…");
     if (!B.charging && ps.BatteryLifeTime != (DWORD)-1)
-        t = Tr(L"Restam ", L"") + std::to_wstring(ps.BatteryLifeTime / 3600) + L" h " + std::to_wstring(ps.BatteryLifeTime / 60 % 60) + Tr(L" min", L" min remaining");
+        t = FillIn(Tr(L"Restam {0} h {1} min", L"{0} h {1} min remaining"), std::to_wstring(ps.BatteryLifeTime / 3600), std::to_wstring(ps.BatteryLifeTime / 60 % 60));
     c.Text(t, {16, 107, Q.p.w - 12, 128}, 12, T.dim);
     PageLink(c, Tr(L"Ajustes de Bateria…", L"Battery Settings…"), L"ms-settings:batterysaver");
 }

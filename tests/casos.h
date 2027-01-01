@@ -2,7 +2,7 @@
 //
 // Para acrescentar um, escreva um CASO(nome) e use IGUAL ou CONFERE. Cada um começa com
 // as opções padrão do mod, apps de demonstração, o relógio em 24/12/2026 14:07 e a
-// interface sem janelas. Todos rodam em português e em inglês.
+// interface sem janelas. Todos rodam em português e em inglês; nos outros idiomas, só os idioma_*.
 #pragma once
 
 namespace casos {
@@ -372,6 +372,91 @@ CASO(datas_iniciais_da_semana) {
     for (int i = 0; i < 7; i++)
         s += WeekdayLetter(i);
     IGUAL(s, Tr(L"DSTQQSS", L"SMTWTFS"));
+}
+
+CASO(idioma_tabelas_sem_repeticao) {
+    for (const Language& l : kLanguages) {
+        std::set<std::wstring> vistos;
+        for (size_t i = 0; i < l.textCount; i++) {
+            const Translation& t = l.texts[i];
+            CONFERE(t.text && vistos.insert(std::wstring(t.en) + L'\1' + (t.pt ? t.pt : L"")).second);
+        }
+        // Cada página das Configurações tem as suas palavras, e só elas.
+        std::set<std::wstring> paginas, palavras;
+        for (auto& p : kPages)
+            paginas.insert(p.uri);
+        for (size_t i = 0; i < l.searchCount; i++)
+            CONFERE(palavras.insert(l.search[i].en).second);
+        CONFERE(paginas == palavras);
+    }
+}
+
+CASO(idioma_marcadores) {
+    IGUAL(FillIn(L"{0} de {1}", L"2", L"5"), L"2 de 5");
+    IGUAL(FillIn(L"{1} antes de {0}", L"a", L"b"), L"b antes de a");
+    IGUAL(FillIn(L"sem nada {2} { 0}", L"x"), L"sem nada {2} { 0}");
+    IGUAL(FillIn(L"{0}{1}", L"{1}", L"y"), L"{1}y");  // o que entrou não é trocado de novo
+}
+
+CASO(idioma_segue_o_windows) {
+    if (g_portuguese) {
+        IGUAL(Tr(L"Abrir", L"Open"), L"Abrir");
+        CONFERE(!g_language);
+    } else if (!falso::Espanhol()) {
+        IGUAL(Tr(L"Abrir", L"Open"), L"Open");
+        CONFERE(!g_language && !*SearchWords(L"ms-settings:sound"));
+    } else {
+        CONFERE(g_language && g_language->id == LANG_SPANISH);
+        IGUAL(Tr(L"Ajustes de Som…", L"Sound Settings…"), L"Ajustes de sonido…");
+        // O mesmo inglês com duas traduções, conforme o lugar.
+        IGUAL(Tr(L"Tela Bloqueada", L"Lock Screen"), L"Bloquear pantalla");
+        IGUAL(Tr(L"Tela de Bloqueio", L"Lock Screen"), L"Pantalla de bloqueo");
+        IGUAL(Tr(L" selecionado", L" selected"), L" seleccionado");
+        IGUAL(Tr(L" selecionados", L" selected"), L" seleccionados");
+        // Sem a tradução, sai o inglês.
+        IGUAL(Tr(L"Sem tradução", L"Untranslated"), L"Untranslated");
+    }
+}
+
+CASO(idioma_datas_em_espanhol) {
+    if (!falso::Espanhol())
+        return;
+    SYSTEMTIME t = Em(2026, 12, 24);
+    IGUAL(DateText(t, L"dddd", L"dddd", L"dddd"), L"Jueves");
+    IGUAL(DateText(t, L"d 'de' MMMM", L"MMMM d", L"d MMMM"), L"24 de diciembre");
+    IGUAL(DateText(t, L"MMMM 'de' yyyy", L"MMMM yyyy", L"MMMM yyyy"), L"Diciembre de 2026");
+    // A abreviatura do dia muda com a versão do Windows ("ju" ou "jue"): vale a dele.
+    const std::wstring relogio = ClockText();
+    CONFERE(relogio.starts_with(L"Ju") && relogio.ends_with(L" 24 dic    14:07"));
+    std::wstring semana;
+    for (int i = 0; i < 7; i++)
+        semana += WeekdayLetter(i);
+    IGUAL(semana, L"DLMXJVS");
+    // A região de outro país de língua espanhola vale; a de outro idioma, não.
+    falso::S().regiao = L"es-MX";
+    IGUAL(DateText(t, L"dddd", L"dddd", L"dddd"), L"Jueves");
+    falso::S().regiao = L"de-DE";
+    IGUAL(DateText(t, L"MMMM", L"MMMM", L"MMMM"), L"Diciembre");
+}
+
+CASO(idioma_busca_em_espanhol) {
+    if (!falso::Espanhol())
+        return;
+    IGUAL(Resultado(L"10 km en millas"), L"10 km = 6,213712 mi");
+    IGUAL(Resultado(L"3 pulgadas a cm"), L"3 pulg = 7,62 cm");
+    IGUAL(Resultado(L"2 días en horas"), L"2 días = 48 h");
+    // A página é achada pelo nome traduzido e por palavras em espanhol.
+    auto acha = [](PCWSTR texto, PCWSTR nome) {
+        N.q.Set(texto);
+        Search();
+        for (const Hit& h : N.hits)
+            if (h.title == nome)
+                return true;
+        return false;
+    };
+    CONFERE(acha(L"pantallas", L"Pantallas"));
+    CONFERE(acha(L"contraseña", L"Opciones de inicio de sesión"));
+    CONFERE(acha(L"cortafuegos", L"Seguridad de Windows"));
 }
 
 CASO(datas_primeiro_dia_da_semana) {
@@ -5360,7 +5445,12 @@ inline int Rodar(const wchar_t* mod) {
     ambiente::Opcoes(mod);
     ambiente::IniciarThread();
     int com_falha = 0;
+    size_t rodados = 0;
     for (auto& c : Todos()) {
+        // Nos outros idiomas só os casos deles: os demais esperam texto em português ou inglês.
+        if (!falso::Portugues() && falso::Idioma() != "en" && strncmp(c.nome, "idioma_", 7))
+            continue;
+        rodados++;
         falso::Registro().clear();
         falso::Guardados().clear();
         falso::S() = falso::Sistema();
@@ -5422,7 +5512,7 @@ inline int Rodar(const wchar_t* mod) {
             com_falha++;
         }
     }
-    fprintf(stderr, "  %zu casos, %d com falha (%s)\n", Todos().size(), com_falha, g_portuguese ? "pt" : "en");
+    fprintf(stderr, "  %zu casos, %d com falha (%s)\n", rodados, com_falha, falso::Idioma().c_str());
     return com_falha ? 1 : 0;
 }
 

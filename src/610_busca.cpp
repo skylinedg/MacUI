@@ -28,8 +28,8 @@ static const struct {
     {Tr(L"Opções de Entrada", L"Sign-in Options"), L"ms-settings:signinoptions", L"\uE8D7", L"senha pin windows hello password"},
     {Tr(L"Data e Hora", L"Date & Time"), L"ms-settings:dateandtime", L"\uE787", L"relogio fuso clock time zone"},
     {Tr(L"Idioma e Região", L"Language & Region"), L"ms-settings:regionlanguage", L"\uE775", L"teclado traduzir keyboard translate"},
-    {L"Mouse", L"ms-settings:mousetouchpad", L"\uE962", L"ponteiro cursor rolagem pointer scroll"},
-    {L"Touchpad", L"ms-settings:devices-touchpad", L"\uEFA5", L"gestos trackpad gestures"},
+    {Tr(L"Mouse", L"Mouse"), L"ms-settings:mousetouchpad", L"\uE962", L"ponteiro cursor rolagem pointer scroll"},
+    {Tr(L"Touchpad", L"Touchpad"), L"ms-settings:devices-touchpad", L"\uEFA5", L"gestos trackpad gestures"},
     {Tr(L"Teclado", L"Keyboard"), L"ms-settings:typing", L"\uE765", L"digitacao typing"},
     {Tr(L"Impressoras", L"Printers"), L"ms-settings:printers", L"\uE749", L"imprimir scanner print"},
     {Tr(L"Acessibilidade", L"Accessibility"), L"ms-settings:easeofaccess", L"\uE776", L"lupa narrador contraste magnifier narrator contrast"},
@@ -356,38 +356,38 @@ static const Unit* FindUnit(const std::wstring& word) {
         {1, .01, 0, L"cm", L"cm", L"cm|centimetro|centimetros|centimeter|centimeters|centimetre|centimetres"},
         {1, 1, 0, L"m", L"m", L"m|metro|metros|meter|meters|metre|metres"},
         {1, 1000, 0, L"km", L"km", L"km|quilometro|quilometros|kilometro|kilometros|kilometer|kilometers|kilometre|kilometres"},
-        {1, .0254, 0, L"pol", L"in", L"in|pol|polegada|polegadas|inch|inches|\""},
-        {1, .3048, 0, L"pés", L"ft", L"ft|pe|pes|foot|feet"},
-        {1, .9144, 0, L"jardas", L"yd", L"yd|jarda|jardas|yard|yards"},
-        {1, 1609.344, 0, L"mi", L"mi", L"mi|milha|milhas|mile|miles"},
+        {1, .0254, 0, L"pol", L"in", L"in|pol|polegada|polegadas|inch|inches|\"|pulg|pulgada|pulgadas"},
+        {1, .3048, 0, L"pés", L"ft", L"ft|pe|pes|foot|feet|pie|pies"},
+        {1, .9144, 0, L"jardas", L"yd", L"yd|jarda|jardas|yard|yards|yarda|yardas"},
+        {1, 1609.344, 0, L"mi", L"mi", L"mi|milha|milhas|mile|miles|milla|millas"},
         // massa, em gramas
         {2, .001, 0, L"mg", L"mg", L"mg|miligrama|miligramas|milligram|milligrams"},
-        {2, 1, 0, L"g", L"g", L"g|grama|gramas|gram|grams"},
-        {2, 1000, 0, L"kg", L"kg", L"kg|quilo|quilos|kilo|kilos|quilograma|quilogramas|kilogram|kilograms"},
+        {2, 1, 0, L"g", L"g", L"g|grama|gramas|gram|grams|gramo|gramos"},
+        {2, 1000, 0, L"kg", L"kg", L"kg|quilo|quilos|kilo|kilos|quilograma|quilogramas|kilogram|kilograms|kilogramo|kilogramos"},
         {2, 1e6, 0, L"t", L"t", L"t|tonelada|toneladas|ton|tons|tonne|tonnes"},
-        {2, 28.349523125, 0, L"oz", L"oz", L"oz|onca|oncas|ounce|ounces"},
+        {2, 28.349523125, 0, L"oz", L"oz", L"oz|onca|oncas|ounce|ounces|onza|onzas"},
         {2, 453.59237, 0, L"lb", L"lb", L"lb|lbs|libra|libras|pound|pounds"},
         // temperatura, em kelvin
-        {3, 1, 273.15, L"°C", L"°C", L"c|°c|ºc|celsius|graus celsius|graus c"},
-        {3, kF, 459.67, L"°F", L"°F", L"f|°f|ºf|fahrenheit|graus fahrenheit|graus f"},
+        {3, 1, 273.15, L"°C", L"°C", L"c|°c|ºc|celsius|graus celsius|graus c|grados celsius|grados c|grados centigrados|centigrados"},
+        {3, kF, 459.67, L"°F", L"°F", L"f|°f|ºf|fahrenheit|graus fahrenheit|graus f|grados fahrenheit|grados f"},
         {3, 1, 0, L"K", L"K", L"k|kelvin"},
         // volume, em litros
         {4, .001, 0, L"ml", L"ml", L"ml|mililitro|mililitros|milliliter|milliliters|millilitre|millilitres"},
         {4, 1, 0, L"L", L"L", L"l|litro|litros|liter|liters|litre|litres"},
         {4, 1000, 0, L"m³", L"m³", L"m3|m³|metro cubico|metros cubicos|cubic meter|cubic meters"},
-        {4, 3.785411784, 0, L"gal", L"gal", L"gal|galao|galoes|gallon|gallons"},
+        {4, 3.785411784, 0, L"gal", L"gal", L"gal|galao|galoes|gallon|gallons|galon|galones"},
         {4, .0295735295625, 0, L"fl oz", L"fl oz", L"fl oz|floz"},
         // área, em metros quadrados
-        {5, 1, 0, L"m²", L"m²", L"m2|m²|metro quadrado|metros quadrados|square meter|square meters"},
-        {5, 1e6, 0, L"km²", L"km²", L"km2|km²|quilometro quadrado|quilometros quadrados|square kilometer|square kilometers"},
-        {5, 1e4, 0, L"ha", L"ha", L"ha|hectare|hectares"},
-        {5, .09290304, 0, L"pés²", L"ft²", L"ft2|ft²|pe quadrado|pes quadrados|square foot|square feet"},
+        {5, 1, 0, L"m²", L"m²", L"m2|m²|metro quadrado|metros quadrados|square meter|square meters|metro cuadrado|metros cuadrados"},
+        {5, 1e6, 0, L"km²", L"km²", L"km2|km²|quilometro quadrado|quilometros quadrados|square kilometer|square kilometers|kilometro cuadrado|kilometros cuadrados"},
+        {5, 1e4, 0, L"ha", L"ha", L"ha|hectare|hectares|hectarea|hectareas"},
+        {5, .09290304, 0, L"pés²", L"ft²", L"ft2|ft²|pe quadrado|pes quadrados|square foot|square feet|pie cuadrado|pies cuadrados"},
         {5, 4046.8564224, 0, L"acres", L"acres", L"acre|acres"},
         // velocidade, em metros por segundo
-        {6, 1 / 3.6, 0, L"km/h", L"km/h", L"km/h|kmh|kph|quilometros por hora|kilometers per hour"},
-        {6, .44704, 0, L"mph", L"mph", L"mph|mi/h|milhas por hora|miles per hour"},
+        {6, 1 / 3.6, 0, L"km/h", L"km/h", L"km/h|kmh|kph|quilometros por hora|kilometers per hour|kilometros por hora"},
+        {6, .44704, 0, L"mph", L"mph", L"mph|mi/h|milhas por hora|miles per hour|millas por hora"},
         {6, 1, 0, L"m/s", L"m/s", L"m/s|metros por segundo|meters per second"},
-        {6, 1852 / 3600.0, 0, L"nós", L"kn", L"kn|kt|nos|knot|knots"},
+        {6, 1852 / 3600.0, 0, L"nós", L"kn", L"kn|kt|nos|knot|knots|nudo|nudos"},
         // tempo, em segundos
         {7, 1, 0, L"s", L"s", L"s|seg|segundo|segundos|sec|secs|second|seconds"},
         {7, 60, 0, L"min", L"min", L"min|mins|minuto|minutos|minute|minutes"},
@@ -418,7 +418,7 @@ struct Answer {
 
 // "10 km em milhas", "5 kg in lb", "100 f -> c". `q` sem acentos e em minúsculas.
 static bool Convert(const std::wstring& q, const NumberFormat& f, Answer& a) {
-    for (std::wstring_view sep : {L" em ", L" in ", L" to ", L" para ", L" pra ", L"->", L"=", L"→"})
+    for (std::wstring_view sep : {L" em ", L" in ", L" to ", L" para ", L" pra ", L" en ", L" a ", L"->", L"=", L"→"})
         for (size_t at = q.find(sep); at != q.npos; at = q.find(sep, at + 1)) {
             const Unit* to = FindUnit(Trim(q.substr(at + sep.size())));
             if (!to)
@@ -547,7 +547,7 @@ static void Search() {
     }
     for (auto& p : kPages) {
         int level = Match(Fold(p.name), p.name, q);
-        if (!level && q.size() > 2 && (L" " + std::wstring(p.words)).find(L" " + q) != std::wstring::npos)
+        if (!level && q.size() > 2 && (L" " + std::wstring(p.words) + L" " + SearchWords(p.uri)).find(L" " + q) != std::wstring::npos)
             level = 2;
         levels.push_back(level);
         page(p, level);

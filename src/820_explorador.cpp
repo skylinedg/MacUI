@@ -191,7 +191,7 @@ static void ReadFinder(Finder& f) {
         fv->ItemCount(SVGIO_SELECTION, &sel);
         fv->GetViewModeAndIconSize(&mode, &size);
         selection = sel > 0;
-        info = sel ? std::to_wstring(sel) + Tr(L" de ", L" of ") + std::to_wstring(n) + (n == 1 ? Tr(L" selecionado", L" selected") : Tr(L" selecionados", L" selected")) : n == 0 ? Tr(L"Nenhum item", L"No items") : std::to_wstring(n) + (n == 1 ? L" item" : Tr(L" itens", L" items"));
+        info = sel ? std::to_wstring(sel) + Tr(L" de ", L" of ") + std::to_wstring(n) + (n == 1 ? Tr(L" selecionado", L" selected") : Tr(L" selecionados", L" selected")) : n == 0 ? Tr(L"Nenhum item", L"No items") : std::to_wstring(n) + (n == 1 ? Tr(L" item", L" item") : Tr(L" itens", L" items"));
         view = mode == FVM_DETAILS ? FA_LIST : mode == FVM_LIST || mode == FVM_SMALLICON ? FA_COLUMNS : mode == FVM_ICON && size > 160 ? FA_GALLERY : mode == FVM_ICON || mode == FVM_TILE ? FA_ICONS : 0;
     }
     if (title.empty()) {

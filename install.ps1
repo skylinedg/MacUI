@@ -24,7 +24,7 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
     $ModHash = 'f73cf482b98ba8fc79400197e7917be5d0b9104c7b1a0d0e6d675e3edd5a6529'
     $ModId = 'local@macui'
     $OldModIds = 'local@macui-shell', 'local@macui-windows'
-    $Portuguese = (Get-UICulture).TwoLetterISOLanguageName -eq 'pt'
+    $Language = (Get-UICulture).TwoLetterISOLanguageName
 
     # Preenchido só na segunda metade do instalador: a que roda escondida, com permissão de
     # administrador, e manda o andamento para a janela que a pessoa está vendo.
@@ -46,7 +46,67 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
     $Circle = [string][char]0x25CB
     $Sep = [string][char]0x00B7
 
-    function T($pt, $en) { if ($Portuguese) { $pt } else { $en } }
+    # O português e o inglês vão escritos em cada T; os outros idiomas são tabelas pelo texto em
+    # inglês (sem distinguir maiúsculas). Sem a tradução, sai o inglês, e o tests/verificar.ps1
+    # acusa. {0} e {1} marcam o que entra depois, com o -f.
+    $Translations = @{
+        es = @{
+            'The macOS look for your Windows 11' = 'El aspecto de macOS en tu Windows 11'
+            'compatible' = 'compatible'
+            'already installed' = 'ya instalado'
+            'free and open source' = 'gratis y de código abierto'
+            'built on your computer' = 'preparado en tu equipo'
+            'New look' = 'Nuevo aspecto'
+            'Setup takes about 1 minute.' = 'La instalación tarda cerca de 1 minuto.'
+            'Windows will ask for permission. That is expected: click {0}.' = 'Windows va a pedir permiso. Es normal: haz clic en {0}.'
+            'Yes' = 'Sí'
+            'Open source: github.com/skylinedg/MacUI' = 'Código abierto: github.com/skylinedg/MacUI'
+            'Starting in {0} s' = 'Empieza en {0} s'
+            'Enter starts now  {0}  Esc cancels' = 'Enter empieza ya  {0}  Esc cancela'
+            'Windows key' = 'Tecla Windows'
+            'Start menu' = 'menú Inicio'
+            'Control Center' = 'Centro de control'
+            'search' = 'búsqueda'
+            'Mouse at bottom' = 'Ratón abajo'
+            'shows the Dock' = 'muestra el Dock'
+            'Done! MacUI is up and running.' = '¡Listo! MacUI ya está funcionando.'
+            'To undo, open Windhawk and disable MacUI.' = 'Para deshacer, abre Windhawk y desactiva MacUI.'
+            'This window closes in {0} s  {1}  any key keeps it open' = 'Esta ventana se cierra en {0} s  {1}  pulsa una tecla para dejarla'
+            'Setup could not finish' = 'No se pudo terminar la instalación'
+            'Need help? github.com/skylinedg/MacUI/issues' = '¿Necesitas ayuda? github.com/skylinedg/MacUI/issues'
+            'installing...' = 'instalando...'
+            'downloading...' = 'descargando...'
+            'The Windhawk installer signature does not match.' = 'La firma del instalador de Windhawk no coincide.'
+            'Portable Windhawk is not supported by this installer. See the manual installation in the README.' = 'Este instalador no admite Windhawk portátil. Mira la instalación manual en el README.'
+            'Windhawk {0} is too old. Update to 1.7 or later and run again.' = 'Windhawk {0} es demasiado antiguo. Actualízalo a la versión 1.7 o posterior y vuelve a ejecutar.'
+            'The mod source has no {0} block.' = 'El código del mod no tiene el bloque {0}.'
+            'Setting ''{0}'' has a format the installer does not understand.' = 'La opción ''{0}'' tiene un formato que el instalador no entiende.'
+            'No settings found in the mod.' = 'No se encontró ninguna opción en el mod.'
+            'preparing... (under 1 minute)' = 'preparando... (menos de 1 minuto)'
+            'MacUI did not compile ({0}). Details in {1}' = 'MacUI no se compiló ({0}). Detalles en {1}'
+            'Old mod ''{0}'' disabled (MacUI replaces it)' = 'Mod antiguo ''{0}'' desactivado (MacUI lo sustituye)'
+            'The MacUI file does not match the published one, so nothing was installed. Try again later.' = 'El archivo de MacUI no coincide con el publicado, y no se instaló nada. Inténtalo más tarde.'
+            'version {0} installed' = 'versión {0} instalada'
+            'Could not install Windhawk. Install it from https://windhawk.net and run the command again.' = 'No se pudo instalar Windhawk. Instálalo desde https://windhawk.net y vuelve a ejecutar el comando.'
+            'installed' = 'instalado'
+            'preparing...' = 'preparando...'
+            'turning on...' = 'activando...'
+            'on' = 'activado'
+            'MacUI is installed but did not show up. Open Windhawk from the Start menu.' = 'MacUI está instalado, pero no apareció. Abre Windhawk desde el menú Inicio.'
+            'The installer stopped before finishing. Run the command again.' = 'El instalador se detuvo antes de terminar. Vuelve a ejecutar el comando.'
+            'In the Windows prompt that appeared, click {0}.' = 'En la ventana de Windows que apareció, haz clic en {0}.'
+            'Without permission, nothing was installed.' = 'Sin el permiso, no se instaló nada.'
+            'Run the command again whenever you like.' = 'Cuando quieras, vuelve a ejecutar el comando.'
+            'You can keep using your computer.' = 'Puedes seguir usando el equipo.'
+            'MacUI requires Windows 11 22H2 or later.' = 'MacUI requiere Windows 11 22H2 o posterior.'
+            'Setup cancelled. Nothing was changed.' = 'Instalación cancelada. No se cambió nada.'
+        }
+    }
+    function T($pt, $en) {
+        if ($Language -eq 'pt') { return $pt }
+        $texts = $Translations[$Language]
+        if ($texts -and $texts.ContainsKey($en)) { $texts[$en] } else { $en }
+    }
 
     # ---------------------------------------------------------------- tela
 
@@ -165,8 +225,8 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
         $notice = if (Test-Admin) {
             T 'A instalação leva cerca de 1 minuto.' 'Setup takes about 1 minute.'
         } else {
-            T "O Windows vai pedir permissão. É esperado: clique em $(Bold 'Sim')." `
-              "Windows will ask for permission. That is expected: click $(Bold 'Yes')."
+            (T 'O Windows vai pedir permissão. É esperado: clique em {0}.' `
+               'Windows will ask for permission. That is expected: click {0}.') -f (Bold (T 'Sim' 'Yes'))
         }
         $source = Gray (T 'Código aberto: github.com/skylinedg/MacUI' 'Open source: github.com/skylinedg/MacUI')
         if (!$Interactive) { Set-Footer $notice, $source; return $true }
@@ -178,8 +238,8 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
                 $left = [int][Math]::Ceiling(6 - $timer.Elapsed.TotalSeconds)
                 if ($left -ne $shown -and ($Live -or !$shown)) {
                     $shown = $left
-                    Set-Footer $notice, $source, '', ("$(Bold (T "Começando em $left s" "Starting in $left s"))    " +
-                        (Gray (T "Enter começa já  $Sep  Esc cancela" "Enter starts now  $Sep  Esc cancels")))
+                    Set-Footer $notice, $source, '', ("$(Bold ((T 'Começando em {0} s' 'Starting in {0} s') -f $left))    " +
+                        (Gray ((T 'Enter começa já  {0}  Esc cancela' 'Enter starts now  {0}  Esc cancels') -f $Sep)))
                 }
                 if ([Console]::KeyAvailable) {
                     $key = [Console]::ReadKey($true).Key
@@ -213,8 +273,8 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
                 $left = [int][Math]::Ceiling(5 - $timer.Elapsed.TotalSeconds)
                 if ($left -ne $shown) {
                     $shown = $left
-                    Set-Footer ($lines + '' + (Gray (T "Esta janela fecha sozinha em $left s  $Sep  qualquer tecla mantém aberta" `
-                                                        "This window closes in $left s  $Sep  any key keeps it open")))
+                    Set-Footer ($lines + '' + (Gray ((T 'Esta janela fecha sozinha em {0} s  {1}  qualquer tecla mantém aberta' `
+                                                         'This window closes in {0} s  {1}  any key keeps it open') -f $left, $Sep)))
                 }
                 if ([Console]::KeyAvailable) {
                     Clear-Keys
@@ -358,8 +418,8 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
         $hive, $subKey = $ini.RegistryKey -split '\\', 2
         $version = (Get-Item (Join-Path $folder 'windhawk.exe')).VersionInfo.ProductVersion
         if ([version]($version -replace '[^\d.].*$') -lt [version]'1.7') {
-            throw (T "O Windhawk $version é antigo demais. Atualize para a versão 1.7 ou mais nova e rode de novo." `
-                    "Windhawk $version is too old. Update to 1.7 or later and run again.")
+            throw ((T 'O Windhawk {0} é antigo demais. Atualize para a versão 1.7 ou mais nova e rode de novo.' `
+                    'Windhawk {0} is too old. Update to 1.7 or later and run again.') -f $version)
         }
         [pscustomobject]@{
             Exe      = Join-Path $folder 'windhawk.exe'
@@ -374,7 +434,7 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
     function Get-ModBlock($source, $name) {
         $pattern = "(?ms)^//[ \t]+==$name==[ \t]*\r?`$(.*?)^//[ \t]+==/$name=="
         if ($source -notmatch $pattern) {
-            throw (T "O código do mod não tem o bloco $name." "The mod source has no $name block.")
+            throw ((T 'O código do mod não tem o bloco {0}.' 'The mod source has no {0} block.') -f $name)
         }
         $Matches[1]
     }
@@ -403,7 +463,7 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
             if ($line -notmatch '^- ([0-9A-Za-z_-]+):\s*(.*?)\s*$') { continue }
             $name, $value = $Matches[1], $Matches[2]
             if ($value -eq '') {
-                throw (T "Opção '$name' em um formato que o instalador não entende." "Setting '$name' has a format the installer does not understand.")
+                throw ((T "Opção '{0}' em um formato que o instalador não entende." "Setting '{0}' has a format the installer does not understand.") -f $name)
             }
             if ($value -match '^\[(.*)\]$') {
                 $i = 0
@@ -475,7 +535,7 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
                         $log = Join-Path $env:TEMP 'MacUI-erro.log'
                         [IO.File]::WriteAllText($log, $result.Text)
                         $name = if ($arch -eq 'arm64') { 'ARM64' } else { "$arch bits" }
-                        throw (T "O MacUI não compilou ($name). Detalhes em $log" "MacUI did not compile ($name). Details in $log")
+                        throw ((T 'O MacUI não compilou ({0}). Detalhes em {1}' 'MacUI did not compile ({0}). Details in {1}') -f $name, $log)
                     }
                 }
             }
@@ -634,7 +694,7 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
             $key = Open-ModKey $wh $id
             if ($key.GetValue('Disabled') -ne 1) {
                 $key.SetValue('Disabled', 1, 'DWord')
-                Add-Note (T "Mod antigo '$id' desativado (o MacUI o substitui)" "Old mod '$id' disabled (MacUI replaces it)")
+                Add-Note ((T "Mod antigo '{0}' desativado (o MacUI o substitui)" "Old mod '{0}' disabled (MacUI replaces it)") -f $id)
             }
             $key.Close()
         }
@@ -674,7 +734,7 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
             Start-Process $wh.Exe -ArgumentList '-restart', '-tray-only'
             throw
         }
-        Set-Step 'mod' 'done' (T "versão $($meta.version) instalada" "version $($meta.version) installed")
+        Set-Step 'mod' 'done' ((T 'versão {0} instalada' 'version {0} installed') -f $meta.version)
     }
 
     # A instalação em si. Precisa de permissão de administrador.
@@ -748,8 +808,8 @@ if ($PSCommandPath -and 'é'.Length -ne 1) {
             [IO.Pipes.PipeTransmissionMode]::Byte, [IO.Pipes.PipeOptions]::Asynchronous, 1048576, 0)
         try {
             $connect = $server.BeginWaitForConnection($null, $null)
-            Set-Footer (T "Na janela do Windows que apareceu, clique em $(Bold 'Sim')." `
-                          "In the Windows prompt that appeared, click $(Bold 'Yes').")
+            Set-Footer ((T 'Na janela do Windows que apareceu, clique em {0}.' `
+                           'In the Windows prompt that appeared, click {0}.') -f (Bold (T 'Sim' 'Yes')))
             try {
                 $process = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -PassThru `
                     -ArgumentList "-NoProfile $policy-Command `"`$global:MacUIPipe = '$name'; $run`""

@@ -34,7 +34,7 @@ $script = [Management.Automation.Language.Parser]::ParseFile("$root\install.ps1"
 foreach ($node in $script.FindAll({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
     . ([scriptblock]::Create($node.Extent.Text))
 }
-$Portuguese = $true
+$Language = 'pt'
 $pasta = Find-WindhawkFolder
 if (!$pasta) { throw 'O Windhawk não está instalado; o teste usa o compilador dele.' }
 $compilador = (Get-WindhawkInfo $pasta).Compiler
@@ -103,7 +103,7 @@ if ($falhas.Count) { exit 1 }
 if ($So -contains 'casos') {
     Write-Host 'Casos'
     foreach ($arq in $Arquiteturas) {
-        foreach ($idioma in 'pt', 'en') {
+        foreach ($idioma in 'pt', 'en', 'es') {
             Write-Host "  $arq bits, $idioma"
             $env:MACUI_IDIOMA = $idioma
             $codigo = Wait-Teste (Start-Teste $compilando[$arq].Exe "casos `"$mod`"")
@@ -115,7 +115,6 @@ if ($So -contains 'casos') {
 
 if ($So -contains 'imagens') {
     Write-Host 'Imagens'
-    $env:MACUI_IDIOMA = 'pt'
     $telas = @{ '1366x768-100' = '1366x768@96'; '2560x1600-150' = '2560x1600@144' }
     # A 32 bits é a que roda de verdade (o windhawk.exe é de 32 bits): é ela que grava
     # as referências. A de 64 bits tem de desenhar o mesmo.
@@ -124,21 +123,24 @@ if ($So -contains 'imagens') {
         Remove-Item $destino, (Join-Path $saida "diferencas$arq") -Recurse -Force -ErrorAction SilentlyContinue
         $rodando = @()
         foreach ($tela in $telas.Keys | Sort-Object) {
-            foreach ($modo in 'claro', 'escuro') {
-                $pastaCena = Join-Path $destino "$tela\$modo"
+            # Em espanhol, mais comprido, só as telas com muito texto (veja cenas.h) e só no claro.
+            foreach ($cena in @('pt', 'claro', "$tela\claro"), @('pt', 'escuro', "$tela\escuro"), @('es', 'claro', "es\$tela\claro")) {
+                $idioma, $modo, $nome = $cena
+                $pastaCena = Join-Path $destino $nome
                 [void](New-Item -ItemType Directory -Force $pastaCena)
-                $rodando += @{ Tela = $tela; Modo = $modo; Pasta = $pastaCena
+                $env:MACUI_IDIOMA = $idioma
+                $rodando += @{ Nome = $nome; Pasta = $pastaCena
                     Teste = Start-Teste $compilando[$arq].Exe "cenas `"$mod`" `"$pastaCena`" $($telas[$tela]) $modo"
                 }
             }
         }
         foreach ($r in $rodando) {
             $codigo = Wait-Teste $r.Teste
-            if ($codigo -ne 0) { Add-Falha "cenas $arq bits, $($r.Tela) $($r.Modo) (código $codigo)" }
+            if ($codigo -ne 0) { Add-Falha "cenas $arq bits, $($r.Nome) (código $codigo)" }
         }
         if ($Atualizar -and $arq -eq $Arquiteturas[0]) {
             foreach ($r in $rodando) {
-                $guardadas = Join-Path $referencia "$($r.Tela)\$($r.Modo)"
+                $guardadas = Join-Path $referencia $r.Nome
                 [void](New-Item -ItemType Directory -Force $guardadas)
                 # Só troca o que mudou de verdade, para o histórico não crescer à toa.
                 foreach ($antiga in Get-ChildItem $guardadas -Filter *.png) {
@@ -148,17 +150,17 @@ if ($So -contains 'imagens') {
                     $antiga = Join-Path $guardadas $nova.Name
                     if (!(Test-Path $antiga) -or (Get-FileHash $antiga).Hash -ne (Get-FileHash $nova.FullName).Hash) {
                         Copy-Item $nova.FullName $antiga -Force
-                        Write-Host "  referência nova: $($r.Tela)\$($r.Modo)\$($nova.Name)"
+                        Write-Host "  referência nova: $($r.Nome)\$($nova.Name)"
                     }
                 }
             }
         }
         foreach ($r in $rodando) {
-            Write-Host "  $arq bits, $($r.Tela), $($r.Modo)"
-            $dif = Join-Path $saida "diferencas$arq\$($r.Tela)-$($r.Modo)"
+            Write-Host "  $arq bits, $($r.Nome)"
+            $dif = Join-Path $saida "diferencas$arq\$($r.Nome -replace '\\', '-')"
             [void](New-Item -ItemType Directory -Force (Split-Path $dif))
-            $codigo = Wait-Teste (Start-Teste $compilando[$arq].Exe "comparar `"$referencia\$($r.Tela)\$($r.Modo)`" `"$($r.Pasta)`" `"$dif`"")
-            if ($codigo -ne 0) { Add-Falha "imagens $arq bits, $($r.Tela) $($r.Modo): veja $dif" }
+            $codigo = Wait-Teste (Start-Teste $compilando[$arq].Exe "comparar `"$referencia\$($r.Nome)`" `"$($r.Pasta)`" `"$dif`"")
+            if ($codigo -ne 0) { Add-Falha "imagens $arq bits, $($r.Nome): veja $dif" }
         }
     }
     Remove-Item Env:\MACUI_IDIOMA -ErrorAction SilentlyContinue

@@ -3,6 +3,7 @@
 // @name            MacUI
 // @description     Gives Windows 11 a macOS look: menu bar, Dock, Start menu, Control Center, context menus, File Explorer and window buttons, in light and dark modes
 // @description:pt-BR Deixa o Windows 11 no estilo macOS: barra de menus, Dock, menu Iniciar, Central de Controle, menus de contexto, Explorador e botões de janela, nos modos claro e escuro
+// @description:es-ES Da a Windows 11 el aspecto de macOS: barra de menús, Dock, menú Inicio, Centro de control, menús contextuales, Explorador y botones de ventana, en los modos claro y oscuro
 // @version         3.1
 // @author          skylinedg
 // @github          https://github.com/skylinedg
@@ -52,7 +53,8 @@ When disabled, the mod restores the taskbar, the theme and the wallpaper.
 Requires Windows 11 22H2 or later. The mod is not affiliated with Apple or Microsoft.
 
 **Language:** the interface follows the Windows display language. It is in Portuguese
-when Windows is in Portuguese, and in English for all other languages.
+when Windows is in Portuguese, in Spanish when it is in Spanish, and in English for all other
+languages.
 
 ## Tips
 
@@ -183,7 +185,7 @@ Requer o Windows 11 22H2 ou mais recente. O mod não tem vínculo com a Apple ne
 Microsoft.
 
 **Idioma:** a interface acompanha o idioma do Windows. Fica em português quando o Windows
-está em português e em inglês nos demais.
+está em português, em espanhol quando está em espanhol e em inglês nos demais.
 
 ## Dicas
 
@@ -283,6 +285,7 @@ conhecidas. Nenhum outro dado sai do computador.
 - appearance: windows
   $name: Appearance
   $name:pt-BR: Aparência
+  $name:es-ES: Apariencia
   $description: >-
     Dark mode can also be toggled in the Control Center. The schedule follows the real sunrise
     and sunset when the weather widget is on; without it, or while those times are unknown,
@@ -290,6 +293,9 @@ conhecidas. Nenhum outro dado sai do computador.
   $description:pt-BR: >-
     O modo escuro também pode ser alternado na Central de Controle. O horário segue o nascer e
     o pôr do sol de verdade com o widget de clima ligado; sem ele, ou sem esses horários, 6h e 18h
+  $description:es-ES: >-
+    El modo oscuro también se puede alternar en el Centro de control. El horario sigue el amanecer y
+    el atardecer reales con el widget del tiempo activado; sin él, o sin esas horas, 6:00 y 18:00
   $options:
   - windows: Follow Windows
   - light: Always light
@@ -300,74 +306,107 @@ conhecidas. Nenhum outro dado sai do computador.
   - light: Sempre clara
   - dark: Sempre escura
   - schedule: Clara de dia e escura à noite
+  $options:es-ES:
+  - windows: Seguir Windows
+  - light: Siempre clara
+  - dark: Siempre oscura
+  - schedule: Clara de día y oscura de noche
 - accentColor: blue
   $name: Accent color
   $name:pt-BR: Cor de destaque
+  $name:es-ES: Color de énfasis
   $description: >-
     Color of switches, the selected item and links. The Windows color is made darker or lighter
     when needed, so that text stays readable
   $description:pt-BR: >-
     Cor das chaves, do item selecionado e dos links. A cor do Windows é escurecida ou clareada
     quando preciso, para o texto continuar legível
+  $description:es-ES: >-
+    Color de los interruptores, el elemento seleccionado y los enlaces. El color de Windows se
+    oscurece o se aclara cuando hace falta, para que el texto siga siendo legible
   $options:
   - blue: MacUI blue
   - windows: Windows accent color
   $options:pt-BR:
   - blue: Azul do MacUI
   - windows: Cor de destaque do Windows
+  $options:es-ES:
+  - blue: Azul de MacUI
+  - windows: Color de énfasis de Windows
 - wallpaper: bloom
   $name: Wallpaper
   $name:pt-BR: Papel de parede
+  $name:es-ES: Fondo de pantalla
   $description: >-
     "bloom" uses the Windows 11 Bloom and follows the light or dark mode. Enter the path
     of an image to use another one, or leave it empty to keep the current wallpaper
   $description:pt-BR: >-
     "bloom" usa o Bloom do Windows 11 e acompanha o modo claro ou escuro. Informe o
     caminho de uma imagem para usar outra, ou deixe vazio para não alterar
+  $description:es-ES: >-
+    "bloom" usa el Bloom de Windows 11 y acompaña el modo claro u oscuro. Indica la ruta de una
+    imagen para usar otra, o déjalo vacío para no cambiarlo
 - font: ""
   $name: Font
   $name:pt-BR: Fonte
+  $name:es-ES: Fuente
   $description: >-
     When empty, uses SF Pro or Inter, if installed, or Segoe UI Variable
   $description:pt-BR: >-
     Vazio usa SF Pro ou Inter, se instaladas, ou Segoe UI Variable
+  $description:es-ES: >-
+    Vacío usa SF Pro o Inter, si están instaladas, o Segoe UI Variable
 - hideTaskbar: true
   $name: Hide the Windows taskbar
   $name:pt-BR: Ocultar a barra de tarefas do Windows
+  $name:es-ES: Ocultar la barra de tareas de Windows
 - menuBar: true
   $name: Menu bar
   $name:pt-BR: Barra de menus
+  $name:es-ES: Barra de menús
 - menuBarAllScreens: true
   $name: Menu bar on all screens
   $name:pt-BR: Barra de menus em todas as telas
+  $name:es-ES: Barra de menús en todas las pantallas
   $description: With more than one monitor. Turned off, only the main screen has a bar
   $description:pt-BR: Com mais de um monitor. Desligada, só a tela principal tem barra
+  $description:es-ES: Con más de un monitor. Desactivada, solo la pantalla principal tiene barra
 - menuBarHeight: 34
   $name: Menu bar height
   $name:pt-BR: Altura da barra de menus
+  $name:es-ES: Altura de la barra de menús
 - batteryPercentage: false
   $name: Show the battery percentage
   $name:pt-BR: Mostrar a porcentagem da bateria
+  $name:es-ES: Mostrar el porcentaje de la batería
 - updateCheck: true
   $name: Tell me when there is a new version
   $name:pt-BR: Avisar quando houver versão nova
+  $name:es-ES: Avisar cuando haya una versión nueva
   $description: >-
     Once a day, asks GitHub for the number of the latest MacUI version. The Windows logo
     menu then offers its page; nothing is downloaded or installed by itself
   $description:pt-BR: >-
     Uma vez por dia, pergunta ao GitHub o número da versão mais recente do MacUI. O menu do
     logo do Windows passa a oferecer a página dela; nada é baixado nem instalado sozinho
+  $description:es-ES: >-
+    Una vez al día, pregunta a GitHub el número de la versión más reciente de MacUI. El menú del
+    logotipo de Windows pasa a ofrecer su página; no se descarga ni se instala nada por sí solo
 - startMenu: true
   $name: MacUI Start menu
   $name:pt-BR: Menu Iniciar do MacUI
+  $name:es-ES: Menú Inicio de MacUI
   $description: Replaces the Start menu opened by the Windows key and the Dock
   $description:pt-BR: Substitui o menu Iniciar aberto pela tecla Windows e pelo Dock
+  $description:es-ES: Sustituye al menú Inicio que abren la tecla Windows y el Dock
 - volumeIndicator: true
   $name: MacUI volume indicator
   $name:pt-BR: Indicador de volume do MacUI
+  $name:es-ES: Indicador de volumen de MacUI
 - island: true
   $name: Dynamic island
   $name:pt-BR: Ilha dinâmica
+  $name:es-ES: Isla dinámica
   $description: >-
     A black capsule in the middle of the menu bar that shows the music playing, with its
     controls, and the volume (when the MacUI volume indicator is on). It needs the menu bar:
@@ -376,29 +415,42 @@ conhecidas. Nenhum outro dado sai do computador.
     Uma cápsula preta no meio da barra de menus que mostra a música que está tocando, com
     os controles, e o volume (com o indicador de volume do MacUI ligado). Precisa da barra
     de menus: sem ela, não há ilha e o indicador de volume aparece como antes
+  $description:es-ES: >-
+    Una cápsula negra en el centro de la barra de menús que muestra la música que suena, con sus
+    controles, y el volumen (con el indicador de volumen de MacUI activado). Necesita la barra de
+    menús: sin ella no hay isla y el indicador de volumen aparece como antes
 - islandAlways: false
   $name: Keep the island visible at rest
   $name:pt-BR: Manter a ilha à vista em repouso
+  $name:es-ES: Mantener la isla a la vista en reposo
   $description: When off, the island only appears when there is something to show
   $description:pt-BR: Desligada, a ilha só aparece quando há algo para mostrar
+  $description:es-ES: Desactivada, la isla solo aparece cuando hay algo que mostrar
 - islandBluetooth: true
   $name: "Island: Bluetooth devices"
   $name:pt-BR: "Ilha: aparelhos Bluetooth"
+  $name:es-ES: "Isla: dispositivos Bluetooth"
   $description: A notice when a paired device connects, with its battery, or disconnects
   $description:pt-BR: Um aviso quando um aparelho pareado conecta, com a bateria dele, ou desconecta
+  $description:es-ES: Un aviso cuando un dispositivo emparejado se conecta, con su batería, o se desconecta
 - islandPower: true
   $name: "Island: charger and low battery"
   $name:pt-BR: "Ilha: carregador e bateria fraca"
+  $name:es-ES: "Isla: cargador y batería baja"
   $description: A notice when the charger is plugged in or out, and at 20% and 10% of battery
   $description:pt-BR: Um aviso ao ligar ou desligar o carregador, e com 20% e 10% de bateria
+  $description:es-ES: Un aviso al conectar o desconectar el cargador, y con el 20 % y el 10 % de batería
 - islandConnections: true
   $name: "Island: USB drives, Wi-Fi and sound output"
   $name:pt-BR: "Ilha: unidades USB, Wi-Fi e saída de som"
+  $name:es-ES: "Isla: unidades USB, Wi-Fi y salida de sonido"
   $description: A short notice when a USB drive is plugged in, Wi-Fi connects or drops, or the sound output changes
   $description:pt-BR: Um aviso curto quando uma unidade USB é ligada, o Wi-Fi conecta ou cai, ou a saída de som muda
+  $description:es-ES: Un aviso breve cuando se conecta una unidad USB, el Wi-Fi se conecta o se cae, o cambia la salida de sonido
 - islandNotifications: invite
   $name: "Island: notifications"
   $name:pt-BR: "Ilha: notificações"
+  $name:es-ES: "Isla: notificaciones"
   $description: >-
     Shows app notifications in the island. To do that, MacUI reads the app, title and text of
     your Windows notifications; they are only shown on screen, never stored or sent. With
@@ -407,6 +459,11 @@ conhecidas. Nenhum outro dado sai do computador.
     Mostra as notificações dos apps na ilha. Para isso, o MacUI lê o app, o título e o texto
     das notificações do Windows; eles só aparecem na tela, sem serem guardados nem enviados.
     Em "Perguntar uma vez", ficam desligadas até você aceitar o convite que a ilha mostra
+  $description:es-ES: >-
+    Muestra en la isla las notificaciones de las apps. Para eso, MacUI lee la app, el título y el
+    texto de tus notificaciones de Windows; solo aparecen en pantalla, nunca se guardan ni se
+    envían. Con "Preguntar una vez", quedan desactivadas hasta que aceptes la invitación que la
+    isla muestra una sola vez
   $options:
   - invite: Ask once (off until you accept)
   - "on": "On"
@@ -415,14 +472,21 @@ conhecidas. Nenhum outro dado sai do computador.
   - invite: Perguntar uma vez (desligadas até você aceitar)
   - "on": Ligadas
   - "off": Desligadas
+  $options:es-ES:
+  - invite: Preguntar una vez (desactivadas hasta que aceptes)
+  - "on": Activadas
+  - "off": Desactivadas
 - islandHideContent: false
   $name: "Island: hide the content of notifications"
   $name:pt-BR: "Ilha: esconder o conteúdo das notificações"
+  $name:es-ES: "Isla: ocultar el contenido de las notificaciones"
   $description: The notice shows only which app it is from, without title or text
   $description:pt-BR: O aviso mostra só de que app é, sem título nem texto
+  $description:es-ES: El aviso muestra solo de qué app es, sin título ni texto
 - islandHideWindowsToast: false
   $name: "Island: hide the Windows pop-up (experimental)"
   $name:pt-BR: "Ilha: ocultar o aviso do Windows (experimental)"
+  $name:es-ES: "Isla: ocultar el aviso de Windows (experimental)"
   $description: >-
     Hides the corner pop-up while the island is showing the same notification. Pop-ups with
     buttons or reply fields are never hidden. It may flash before hiding, and if anything goes
@@ -431,9 +495,14 @@ conhecidas. Nenhum outro dado sai do computador.
     Esconde o aviso do canto da tela enquanto a ilha mostra a mesma notificação. Avisos com
     botões ou campo de resposta nunca são escondidos. Ele pode piscar antes de sumir e, se algo
     der errado, o aviso do Windows aparece normalmente
+  $description:es-ES: >-
+    Oculta el aviso de la esquina mientras la isla muestra la misma notificación. Los avisos con
+    botones o campo de respuesta nunca se ocultan. Puede parpadear antes de desaparecer y, si algo
+    sale mal, el aviso de Windows aparece con normalidad
 - brightnessIndicator: false
   $name: MacUI brightness indicator
   $name:pt-BR: Indicador de brilho do MacUI
+  $name:es-ES: Indicador de brillo de MacUI
   $description: >-
     Shows the screen brightness in the island (or, without it, where the volume indicator
     appears). Off by default because Windows also shows its own indicator for the brightness
@@ -442,17 +511,25 @@ conhecidas. Nenhum outro dado sai do computador.
     Mostra o brilho da tela na ilha (ou, sem ela, onde aparece o indicador de volume). Vem
     desligado porque o Windows também mostra o indicador dele para as teclas de brilho, e o
     MacUI não consegue escondê-lo: ligado, aparecem os dois
+  $description:es-ES: >-
+    Muestra el brillo de la pantalla en la isla (o, sin ella, donde aparece el indicador de
+    volumen). Viene desactivado porque Windows también muestra su indicador para las teclas de
+    brillo, y MacUI no puede ocultarlo: activado, se ven los dos
 - windowsPanels: true
   $name: MacUI look on the Windows panels
   $name:pt-BR: Visual do MacUI nos painéis do Windows
+  $name:es-ES: Aspecto de MacUI en los paneles de Windows
   $description: Notifications, calendar, Project (Win+P) and Cast (Win+K)
   $description:pt-BR: Notificações, calendário, Projetar (Win+P) e Transmitir (Win+K)
+  $description:es-ES: Notificaciones, calendario, Proyectar (Win+P) y Transmitir (Win+K)
 - dock: true
   $name: Dock
   $name:pt-BR: Dock
+  $name:es-ES: Dock
 - dockBehavior: autohide
   $name: Dock behavior
   $name:pt-BR: Comportamento do Dock
+  $name:es-ES: Comportamiento del Dock
   $options:
   - autohide: Hidden, appears when the mouse is at the bottom edge of the screen
   - smart: Hide when a window takes its place
@@ -461,53 +538,76 @@ conhecidas. Nenhum outro dado sai do computador.
   - autohide: Oculto, aparece com o mouse na borda inferior da tela
   - smart: Ocultar quando uma janela ocupar o lugar dele
   - always: Sempre visível, sem cobrir janelas maximizadas
+  $options:es-ES:
+  - autohide: Oculto, aparece con el ratón en el borde inferior de la pantalla
+  - smart: Ocultar cuando una ventana ocupe su lugar
+  - always: Siempre visible, sin tapar las ventanas maximizadas
 - dockFollowsMouse: true
   $name: Move the Dock to the screen with the mouse
   $name:pt-BR: Levar o Dock para a tela do mouse
+  $name:es-ES: Llevar el Dock a la pantalla del ratón
   $description: >-
     With more than one monitor, rest the mouse at the bottom edge of another screen to bring the
     Dock there. Turned off, the Dock stays on the main screen
   $description:pt-BR: >-
     Com mais de um monitor, pare o mouse na borda de baixo de outra tela para levar o Dock até
     ela. Desligada, o Dock fica na tela principal
+  $description:es-ES: >-
+    Con más de un monitor, detén el ratón en el borde inferior de otra pantalla para llevar el
+    Dock hasta ella. Desactivado, el Dock se queda en la pantalla principal
 - dockSize: 40
   $name: Dock icon size
   $name:pt-BR: Tamanho dos ícones do Dock
+  $name:es-ES: Tamaño de los iconos del Dock
 - dockMagnification: 135
   $name: Dock magnification (%)
   $name:pt-BR: Ampliação do Dock (%)
+  $name:es-ES: Ampliación del Dock (%)
   $description: 100 disables magnification
   $description:pt-BR: 100 desativa a ampliação
+  $description:es-ES: 100 desactiva la ampliación
 - dockIndicators: true
   $name: Open app indicator
   $name:pt-BR: Indicador de apps abertos
+  $name:es-ES: Indicador de apps abiertas
 - dockRunningApps: true
   $name: Show open apps that are not pinned
   $name:pt-BR: Mostrar apps abertos que não estão fixados
+  $name:es-ES: Mostrar las apps abiertas que no están fijadas
 - dockTaskbarPins: true
   $name: Include the apps pinned to the taskbar
   $name:pt-BR: Incluir os apps fixados na barra de tarefas
+  $name:es-ES: Incluir las apps fijadas en la barra de tareas
 - dockPreviews: true
   $name: Window previews in the Dock
   $name:pt-BR: Prévias das janelas no Dock
+  $name:es-ES: Vistas previas de las ventanas en el Dock
   $description: >-
     Rest the mouse on an open app to see its windows. Click one to bring it forward, or
     close it with ×
   $description:pt-BR: >-
     Deixe o mouse parado sobre um app aberto para ver as janelas dele. Clique em uma para
     trazê-la para a frente, ou feche no ×
+  $description:es-ES: >-
+    Detén el ratón sobre una app abierta para ver sus ventanas. Haz clic en una para traerla al
+    frente, o ciérrala con ×
 - dockBadges: true
   $name: Notification count in the Dock
   $name:pt-BR: Número de notificações no Dock
+  $name:es-ES: Número de notificaciones en el Dock
   $description: >-
     Only after you accept notifications in the island. Only the count per app is kept, and
     only in memory
   $description:pt-BR: >-
     Só depois de você aceitar as notificações na ilha. Guarda apenas a contagem por app, e
     só na memória
+  $description:es-ES: >-
+    Solo después de que aceptes las notificaciones en la isla. Solo se guarda la cuenta por app,
+    y solo en la memoria
 - dockExtraApps: [start]
   $name: Dock apps besides the taskbar ones
   $name:pt-BR: Apps do Dock além dos da barra de tarefas
+  $name:es-ES: Apps del Dock además de las de la barra de tareas
   $description: >-
     They come before the apps pinned to the taskbar. Ready-made names: start, explorer,
     edge, word, excel, copilot, store, settings, terminal, photos. Also accepts the path
@@ -516,15 +616,23 @@ conhecidas. Nenhum outro dado sai do computador.
     Aparecem antes dos apps fixados na barra de tarefas. Nomes prontos: start, explorer,
     edge, word, excel, copilot, store, settings, terminal, photos. Também aceita o caminho
     de um programa ou um AppUserModelID. Apps não instalados são ignorados
+  $description:es-ES: >-
+    Aparecen antes de las apps fijadas en la barra de tareas. Nombres listos: start, explorer,
+    edge, word, excel, copilot, store, settings, terminal, photos. También admite la ruta de un
+    programa o un AppUserModelID. Las apps no instaladas se ignoran
 - cornerTopLeft: none
   $name: Top left corner
   $name:pt-BR: Canto superior esquerdo
+  $name:es-ES: Esquina superior izquierda
   $description: >-
     What happens when the mouse rests in this corner of a screen. Nothing happens over a
     full-screen app or while a mouse button is held down
   $description:pt-BR: >-
     O que acontece quando o mouse para neste canto de uma tela. Nada acontece sobre um app em
     tela cheia nem com um botão do mouse apertado
+  $description:es-ES: >-
+    Qué pasa cuando el ratón se detiene en esta esquina de una pantalla. No pasa nada sobre una
+    app a pantalla completa ni con un botón del ratón pulsado
   $options:
   - none: Nothing
   - start: Start menu
@@ -543,9 +651,19 @@ conhecidas. Nenhum outro dado sai do computador.
   - desktop: Mostrar a área de trabalho
   - taskview: Visão de Tarefas
   - lock: Bloquear a tela
+  $options:es-ES:
+  - none: Nada
+  - start: Menú Inicio
+  - search: Búsqueda
+  - control: Centro de control
+  - notifications: Notificaciones
+  - desktop: Mostrar el escritorio
+  - taskview: Vista de tareas
+  - lock: Bloquear la pantalla
 - cornerTopRight: none
   $name: Top right corner
   $name:pt-BR: Canto superior direito
+  $name:es-ES: Esquina superior derecha
   $options:
   - none: Nothing
   - start: Start menu
@@ -564,9 +682,19 @@ conhecidas. Nenhum outro dado sai do computador.
   - desktop: Mostrar a área de trabalho
   - taskview: Visão de Tarefas
   - lock: Bloquear a tela
+  $options:es-ES:
+  - none: Nada
+  - start: Menú Inicio
+  - search: Búsqueda
+  - control: Centro de control
+  - notifications: Notificaciones
+  - desktop: Mostrar el escritorio
+  - taskview: Vista de tareas
+  - lock: Bloquear la pantalla
 - cornerBottomLeft: none
   $name: Bottom left corner
   $name:pt-BR: Canto inferior esquerdo
+  $name:es-ES: Esquina inferior izquierda
   $options:
   - none: Nothing
   - start: Start menu
@@ -585,9 +713,19 @@ conhecidas. Nenhum outro dado sai do computador.
   - desktop: Mostrar a área de trabalho
   - taskview: Visão de Tarefas
   - lock: Bloquear a tela
+  $options:es-ES:
+  - none: Nada
+  - start: Menú Inicio
+  - search: Búsqueda
+  - control: Centro de control
+  - notifications: Notificaciones
+  - desktop: Mostrar el escritorio
+  - taskview: Vista de tareas
+  - lock: Bloquear la pantalla
 - cornerBottomRight: none
   $name: Bottom right corner
   $name:pt-BR: Canto inferior direito
+  $name:es-ES: Esquina inferior derecha
   $options:
   - none: Nothing
   - start: Start menu
@@ -606,80 +744,118 @@ conhecidas. Nenhum outro dado sai do computador.
   - desktop: Mostrar a área de trabalho
   - taskview: Visão de Tarefas
   - lock: Bloquear a tela
+  $options:es-ES:
+  - none: Nada
+  - start: Menú Inicio
+  - search: Búsqueda
+  - control: Centro de control
+  - notifications: Notificaciones
+  - desktop: Mostrar el escritorio
+  - taskview: Vista de tareas
+  - lock: Bloquear la pantalla
 - widgetWeather: true
   $name: Weather widget
   $name:pt-BR: Widget de clima
+  $name:es-ES: Widget del tiempo
 - weatherLocation: ""
   $name: Weather city
   $name:pt-BR: Cidade do clima
+  $name:es-ES: Ciudad del tiempo
   $description: >-
     Empty finds where you are: the Windows location, when it is on, or your internet
     address. Type a city name to pin it
   $description:pt-BR: >-
     Vazio descobre onde você está: a localização do Windows, quando ligada, ou o seu
     endereço de internet. Informe o nome de uma cidade para fixá-la
+  $description:es-ES: >-
+    Vacío averigua dónde estás: la ubicación de Windows, si está activada, o tu dirección de
+    internet. Escribe el nombre de una ciudad para fijarla
 - widgetCalendar: true
   $name: Calendar widget
   $name:pt-BR: Widget de calendário
+  $name:es-ES: Widget de calendario
 - windowButtons: true
   $name: Colored window buttons
   $name:pt-BR: Botões coloridos nas janelas
+  $name:es-ES: Botones de colores en las ventanas
 - appButtons: true
   $name: Colored buttons in apps with their own title bar
   $name:pt-BR: Botões coloridos em apps com barra própria
+  $name:es-ES: Botones de colores en las apps con barra propia
   $description: Chrome, Edge, Claude, VS Code and similar apps. The buttons are on the right
   $description:pt-BR: Chrome, Edge, Claude, VS Code e semelhantes. Os botões ficam à direita
+  $description:es-ES: Chrome, Edge, Claude, VS Code y similares. Los botones quedan a la derecha
 - appButtonsExclude: [""]
   $name: Apps with their own title bar that keep the original buttons
   $name:pt-BR: Apps com barra própria que mantêm os botões originais
+  $name:es-ES: Apps con barra propia que conservan los botones originales
   $description: "Executable name. Example: chrome.exe"
   $description:pt-BR: "Nome do executável. Exemplo: chrome.exe"
+  $description:es-ES: "Nombre del ejecutable. Ejemplo: chrome.exe"
 - showTitle: true
   $name: Show window titles
   $name:pt-BR: Mostrar o título das janelas
+  $name:es-ES: Mostrar el título de las ventanas
 - lightColor: F6F7FA
   $name: Title bar color (light)
   $name:pt-BR: Cor da barra de título (claro)
+  $name:es-ES: Color de la barra de título (claro)
   $description: Hexadecimal RRGGBB
   $description:pt-BR: Hexadecimal RRGGBB
+  $description:es-ES: Hexadecimal RRGGBB
 - darkColor: 2B2D32
   $name: Title bar color (dark)
   $name:pt-BR: Cor da barra de título (escuro)
+  $name:es-ES: Color de la barra de título (oscuro)
   $description: Hexadecimal RRGGBB
   $description:pt-BR: Hexadecimal RRGGBB
+  $description:es-ES: Hexadecimal RRGGBB
 - contextMenus: true
   $name: macOS-style context menus
   $name:pt-BR: Menus de contexto no estilo macOS
+  $name:es-ES: Menús contextuales al estilo de macOS
 - explorer: true
   $name: Finder-style File Explorer
   $name:pt-BR: Explorador de Arquivos no estilo Finder
+  $name:es-ES: Explorador de archivos al estilo del Finder
 - blueFolders: true
   $name: Blue folders in File Explorer
   $name:pt-BR: Pastas azuis no Explorador
+  $name:es-ES: Carpetas azules en el Explorador
 - quickLook: true
   $name: Preview files with the Space bar
   $name:pt-BR: Prévia de arquivos com a barra de espaço
+  $name:es-ES: Vista previa de archivos con la barra espaciadora
   $description: >-
     In File Explorer, Space shows the selected picture, PDF or text file, and Space or Esc closes
     the preview. Space keeps its usual job while you type
   $description:pt-BR: >-
     No Explorador de Arquivos, Espaço mostra a imagem, o PDF ou o texto selecionado, e Espaço ou
     Esc fecha a prévia. Enquanto você digita, o Espaço continua escrevendo
+  $description:es-ES: >-
+    En el Explorador de archivos, Espacio muestra la imagen, el PDF o el texto seleccionado, y
+    Espacio o Esc cierra la vista previa. Mientras escribes, Espacio sigue escribiendo
 - aboutModel: ""
   $name: "About: computer model"
   $name:pt-BR: "Sobre: modelo do computador"
+  $name:es-ES: "Acerca de: modelo del equipo"
   $description: When empty, uses the model reported by the manufacturer
   $description:pt-BR: Vazio usa o modelo informado pelo fabricante
+  $description:es-ES: Vacío usa el modelo que informa el fabricante
 - aboutVersion: ""
   $name: "About: version"
   $name:pt-BR: "Sobre: versão"
+  $name:es-ES: "Acerca de: versión"
   $description: When empty, shows the actual Windows version
   $description:pt-BR: Vazio mostra a versão real do Windows
+  $description:es-ES: Vacío muestra la versión real de Windows
 - aboutTagline: ""
   $name: "About: tagline"
   $name:pt-BR: "Sobre: legenda"
+  $name:es-ES: "Acerca de: lema"
   $description: "Leave blank for “Windows 11, macOS style”"
   $description:pt-BR: "Deixe em branco para “Windows 11 no estilo macOS”"
+  $description:es-ES: "Déjalo en blanco para “Windows 11 al estilo de macOS”"
 */
 // ==/WindhawkModSettings==
 
@@ -876,10 +1052,6 @@ static const PROPERTYKEY kPropDeviceName = {{0xA45C254E, 0xDF1C, 0x4EFD, {0x80, 
 // `namespace Win`.
 
 HINSTANCE g_inst;
-// Idioma da interface: português quando o Windows está em português, inglês nos demais.
-static const bool g_portuguese = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_PORTUGUESE;
-static PCWSTR Tr(PCWSTR pt, PCWSTR en) { return g_portuguese ? pt : en; }
-
 std::wstring g_fontText, g_fontIcon = L"Segoe Fluent Icons";
 
 static std::wstring Lower(std::wstring s) {
@@ -892,6 +1064,482 @@ static std::wstring StrSetting(PCWSTR name) {
     std::wstring s = p ? p : L"";
     Wh_FreeStringSetting(p);
     return s;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Idiomas da interface
+//
+// O português e o inglês vão escritos em cada chamada: Tr(L"português", L"English"). Os
+// outros idiomas são tabelas que partem do texto em inglês. Sem a tradução, sai o inglês.
+//
+// Para acrescentar um idioma: copie as duas tabelas do espanhol, traduza a segunda coluna e
+// ponha uma linha em kLanguages. Fora daqui, faltam as opções do mod (as linhas "$name:es-ES"
+// e irmãs, no começo do arquivo), as mensagens do install.ps1 e o README. O
+// tests\verificar.ps1 acusa o que ficou sem tradução.
+//
+// {0} e {1} marcam onde entram os números: cada idioma põe as palavras na sua ordem.
+
+struct Translation {
+    PCWSTR en, text;
+    PCWSTR pt;  // só quando o mesmo inglês pede duas traduções: o texto em português do lugar
+};
+
+static const Translation kSpanish[] = {
+    // Região e datas. "es" também é o idioma pedido aos serviços de clima.
+    {L"en", L"es"},
+    {L"en-US", L"es-ES"},
+    {L"SMTWTFS", L"DLMXJVS"},  // iniciais dos dias, a partir de domingo
+    {L"dddd", L"dddd"},
+    {L"ddd", L"ddd"},
+    {L"ddd d MMM", L"ddd d MMM"},
+    {L"d MMMM", L"d 'de' MMMM"},
+    {L"MMMM", L"MMMM"},
+    {L"MMMM yyyy", L"MMMM 'de' yyyy"},
+
+    // Barra de menus e menu do sistema
+    {L"File", L"Archivo"},
+    {L"Edit", L"Edición"},
+    {L"View", L"Ver"},
+    {L"Go", L"Ir"},
+    {L"Window", L"Ventana"},
+    {L"Help", L"Ayuda"},
+    {L"About Windows", L"Acerca de Windows"},
+    {L"System Settings…", L"Ajustes del Sistema…"},
+    {L"Recent Items", L"Elementos recientes"},
+    {L"Show Taskbar", L"Mostrar barra de tareas"},
+    {L"Force Quit…", L"Forzar salida…"},
+    {L"Sleep", L"Suspender"},
+    {L"Restart…", L"Reiniciar…"},
+    {L"Shut Down…", L"Apagar…"},
+    {L"Lock Screen", L"Bloquear pantalla"},
+    {L"Lock Screen", L"Pantalla de bloqueo", L"Tela de Bloqueio"},
+    {L"Sign Out…", L"Cerrar sesión…"},
+    {L" available…", L" disponible…"},
+    {L"Settings…", L"Ajustes…"},
+    {L"Hide ", L"Ocultar "},
+    {L"Hide Others", L"Ocultar otros"},
+    {L"Show Desktop", L"Mostrar escritorio"},
+    {L"Quit ", L"Salir de "},
+    {L"New File Explorer Window", L"Nueva ventana del Explorador"},
+    {L"Open Desktop", L"Abrir escritorio"},
+    {L"New", L"Nuevo"},
+    {L"New Tab", L"Nueva pestaña"},
+    {L"Open…", L"Abrir…"},
+    {L"Save", L"Guardar"},
+    {L"Save As…", L"Guardar como…"},
+    {L"Print…", L"Imprimir…"},
+    {L"Close Tab", L"Cerrar pestaña"},
+    {L"Close Window", L"Cerrar ventana"},
+    {L"Undo", L"Deshacer"},
+    {L"Redo", L"Rehacer"},
+    {L"Cut", L"Cortar"},
+    {L"Copy", L"Copiar"},
+    {L"Paste", L"Pegar"},
+    {L"Select All", L"Seleccionar todo"},
+    {L"Find…", L"Buscar…"},
+    {L"Emoji & Symbols", L"Emojis y símbolos"},
+    {L"Reload", L"Recargar"},
+    {L"Zoom In", L"Acercar"},
+    {L"Zoom Out", L"Alejar"},
+    {L"Actual Size", L"Tamaño real"},
+    {L"Full Screen", L"Pantalla completa"},
+    {L"Home", L"Inicio"},
+    {L"Desktop", L"Escritorio"},
+    {L"Documents", L"Documentos"},
+    {L"Downloads", L"Descargas"},
+    {L"Pictures", L"Imágenes"},
+    {L"Music", L"Música"},
+    {L"Videos", L"Vídeos"},
+    {L"This PC", L"Este equipo"},
+    {L"Network", L"Red"},
+    {L"Applications", L"Aplicaciones"},
+    {L"Recycle Bin", L"Papelera"},
+    {L"Minimize", L"Minimizar"},
+    {L"Move to Left Side", L"Mover a la izquierda"},
+    {L"Move to Right Side", L"Mover a la derecha"},
+    {L"Task View", L"Vista de tareas"},
+    {L"Search", L"Buscar"},
+    {L"App Help", L"Ayuda de la app"},
+    {L"Get Windows Help", L"Obtener ayuda de Windows"},
+    {L"File Explorer", L"Explorador"},
+    {L"Windows 11, macOS style", L"Windows 11 al estilo de macOS"},
+
+    // Sobre o Windows
+    {L"Version ", L"Versión "},
+    {L" (Build ", L" (compilación "},
+    {L"Processor:", L"Procesador:"},
+    {L"Memory:", L"Memoria:"},
+    {L"Graphics:", L"Gráficos:"},
+    {L"Storage:", L"Almacenamiento:"},
+    {L"{0} SSD", L"SSD de {0}"},
+    {L"{0} Hard Drive", L"Disco de {0}"},
+    {L"Software Update…", L"Actualización de software…"},
+    {L"System Report…", L"Informe del sistema…"},
+
+    // Dock
+    {L"Start", L"Inicio"},
+    {L"Power User Menu", L"Menú de usuario avanzado"},
+    {L"Open", L"Abrir"},
+    {L"Empty Recycle Bin…", L"Vaciar la papelera…"},
+    {L"Open Another Window", L"Abrir otra ventana"},
+    {L"Keep in Dock", L"Mantener en el Dock"},
+    {L"Hide", L"Ocultar"},
+    {L"Quit", L"Salir"},
+    {L"Remove", L"Quitar"},
+    {L"Minimized", L"Minimizada"},
+    {L"{0} more in the icon menu (right-click)", L"{0} más en el menú del icono (clic derecho)"},
+    {L"This cannot go to the Recycle Bin", L"Esto no puede ir a la papelera"},
+    {L"Move to Recycle Bin", L"Mover a la papelera"},
+    {L" cannot open this", L" no abre esto"},
+    {L"Open with ", L"Abrir con "},
+
+    // Clima
+    {L"Sunny", L"Soleado"},
+    {L"Clear Sky", L"Cielo despejado"},
+    {L"Mostly Clear", L"Poco nuboso"},
+    {L"Partly Cloudy", L"Parcialmente nublado"},
+    {L"Cloudy", L"Nublado"},
+    {L"Fog", L"Niebla"},
+    {L"Drizzle", L"Llovizna"},
+    {L"Rain", L"Lluvia"},
+    {L"Snow", L"Nieve"},
+    {L"Rain Showers", L"Chubascos"},
+    {L"Thunderstorm", L"Tormenta"},
+    {L"Locating…", L"Ubicando…"},
+    {L"Weather", L"Tiempo"},
+    {L"No forecast right now", L"Sin previsión por ahora"},
+    {L"H ", L"Máx. "},
+    {L"  L ", L"  Mín. "},
+    {L"Today", L"Hoy"},
+    {L"Open the Weather app…", L"Abrir la app Tiempo…"},
+
+    // Central de Controle
+    {L"Unavailable", L"No disponible"},
+    {L"Off", L"Desactivado"},
+    {L"Not Connected", L"Sin conexión"},
+    {L"On", L"Activado"},
+    {L"Airplane Mode", L"Modo avión"},
+    {L"Do Not Disturb", L"No molestar"},
+    {L"Dark", L"Modo"},  // "Modo / oscuro", em duas linhas
+    {L"Mode", L"oscuro"},
+    {L"Screen", L"Captura"},  // "Captura / de pantalla", em duas linhas
+    {L"Capture", L"de pantalla"},
+    {L"Display", L"Pantalla"},
+    {L"Sound", L"Sonido"},
+    {L"Nothing Playing", L"No suena nada"},
+    {L"Project", L"Proyectar"},
+    {L"Cast", L"Transmitir"},
+    {L"Access", L"Acceso"},
+    {L"Settings", L"Ajustes"},
+    {L"Show Notifications…", L"Mostrar notificaciones…"},
+
+    // Wi-Fi e Bluetooth
+    {L"Enter the network password", L"Escribe la contraseña de la red"},
+    {L"Connecting…", L"Conectando…"},
+    {L"Couldn't connect. Check the password.", L"No se conectó. Revisa la contraseña."},
+    {L"Windows didn't accept the connection.", L"Windows no aceptó la conexión."},
+    {L"At least 8 characters", L"Mínimo 8 caracteres"},
+    {L"Cancel", L"Cancelar"},
+    {L"Connect", L"Conectar"},
+    {L"Windows keeps the password to reconnect.", L"Windows guarda la contraseña para reconectar."},
+    {L"Network Settings…", L"Ajustes de red…"},
+    {L"Networks", L"Redes"},
+    {L"No Wi-Fi adapter", L"Ningún adaptador Wi-Fi"},
+    {L"Wi-Fi is off", L"El Wi-Fi está desactivado"},
+    {L"Turn on location to see networks", L"Activa la ubicación para ver las redes"},
+    {L"Looking for networks…", L"Buscando redes…"},
+    {L"Devices", L"Dispositivos"},
+    {L"No paired devices", L"Ningún dispositivo emparejado"},
+    {L"Looking for devices…", L"Buscando dispositivos…"},
+    {L"Bluetooth is off", L"El Bluetooth está desactivado"},
+    {L"No Bluetooth adapter", L"Ningún adaptador Bluetooth"},
+    {L"Bluetooth Settings…", L"Ajustes de Bluetooth…"},
+
+    // Som e bateria
+    {L"System Sounds", L"Sonidos del sistema"},
+    {L"Apps", L"Aplicaciones"},
+    {L"Output", L"Salida"},
+    {L"No audio output", L"Ninguna salida de audio"},
+    {L"Sound Settings…", L"Ajustes de sonido…"},
+    {L"Battery", L"Batería"},
+    {L"Power source: ", L"Fuente de energía: "},
+    {L"Power Adapter", L"Adaptador"},
+    {L"Fully charged", L"Carga completa"},
+    {L"Charging", L"Cargando"},
+    {L"Plugged in, not charging", L"Conectada, sin cargar"},
+    {L"Calculating time remaining…", L"Calculando el tiempo restante…"},
+    {L"{0} h {1} min remaining", L"Quedan {0} h {1} min"},
+    {L"Battery Settings…", L"Ajustes de batería…"},
+
+    // Ilha, avisos e alertas
+    {L"Low battery", L"Batería baja"},
+    {L"Plug in the charger", L"Conecta el cargador"},
+    {L"USB drive", L"Unidad USB"},
+    {L"Drive ", L"Unidad "},
+    {L": connected", L": conectada"},
+    {L"Sound output", L"Salida de sonido"},
+    {L"Wi-Fi connected", L"Wi-Fi conectado"},
+    {L"Wi-Fi disconnected", L"Wi-Fi desconectado"},
+    {L"Bluetooth device", L"Dispositivo Bluetooth"},
+    {L"Connected", L"Conectado"},
+    {L"Disconnected", L"Desconectado"},
+    {L"Charger connected", L"Cargador conectado"},
+    {L"On battery power", L"Usando la batería"},
+    {L"Now Playing", L"Sonando ahora"},
+    {L" notifications", L" notificaciones"},
+    {L"Notification", L"Notificación"},
+    {L"New notification", L"Nueva notificación"},
+    {L"{0} more in the notification center", L"{0} más en el centro de notificaciones"},
+    {L"Muted", L"Silencio"},
+    {L"No access to notifications", L"Sin acceso a las notificaciones"},
+    {L"Windows does not let MacUI read them. Windows notifications work as before. The permission is in Settings > Privacy & security > Notifications.",
+     L"Windows no deja que MacUI las lea. Los avisos de Windows siguen como antes. El permiso está en Configuración > Privacidad y seguridad > Notificaciones."},
+    {L"Open Settings", L"Abrir Ajustes"},
+    {L"Close", L"Cerrar"},
+    {L"Notifications in the island", L"Notificaciones en la isla"},
+    {L"To show them here, MacUI will read the app, title and text of your Windows notifications. Nothing is stored or leaves the computer. You can change this in the mod settings.",
+     L"Para mostrarlas aquí, MacUI leerá la app, el título y el texto de tus notificaciones de Windows. No se guarda nada ni sale del equipo. Puedes cambiarlo en las opciones del mod."},
+    {L"Turn On", L"Activar"},
+    {L"Not Now", L"Ahora no"},
+    {L"The files were not moved to the Recycle Bin", L"Los archivos no fueron a la papelera"},
+    {L"Windows could not recover them later, so MacUI left them alone.", L"Windows no podría recuperarlos después, así que MacUI no los tocó."},
+    {L"Are you sure you want to restart your computer now?", L"¿Seguro que quieres reiniciar el equipo ahora?"},
+    {L"Open apps will be closed. Save your documents before continuing.", L"Las apps abiertas se cerrarán. Guarda tus documentos antes de continuar."},
+    {L"Restart", L"Reiniciar"},
+    {L"Are you sure you want to shut down your computer now?", L"¿Seguro que quieres apagar el equipo ahora?"},
+    {L"Shut Down", L"Apagar"},
+    {L"Are you sure you want to sign out?", L"¿Seguro que quieres cerrar la sesión?"},
+    {L"Sign Out", L"Cerrar sesión"},
+
+    // Iniciar e busca
+    {L"Run as Administrator", L"Ejecutar como administrador"},
+    {L"Keep in Start", L"Mantener en Inicio"},
+    {L"Move to Front", L"Mover al principio"},
+    {L"Uninstall…", L"Desinstalar…"},
+    {L"The file could not be opened.", L"No se pudo abrir el archivo."},
+    {L"Open With…", L"Abrir con…"},
+    {L"Copy as Path", L"Copiar como ruta"},
+    {L"Share…", L"Compartir…"},
+    {L"Compress to ZIP", L"Comprimir en ZIP"},
+    {L"Show in File Explorer", L"Mostrar en el Explorador"},
+    {L"Properties", L"Propiedades"},
+    {L"Remove from Recent", L"Quitar de recientes"},
+    {L"Lock", L"Bloquear"},
+    {L"Top Hit", L"Mejor resultado"},
+    {L"Apps & Settings", L"Apps y ajustes"},
+    {L"Files", L"Archivos"},
+    {L"Recent", L"Recientes"},
+    {L"Search apps, settings and files", L"Buscar apps, ajustes y archivos"},
+    {L"All Apps", L"Todas las apps"},
+    {L"Pinned", L"Fijadas"},
+    {L"Account Settings…", L"Ajustes de la cuenta…"},
+    {L"{0}{1} ago", L"Hace {0}{1}"},
+    {L"Now", L"Ahora"},
+    {L"Yesterday", L"Ayer"},
+    {L" days", L" días"},
+    {L"Conversion", L"Conversión"},
+    {L"Calculation", L"Cálculo"},
+    {L"Folder", L"Carpeta"},
+    {L"Search the web for “", L"Buscar “"},
+    {L"”", L"” en la Web"},
+
+    // Unidades que a busca converte (as que se escrevem com palavras)
+    {L"in", L"pulg"},
+    {L"ft", L"pies"},
+    {L"yd", L"yardas"},
+    {L"ft²", L"pies²"},
+    {L"kn", L"nudos"},
+    {L"days", L"días"},
+    {L"weeks", L"semanas"},
+
+    // Páginas das Configurações do Windows
+    {L"Network & Internet", L"Red e Internet"},
+    {L"Displays", L"Pantallas"},
+    {L"Night Light", L"Luz nocturna"},
+    {L"Notifications", L"Notificaciones"},
+    {L"Power & Battery", L"Energía y batería"},
+    {L"Storage", L"Almacenamiento"},
+    {L"Multitasking", L"Multitarea"},
+    {L"Clipboard", L"Portapapeles"},
+    {L"System Information", L"Información del sistema"},
+    {L"Background", L"Fondo"},
+    {L"Colors & Theme", L"Colores y tema"},
+    {L"Fonts", L"Fuentes"},
+    {L"Installed Apps", L"Aplicaciones instaladas"},
+    {L"Default Apps", L"Aplicaciones predeterminadas"},
+    {L"Startup Apps", L"Aplicaciones de inicio"},
+    {L"Accounts", L"Cuentas"},
+    {L"Sign-in Options", L"Opciones de inicio de sesión"},
+    {L"Date & Time", L"Fecha y hora"},
+    {L"Language & Region", L"Idioma y región"},
+    {L"Mouse", L"Ratón"},
+    {L"Touchpad", L"Panel táctil"},
+    {L"Keyboard", L"Teclado"},
+    {L"Printers", L"Impresoras"},
+    {L"Accessibility", L"Accesibilidad"},
+    {L"Privacy & Security", L"Privacidad y seguridad"},
+    {L"Windows Security", L"Seguridad de Windows"},
+    {L"Control Panel", L"Panel de control"},
+
+    // Explorador e prévia
+    {L"Search Results", L"Resultados de la búsqueda"},
+    {L" of ", L" de "},
+    {L" selected", L" seleccionado"},
+    {L" selected", L" seleccionados", L" selecionados"},
+    {L"No items", L"Ningún elemento"},
+    {L" item", L" elemento"},
+    {L" items", L" elementos"},
+    {L"Go to folder…", L"Ir a la carpeta…"},
+    {L"Name", L"Nombre"},
+    {L"Date Modified", L"Fecha de modificación"},
+    {L"Type", L"Tipo"},
+    {L"Size", L"Tamaño"},
+    {L"None", L"Ninguno"},
+    {L"Ascending", L"Ascendente"},
+    {L"Descending", L"Descendente"},
+    {L"Group By", L"Agrupar por"},
+    {L"New Folder\tCtrl+Shift+N", L"Nueva carpeta\tCtrl+Mayús+N"},
+    {L"New Tab\tCtrl+T", L"Nueva pestaña\tCtrl+T"},
+    {L"New Window\tCtrl+N", L"Nueva ventana\tCtrl+N"},
+    {L"Cut\tCtrl+X", L"Cortar\tCtrl+X"},
+    {L"Copy\tCtrl+C", L"Copiar\tCtrl+C"},
+    {L"Paste\tCtrl+V", L"Pegar\tCtrl+V"},
+    {L"Rename\tF2", L"Cambiar nombre\tF2"},
+    {L"Delete\tDel", L"Eliminar\tSupr"},
+    {L"Select All\tCtrl+A", L"Seleccionar todo\tCtrl+A"},
+    {L"Go to Folder…\tCtrl+L", L"Ir a la carpeta…\tCtrl+L"},
+    {L"Show Preview\tAlt+P", L"Mostrar vista previa\tAlt+P"},
+    {L"Show Hidden Items", L"Mostrar elementos ocultos"},
+    {L"Show Extensions", L"Mostrar extensiones"},
+    {L"Properties\tAlt+Enter", L"Propiedades\tAlt+Intro"},
+    {L"File Explorer Options…", L"Opciones del Explorador…"},
+    {L"Copy Path", L"Copiar ruta"},
+    {L"Back", L"Atrás"},
+    {L"Forward", L"Adelante"},
+    {L"Show the path", L"Mostrar la ruta"},
+    {L"Icons", L"Iconos"},
+    {L"List", L"Lista"},
+    {L"Columns", L"Columnas"},
+    {L"Gallery", L"Galería"},
+    {L"Sort and group", L"Ordenar y agrupar"},
+    {L"New folder", L"Nueva carpeta"},
+    {L"Share", L"Compartir"},
+    {L"More actions", L"Más acciones"},
+    {L"New tab", L"Nueva pestaña"},
+    {L"Locations", L"Ubicaciones"},
+    {L"Favorites", L"Favoritos"},
+    {L"Image too large to preview", L"Imagen demasiado grande para la vista previa"},
+    {L"PDF with no pages", L"PDF sin páginas"},
+    {L"This is not a text file", L"Este archivo no es de texto"},
+    {L"The file could not be read", L"No se pudo leer el archivo"},
+    {L"Only in the cloud: open it to download", L"Solo está en la nube: ábrelo para descargarlo"},
+    {L"File too large to preview", L"Archivo demasiado grande para la vista previa"},
+    {L"The preview could not be shown", L"No se pudo mostrar la vista previa"},
+    {L"Page ", L"Página "},
+    {L"Loading…", L"Cargando…"},
+};
+
+// Palavras que também acham cada página das Configurações na busca, sem acentos.
+static const Translation kSpanishSearch[] = {
+    {L"ms-settings:network-wifi", L"red inalambrica"},
+    {L"ms-settings:bluetooth", L"dispositivos auriculares emparejar"},
+    {L"ms-settings:network-status", L"red conexion"},
+    {L"ms-settings:network-vpn", L"red privada"},
+    {L"ms-settings:display", L"monitor resolucion escala brillo pantalla"},
+    {L"ms-settings:nightlight", L"noche color azul luz"},
+    {L"ms-settings:sound", L"audio volumen microfono altavoz salida entrada"},
+    {L"ms-settings:notifications", L"avisos no molestar concentracion"},
+    {L"ms-settings:powersleep", L"suspender reposo ahorro energia bateria"},
+    {L"ms-settings:storagesense", L"disco espacio limpieza"},
+    {L"ms-settings:multitasking", L"ventanas"},
+    {L"ms-settings:clipboard", L"copiar pegar historial"},
+    {L"ms-settings:about", L"acerca equipo ordenador version"},
+    {L"ms-settings:personalization-background", L"fondo de pantalla imagen escritorio"},
+    {L"ms-settings:personalization-colors", L"modo oscuro claro enfasis apariencia"},
+    {L"ms-settings:lockscreen", L"bloquear bloqueo"},
+    {L"ms-settings:fonts", L"letra tipografia"},
+    {L"ms-settings:appsfeatures", L"desinstalar quitar programas"},
+    {L"ms-settings:defaultapps", L"navegador abrir con predeterminadas"},
+    {L"ms-settings:startupapps", L"arranque inicio"},
+    {L"ms-settings:yourinfo", L"usuario perfil foto"},
+    {L"ms-settings:signinoptions", L"contrasena pin huella"},
+    {L"ms-settings:dateandtime", L"reloj hora zona horaria"},
+    {L"ms-settings:regionlanguage", L"teclado traducir"},
+    {L"ms-settings:mousetouchpad", L"raton puntero cursor desplazamiento"},
+    {L"ms-settings:devices-touchpad", L"gestos panel tactil"},
+    {L"ms-settings:typing", L"escritura"},
+    {L"ms-settings:printers", L"imprimir escaner"},
+    {L"ms-settings:easeofaccess", L"lupa narrador contraste"},
+    {L"ms-settings:privacy", L"camara ubicacion permisos"},
+    {L"ms-settings:windowsupdate", L"actualizacion actualizar"},
+    {L"windowsdefender:", L"antivirus cortafuegos virus proteccion"},
+    {L"shell:ControlPanelFolder", L"configuracion clasica"},
+};
+
+struct Language {
+    WORD id;  // PRIMARYLANGID: vale para todas as variantes do idioma
+    const Translation* texts;
+    size_t textCount;
+    const Translation* search;
+    size_t searchCount;
+};
+
+static const Language kLanguages[] = {
+    {LANG_SPANISH, kSpanish, std::size(kSpanish), kSpanishSearch, std::size(kSpanishSearch)},
+};
+
+// Idioma da interface: o do Windows quando o mod o tem, inglês nos demais.
+static const bool g_portuguese = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_PORTUGUESE;
+
+static const Language* FindLanguage() {
+    for (const Language& l : kLanguages)
+        if (l.id == PRIMARYLANGID(GetUserDefaultUILanguage()))
+            return &l;
+    return nullptr;
+}
+
+// Nulo em português e em inglês.
+static const Language* const g_language = FindLanguage();
+
+static PCWSTR Tr(PCWSTR pt, PCWSTR en) {
+    if (g_portuguese)
+        return pt;
+    if (!g_language)
+        return en;
+    PCWSTR found = en;
+    for (size_t i = 0; i < g_language->textCount; i++) {
+        const Translation& t = g_language->texts[i];
+        if (wcscmp(t.en, en))
+            continue;
+        if (!t.pt)
+            found = t.text;
+        else if (!wcscmp(t.pt, pt))
+            return t.text;
+    }
+    return found;
+}
+
+// As palavras a mais, no idioma da interface, que acham a página das Configurações `uri`.
+static PCWSTR SearchWords(PCWSTR uri) {
+    if (g_language)
+        for (size_t i = 0; i < g_language->searchCount; i++)
+            if (!wcscmp(g_language->search[i].en, uri))
+                return g_language->search[i].text;
+    return L"";
+}
+
+// `text` com `a` no lugar de {0} e `b` no de {1}.
+static std::wstring FillIn(PCWSTR text, const std::wstring& a, const std::wstring& b = L"") {
+    std::wstring out;
+    for (PCWSTR p = text; *p; p++) {
+        if (p[0] == L'{' && (p[1] == L'0' || p[1] == L'1') && p[2] == L'}') {
+            out += p[1] == L'0' ? a : b;
+            p += 2;
+        } else {
+            out += *p;
+        }
+    }
+    return out;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -2967,7 +3615,7 @@ static std::wstring DiskName() {
             swprintf_s(b, L"%.*f TB", fabs(gb / 1000 - round(gb / 1000)) < .06 ? 0 : 1, gb / 1000);
         else
             swprintf_s(b, L"%.0f GB", gb);
-        r = g_portuguese ? std::wstring(ssd ? L"SSD de " : L"Disco de ") + b : std::wstring(b) + (ssd ? L" SSD" : L" Hard Drive");
+        r = FillIn(ssd ? Tr(L"SSD de {0}", L"{0} SSD") : Tr(L"Disco de {0}", L"{0} Hard Drive"), b);
     }
     CloseHandle(h);
     return r;
@@ -4120,19 +4768,21 @@ static BarWin* BarOn(const Screen& s) {
 
 // Data por extenso, com a inicial maiúscula. Segue a região do Windows quando ela está no
 // idioma da interface: senão, os nomes dos meses sairiam em outro. Em inglês, há duas ordens:
-// o mês antes do dia (Estados Unidos) ou depois.
+// o mês antes do dia (Estados Unidos) ou depois. Nos outros idiomas, o formato da tabela
+// parte do `dayFirst`.
 static std::wstring DateText(const SYSTEMTIME& t, PCWSTR pt, PCWSTR monthFirst, PCWSTR dayFirst) {
     WCHAR region[LOCALE_NAME_MAX_LENGTH]{}, order[4]{}, b[80]{};
     GetUserDefaultLocaleName(region, LOCALE_NAME_MAX_LENGTH);
     PCWSTR locale = _wcsnicmp(region, Tr(L"pt", L"en"), 2) ? Tr(L"pt-BR", L"en-US") : LOCALE_NAME_USER_DEFAULT;
     GetLocaleInfoEx(locale, LOCALE_IDATE, order, 4);
-    GetDateFormatEx(locale, 0, &t, g_portuguese ? pt : order[0] == L'0' ? monthFirst : dayFirst, b, 80, nullptr);
+    PCWSTR format = g_portuguese || g_language ? Tr(pt, dayFirst) : order[0] == L'0' ? monthFirst : dayFirst;
+    GetDateFormatEx(locale, 0, &t, format, b, 80, nullptr);
     CharUpperBuffW(b, 1);
     return b;
 }
 
 // Inicial do dia da semana, a partir de domingo.
-static PCWSTR WeekdayLetter(int i) { return Tr(L"D\0S\0T\0Q\0Q\0S\0S", L"S\0M\0T\0W\0T\0F\0S") + i * 2; }
+static std::wstring WeekdayLetter(int i) { return std::wstring(1, Tr(L"DSTQQSS", L"SMTWTFS")[i]); }
 
 // O primeiro dia da semana escolhido na região do Windows, contado a partir do domingo.
 static int FirstWeekday() {
@@ -4736,7 +5386,7 @@ static Menu BuildMenu(int id) {
                     Key(Tr(L"Tela Cheia", L"Full Screen"), L"F11", {VK_F11})};
         case B_GO:
             return {Go(Tr(L"Início", L"Home"), L"shell:::{f874310e-b6b7-47dc-bc84-b9e6b38f5903}"), Go(Tr(L"Área de Trabalho", L"Desktop"), L"shell:Desktop"),
-                    Go(Tr(L"Documentos", L"Documents"), L"shell:Personal"), Go(L"Downloads", L"shell:Downloads"), Go(Tr(L"Imagens", L"Pictures"), L"shell:My Pictures"),
+                    Go(Tr(L"Documentos", L"Documents"), L"shell:Personal"), Go(Tr(L"Downloads", L"Downloads"), L"shell:Downloads"), Go(Tr(L"Imagens", L"Pictures"), L"shell:My Pictures"),
                     Go(Tr(L"Músicas", L"Music"), L"shell:My Music"), Go(Tr(L"Vídeos", L"Videos"), L"shell:My Video"), sep,
                     Go(Tr(L"Este Computador", L"This PC"), L"shell:MyComputerFolder"), Go(Tr(L"Rede", L"Network"), L"shell:NetworkPlacesFolder"),
                     Go(Tr(L"Aplicativos", L"Applications"), L"shell:AppsFolder"), Go(Tr(L"Lixeira", L"Recycle Bin"), L"shell:RecycleBinFolder")};
@@ -6067,8 +6717,8 @@ static void PeekPaint() {
             }
         }
         if (g_peek.more > 0) {
-            const std::wstring t = Tr(L"Mais ", L"") + std::to_wstring(g_peek.more) +
-                                   Tr(L" no menu do ícone (botão direito)", L" more in the icon menu (right-click)");
+            const std::wstring t = FillIn(Tr(L"Mais {0} no menu do ícone (botão direito)", L"{0} more in the icon menu (right-click)"),
+                                          std::to_wstring(g_peek.more));
             c.Center(t, {0, g_peek.h - kPeekEdge - kPeekMore, g_peek.w, g_peek.h - kPeekEdge}, 12, T.dim);
         }
     }, D.at.scale);
@@ -10721,7 +11371,7 @@ static void PaintSound(Canvas& c) {
     if (!Y.apps.empty()) {
         if (Y.outs.empty())
             y += 36;  // a linha do aviso de que não há saída
-        c.Text(L"Apps", {16, y + 1, 200, y + 21}, 11.5f, T.dim, 600);
+        c.Text(Tr(L"Apps", L"Apps"), {16, y + 1, 200, y + 21}, 11.5f, T.dim, 600);
         PaintAudioApps(c, y + 23);
     }
     PageLink(c, Tr(L"Ajustes de Som…", L"Sound Settings…"), L"ms-settings:sound");
@@ -10739,7 +11389,7 @@ static void PaintBattery(Canvas& c) {
     c.Text(std::wstring(Tr(L"Fonte de alimentação: ", L"Power source: ")) + (B.charging ? Tr(L"Adaptador", L"Power Adapter") : Tr(L"Bateria", L"Battery")), {16, 86, Q.p.w - 12, 108}, 13, T.text);
     std::wstring t = B.charging ? (B.battery >= 99 ? Tr(L"Totalmente carregada", L"Fully charged") : ps.BatteryFlag & 8 ? Tr(L"Carregando", L"Charging") : Tr(L"Conectada, sem carregar", L"Plugged in, not charging")) : Tr(L"Calculando o tempo restante…", L"Calculating time remaining…");
     if (!B.charging && ps.BatteryLifeTime != (DWORD)-1)
-        t = Tr(L"Restam ", L"") + std::to_wstring(ps.BatteryLifeTime / 3600) + L" h " + std::to_wstring(ps.BatteryLifeTime / 60 % 60) + Tr(L" min", L" min remaining");
+        t = FillIn(Tr(L"Restam {0} h {1} min", L"{0} h {1} min remaining"), std::to_wstring(ps.BatteryLifeTime / 3600), std::to_wstring(ps.BatteryLifeTime / 60 % 60));
     c.Text(t, {16, 107, Q.p.w - 12, 128}, 12, T.dim);
     PageLink(c, Tr(L"Ajustes de Bateria…", L"Battery Settings…"), L"ms-settings:batterysaver");
 }
@@ -11220,7 +11870,7 @@ static void DrawNotes(Canvas& c, const IslandEvent& e, D2D1_SIZE_F size) {
     }
     if (int more = NoteMore(e.cards, rows)) {
         Rect r{16, y, W - 16, y + 22};
-        std::wstring s = std::wstring(Tr(L"Mais ", L"")) + std::to_wstring(more) + Tr(L" na central de notificações", L" more in the notification center");
+        std::wstring s = FillIn(Tr(L"Mais {0} na central de notificações", L"{0} more in the notification center"), std::to_wstring(more));
         c.Center(s, r, 12, C(AccentLink(), I.hot == (int)I.regs.size() ? 1.f : .85f), 600);
         I.regs.push_back({r, [] { NoteCenter(); }, {}, {}});
     }
@@ -13003,7 +13653,7 @@ static void LoadRecent() {
             if (at == INVALID_FILE_ATTRIBUTES || at & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_HIDDEN))
                 continue;
             ULONGLONG min = (now - links[i].first) / 600000000ull;
-            auto ago = [](ULONGLONG v, PCWSTR unit) { return Tr(L"Há ", L"") + std::to_wstring(v) + unit + Tr(L"", L" ago"); };
+            auto ago = [](ULONGLONG v, PCWSTR unit) { return FillIn(Tr(L"Há {0}{1}", L"{0}{1} ago"), std::to_wstring(v), unit); };
             std::wstring when = min < 2 ? Tr(L"Agora", L"Now") : min < 60 ? ago(min, L" min") : min < 1440 ? ago(min / 60, L" h") : min < 2880 ? Tr(L"Ontem", L"Yesterday") : ago(min / 1440, Tr(L" dias", L" days"));
             out->push_back({PathFindFileNameW(path), path, when, LoadIconImage(path, 64, true), links[i].second});
         }
@@ -13059,8 +13709,8 @@ static const struct {
     {Tr(L"Opções de Entrada", L"Sign-in Options"), L"ms-settings:signinoptions", L"\uE8D7", L"senha pin windows hello password"},
     {Tr(L"Data e Hora", L"Date & Time"), L"ms-settings:dateandtime", L"\uE787", L"relogio fuso clock time zone"},
     {Tr(L"Idioma e Região", L"Language & Region"), L"ms-settings:regionlanguage", L"\uE775", L"teclado traduzir keyboard translate"},
-    {L"Mouse", L"ms-settings:mousetouchpad", L"\uE962", L"ponteiro cursor rolagem pointer scroll"},
-    {L"Touchpad", L"ms-settings:devices-touchpad", L"\uEFA5", L"gestos trackpad gestures"},
+    {Tr(L"Mouse", L"Mouse"), L"ms-settings:mousetouchpad", L"\uE962", L"ponteiro cursor rolagem pointer scroll"},
+    {Tr(L"Touchpad", L"Touchpad"), L"ms-settings:devices-touchpad", L"\uEFA5", L"gestos trackpad gestures"},
     {Tr(L"Teclado", L"Keyboard"), L"ms-settings:typing", L"\uE765", L"digitacao typing"},
     {Tr(L"Impressoras", L"Printers"), L"ms-settings:printers", L"\uE749", L"imprimir scanner print"},
     {Tr(L"Acessibilidade", L"Accessibility"), L"ms-settings:easeofaccess", L"\uE776", L"lupa narrador contraste magnifier narrator contrast"},
@@ -13387,38 +14037,38 @@ static const Unit* FindUnit(const std::wstring& word) {
         {1, .01, 0, L"cm", L"cm", L"cm|centimetro|centimetros|centimeter|centimeters|centimetre|centimetres"},
         {1, 1, 0, L"m", L"m", L"m|metro|metros|meter|meters|metre|metres"},
         {1, 1000, 0, L"km", L"km", L"km|quilometro|quilometros|kilometro|kilometros|kilometer|kilometers|kilometre|kilometres"},
-        {1, .0254, 0, L"pol", L"in", L"in|pol|polegada|polegadas|inch|inches|\""},
-        {1, .3048, 0, L"pés", L"ft", L"ft|pe|pes|foot|feet"},
-        {1, .9144, 0, L"jardas", L"yd", L"yd|jarda|jardas|yard|yards"},
-        {1, 1609.344, 0, L"mi", L"mi", L"mi|milha|milhas|mile|miles"},
+        {1, .0254, 0, L"pol", L"in", L"in|pol|polegada|polegadas|inch|inches|\"|pulg|pulgada|pulgadas"},
+        {1, .3048, 0, L"pés", L"ft", L"ft|pe|pes|foot|feet|pie|pies"},
+        {1, .9144, 0, L"jardas", L"yd", L"yd|jarda|jardas|yard|yards|yarda|yardas"},
+        {1, 1609.344, 0, L"mi", L"mi", L"mi|milha|milhas|mile|miles|milla|millas"},
         // massa, em gramas
         {2, .001, 0, L"mg", L"mg", L"mg|miligrama|miligramas|milligram|milligrams"},
-        {2, 1, 0, L"g", L"g", L"g|grama|gramas|gram|grams"},
-        {2, 1000, 0, L"kg", L"kg", L"kg|quilo|quilos|kilo|kilos|quilograma|quilogramas|kilogram|kilograms"},
+        {2, 1, 0, L"g", L"g", L"g|grama|gramas|gram|grams|gramo|gramos"},
+        {2, 1000, 0, L"kg", L"kg", L"kg|quilo|quilos|kilo|kilos|quilograma|quilogramas|kilogram|kilograms|kilogramo|kilogramos"},
         {2, 1e6, 0, L"t", L"t", L"t|tonelada|toneladas|ton|tons|tonne|tonnes"},
-        {2, 28.349523125, 0, L"oz", L"oz", L"oz|onca|oncas|ounce|ounces"},
+        {2, 28.349523125, 0, L"oz", L"oz", L"oz|onca|oncas|ounce|ounces|onza|onzas"},
         {2, 453.59237, 0, L"lb", L"lb", L"lb|lbs|libra|libras|pound|pounds"},
         // temperatura, em kelvin
-        {3, 1, 273.15, L"°C", L"°C", L"c|°c|ºc|celsius|graus celsius|graus c"},
-        {3, kF, 459.67, L"°F", L"°F", L"f|°f|ºf|fahrenheit|graus fahrenheit|graus f"},
+        {3, 1, 273.15, L"°C", L"°C", L"c|°c|ºc|celsius|graus celsius|graus c|grados celsius|grados c|grados centigrados|centigrados"},
+        {3, kF, 459.67, L"°F", L"°F", L"f|°f|ºf|fahrenheit|graus fahrenheit|graus f|grados fahrenheit|grados f"},
         {3, 1, 0, L"K", L"K", L"k|kelvin"},
         // volume, em litros
         {4, .001, 0, L"ml", L"ml", L"ml|mililitro|mililitros|milliliter|milliliters|millilitre|millilitres"},
         {4, 1, 0, L"L", L"L", L"l|litro|litros|liter|liters|litre|litres"},
         {4, 1000, 0, L"m³", L"m³", L"m3|m³|metro cubico|metros cubicos|cubic meter|cubic meters"},
-        {4, 3.785411784, 0, L"gal", L"gal", L"gal|galao|galoes|gallon|gallons"},
+        {4, 3.785411784, 0, L"gal", L"gal", L"gal|galao|galoes|gallon|gallons|galon|galones"},
         {4, .0295735295625, 0, L"fl oz", L"fl oz", L"fl oz|floz"},
         // área, em metros quadrados
-        {5, 1, 0, L"m²", L"m²", L"m2|m²|metro quadrado|metros quadrados|square meter|square meters"},
-        {5, 1e6, 0, L"km²", L"km²", L"km2|km²|quilometro quadrado|quilometros quadrados|square kilometer|square kilometers"},
-        {5, 1e4, 0, L"ha", L"ha", L"ha|hectare|hectares"},
-        {5, .09290304, 0, L"pés²", L"ft²", L"ft2|ft²|pe quadrado|pes quadrados|square foot|square feet"},
+        {5, 1, 0, L"m²", L"m²", L"m2|m²|metro quadrado|metros quadrados|square meter|square meters|metro cuadrado|metros cuadrados"},
+        {5, 1e6, 0, L"km²", L"km²", L"km2|km²|quilometro quadrado|quilometros quadrados|square kilometer|square kilometers|kilometro cuadrado|kilometros cuadrados"},
+        {5, 1e4, 0, L"ha", L"ha", L"ha|hectare|hectares|hectarea|hectareas"},
+        {5, .09290304, 0, L"pés²", L"ft²", L"ft2|ft²|pe quadrado|pes quadrados|square foot|square feet|pie cuadrado|pies cuadrados"},
         {5, 4046.8564224, 0, L"acres", L"acres", L"acre|acres"},
         // velocidade, em metros por segundo
-        {6, 1 / 3.6, 0, L"km/h", L"km/h", L"km/h|kmh|kph|quilometros por hora|kilometers per hour"},
-        {6, .44704, 0, L"mph", L"mph", L"mph|mi/h|milhas por hora|miles per hour"},
+        {6, 1 / 3.6, 0, L"km/h", L"km/h", L"km/h|kmh|kph|quilometros por hora|kilometers per hour|kilometros por hora"},
+        {6, .44704, 0, L"mph", L"mph", L"mph|mi/h|milhas por hora|miles per hour|millas por hora"},
         {6, 1, 0, L"m/s", L"m/s", L"m/s|metros por segundo|meters per second"},
-        {6, 1852 / 3600.0, 0, L"nós", L"kn", L"kn|kt|nos|knot|knots"},
+        {6, 1852 / 3600.0, 0, L"nós", L"kn", L"kn|kt|nos|knot|knots|nudo|nudos"},
         // tempo, em segundos
         {7, 1, 0, L"s", L"s", L"s|seg|segundo|segundos|sec|secs|second|seconds"},
         {7, 60, 0, L"min", L"min", L"min|mins|minuto|minutos|minute|minutes"},
@@ -13449,7 +14099,7 @@ struct Answer {
 
 // "10 km em milhas", "5 kg in lb", "100 f -> c". `q` sem acentos e em minúsculas.
 static bool Convert(const std::wstring& q, const NumberFormat& f, Answer& a) {
-    for (std::wstring_view sep : {L" em ", L" in ", L" to ", L" para ", L" pra ", L"->", L"=", L"→"})
+    for (std::wstring_view sep : {L" em ", L" in ", L" to ", L" para ", L" pra ", L" en ", L" a ", L"->", L"=", L"→"})
         for (size_t at = q.find(sep); at != q.npos; at = q.find(sep, at + 1)) {
             const Unit* to = FindUnit(Trim(q.substr(at + sep.size())));
             if (!to)
@@ -13578,7 +14228,7 @@ static void Search() {
     }
     for (auto& p : kPages) {
         int level = Match(Fold(p.name), p.name, q);
-        if (!level && q.size() > 2 && (L" " + std::wstring(p.words)).find(L" " + q) != std::wstring::npos)
+        if (!level && q.size() > 2 && (L" " + std::wstring(p.words) + L" " + SearchWords(p.uri)).find(L" " + q) != std::wstring::npos)
             level = 2;
         levels.push_back(level);
         page(p, level);
@@ -17824,7 +18474,7 @@ static void ReadFinder(Finder& f) {
         fv->ItemCount(SVGIO_SELECTION, &sel);
         fv->GetViewModeAndIconSize(&mode, &size);
         selection = sel > 0;
-        info = sel ? std::to_wstring(sel) + Tr(L" de ", L" of ") + std::to_wstring(n) + (n == 1 ? Tr(L" selecionado", L" selected") : Tr(L" selecionados", L" selected")) : n == 0 ? Tr(L"Nenhum item", L"No items") : std::to_wstring(n) + (n == 1 ? L" item" : Tr(L" itens", L" items"));
+        info = sel ? std::to_wstring(sel) + Tr(L" de ", L" of ") + std::to_wstring(n) + (n == 1 ? Tr(L" selecionado", L" selected") : Tr(L" selecionados", L" selected")) : n == 0 ? Tr(L"Nenhum item", L"No items") : std::to_wstring(n) + (n == 1 ? Tr(L" item", L" item") : Tr(L" itens", L" items"));
         view = mode == FVM_DETAILS ? FA_LIST : mode == FVM_LIST || mode == FVM_SMALLICON ? FA_COLUMNS : mode == FVM_ICON && size > 160 ? FA_GALLERY : mode == FVM_ICON || mode == FVM_TILE ? FA_ICONS : 0;
     }
     if (title.empty()) {

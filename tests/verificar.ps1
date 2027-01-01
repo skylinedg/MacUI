@@ -1,4 +1,4 @@
-﻿# Confere o MacUI antes de publicar: partes, versões, hash e compilação.
+﻿# Confere o MacUI antes de publicar: partes, versões, hash, traduções e compilação.
 #
 #   powershell -ExecutionPolicy Bypass -File tests\verificar.ps1
 #
@@ -57,7 +57,7 @@ foreach ($name in 'ModId', 'ModVersion', 'ModHash') {
         }, $true)
     . ([scriptblock]::Create($node.Extent.Text))
 }
-$Portuguese = $true
+$Language = 'pt'
 $Editor = @{ Since = $null }
 function Set-Step { }
 
@@ -133,6 +133,116 @@ if (& git -C $root tag -l $tag) {
     $hash = Get-Sha256 ($utf8.GetBytes($source.Replace("`r`n", "`n")))
     Confirm-That ($meta.version -eq $ModVersion) 'código e instalador na mesma versão'
     Confirm-That ($hash -eq $ModHash) 'hash do instalador confere com o código' "Use em `$ModHash: $hash"
+}
+
+Write-Host 'Idiomas'
+# O português e o inglês vão em cada texto; cada outro idioma tem de traduzir tudo: a tabela do
+# mod (src\025_idiomas.cpp), as opções no Windhawk e as mensagens do instalador.
+$known = @{ LANG_SPANISH = @{ Options = 'es-ES'; Installer = 'es' } }
+
+# As chamadas cujo texto não está na própria linha: cada uma é conferida de outro jeito abaixo.
+$indirect = 'Tr(pt, dayFirst)', 'Tr(from->pt, from->en)', 'Tr(to->pt, to->en)', 'Tr(PCWSTR pt, PCWSTR en)'
+$literal = 'L"(?:[^"\\\n]|\\.)*"'
+$literals = "(?:$literal\s*)+"
+function Join-Literals($text) { -join ([regex]::Matches($text, $literal) | ForEach-Object { $_.Value.Substring(2, $_.Value.Length - 3) }) }
+$unix = $source.Replace("`r`n", "`n")
+# Sem os comentários, sem confundir o // de um endereço dentro de um texto.
+$code = [regex]::Replace($unix, '(?<keep>L?"(?:[^"\\\n]|\\.)*"|L?''(?:[^''\\\n]|\\.)+'')|//[^\n]*', '${keep}')
+
+$pairs = New-Object Collections.ArrayList
+$unknown = @()
+$pattern = [regex]"\GTr\(\s*($literals),\s*($literals)\)"
+foreach ($call in [regex]::Matches($code, '\bTr\(')) {
+    $m = $pattern.Match($code, $call.Index)
+    if ($m.Success) { [void]$pairs.Add(@{ Pt = (Join-Literals $m.Groups[1].Value); En = (Join-Literals $m.Groups[2].Value) }) }
+    else {
+        $rest = $code.Substring($call.Index, [Math]::Min(60, $code.Length - $call.Index))
+        if (!@($indirect | Where-Object { $rest.StartsWith($_) }).Count) { $unknown += $rest.Split("`n")[0] }
+    }
+}
+Confirm-That (!$unknown.Count) 'todo Tr leva os dois textos escritos nele' ($unknown -join '; ')
+# Datas: o formato dos outros idiomas parte do último. Unidades: só as que são palavras.
+foreach ($m in [regex]::Matches($code, "DateText\([^;]*?, ($literals), ($literals), ($literals)\)")) {
+    [void]$pairs.Add(@{ Pt = (Join-Literals $m.Groups[1].Value); En = (Join-Literals $m.Groups[3].Value) })
+}
+foreach ($m in [regex]::Matches($code, "(?m)^\s*\{\d, [^{}\n]*?, ($literal), ($literal), L`"[^`"\n]*\|")) {
+    $pt = Join-Literals $m.Groups[1].Value
+    $en = Join-Literals $m.Groups[2].Value
+    if ($pt -cne $en) { [void]$pairs.Add(@{ Pt = $pt; En = $en }) }
+}
+
+# O que uma tradução não pode perder: {0}, tabulações e espaços nas pontas.
+function Get-Markers($text) { ([regex]::Matches($text, '\{\d\}|\\t|^ +| +$') | ForEach-Object Value | Sort-Object) -join ',' }
+
+$languages = [regex]::Matches($code, '\{(LANG_\w+), (k\w+), std::size\(k\w+\),')
+Confirm-That ($languages.Count) 'há pelo menos um idioma além do português e do inglês'
+foreach ($language in $languages) {
+    $id = $language.Groups[1].Value
+    $info = $known[$id]
+    if (!$info) { Confirm-That $false "$id conhecido pela verificação" 'Acrescente-o em $known, no verificar.ps1.'; continue }
+    $name = $info.Installer
+    $culture = $info.Options
+
+    $body = [regex]::Match($code, "(?s)static const Translation $($language.Groups[2].Value)\[\] = \{(.*?)\n\};").Groups[1].Value
+    $table = New-Object Collections.Hashtable # distingue maiúsculas
+    foreach ($m in [regex]::Matches($body, "\{\s*($literal),\s*($literals)(?:,\s*($literal)\s*)?\}")) {
+        $en = Join-Literals $m.Groups[1].Value
+        $pt = if ($m.Groups[3].Success) { Join-Literals $m.Groups[3].Value }
+        $table["$en`t|$pt"] = Join-Literals $m.Groups[2].Value
+    }
+    $used = New-Object Collections.Hashtable
+    $missing = @()
+    $broken = @()
+    foreach ($pair in $pairs) {
+        $key = "$($pair.En)`t|$($pair.Pt)"
+        if (!$table.ContainsKey($key)) { $key = "$($pair.En)`t|" }
+        if (!$table.ContainsKey($key)) { $missing += "`"$($pair.En)`""; continue }
+        $used[$key] = $true
+        # Um {0} na frente pode mudar de lugar conforme o idioma; os demais sinais, não.
+        if ((Get-Markers $pair.En) -cne (Get-Markers $table[$key])) { $broken += "`"$($pair.En)`"" }
+    }
+    $missing = @($missing | Sort-Object -Unique)
+    Confirm-That (!$missing.Count) "$name`: os textos do mod têm tradução ($($pairs.Count) usos)" ($missing -join ', ')
+    $extra = @($table.Keys | Where-Object { !$used[$_] } | ForEach-Object { "`"$(($_ -split "`t")[0])`"" })
+    Confirm-That (!$extra.Count) "$name`: nenhuma tradução sobrando" ($extra -join ', ')
+    Confirm-That (!$broken.Count) "$name`: {0}, tabulações e espaços das pontas mantidos" ($broken -join ', ')
+
+    $block = [regex]::Match($unix, '(?s)==WindhawkModSettings==\n/\*\n(.*?)\*/').Groups[1].Value
+    $untranslated = @()
+    foreach ($setting in [regex]::Split($block, '(?m)^(?=- )') | Where-Object { $_.Trim() }) {
+        $key = [regex]::Match($setting, '^- (\w+):').Groups[1].Value
+        foreach ($field in [regex]::Matches($setting, '(?m)^  \$(\w+):pt-BR:')) {
+            $kind = $field.Groups[1].Value
+            if ($setting -notmatch "(?m)^  \`$${kind}:${culture}:") { $untranslated += "$key (`$$kind)" }
+        }
+        # As listas de escolhas têm de ter as mesmas chaves.
+        $lists = @{}
+        foreach ($m in [regex]::Matches($setting, '(?m)^  \$options(:[\w-]+)?:\n((?:  - .*\n?)+)')) {
+            $lists[$m.Groups[1].Value] = ([regex]::Matches($m.Groups[2].Value, '(?m)^  - ([^:]+):') | ForEach-Object { $_.Groups[1].Value }) -join ','
+        }
+        if ($lists.Count -and $lists[":$culture"] -cne $lists['']) { $untranslated += "$key (escolhas)" }
+    }
+    Confirm-That (!$untranslated.Count) "$name`: opções do mod no Windhawk traduzidas" ($untranslated -join ', ')
+    Confirm-That ($unix -match "(?m)^// @description:$culture ") "$name`: descrição do mod traduzida"
+
+    # Instalador: todo T tem o seu par na tabela, e o que muda entra por {0}, com o -f.
+    $node = $script.Find({
+            $args[0] -is [Management.Automation.Language.AssignmentStatementAst] -and $args[0].Left.Extent.Text -eq '$Translations'
+        }, $true)
+    . ([scriptblock]::Create($node.Extent.Text))
+    $texts = $Translations[$name]
+    $calls = @($script.FindAll({ $args[0] -is [Management.Automation.Language.CommandAst] -and $args[0].GetCommandName() -ceq 'T' }, $true))
+    $missing = @()
+    $english = @{}
+    foreach ($call in $calls) {
+        $en = $call.CommandElements[2]
+        if ($en -isnot [Management.Automation.Language.StringConstantExpressionAst]) { $missing += $en.Extent.Text; continue }
+        $english[$en.Value] = $true
+        if (!$texts.ContainsKey($en.Value) -or (Get-Markers $en.Value) -cne (Get-Markers $texts[$en.Value])) { $missing += "`"$($en.Value)`"" }
+    }
+    Confirm-That (!$missing.Count) "$name`: as $($calls.Count) mensagens do instalador têm tradução" (@($missing | Sort-Object -Unique) -join ', ')
+    $extra = @($texts.Keys | Where-Object { !$english[$_] })
+    Confirm-That (!$extra.Count) "$name`: nenhuma mensagem sobrando no instalador" ($extra -join ', ')
 }
 
 Write-Host 'Opções'

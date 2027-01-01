@@ -292,7 +292,7 @@ static std::wstring DiskName() {
             swprintf_s(b, L"%.*f TB", fabs(gb / 1000 - round(gb / 1000)) < .06 ? 0 : 1, gb / 1000);
         else
             swprintf_s(b, L"%.0f GB", gb);
-        r = g_portuguese ? std::wstring(ssd ? L"SSD de " : L"Disco de ") + b : std::wstring(b) + (ssd ? L" SSD" : L" Hard Drive");
+        r = FillIn(ssd ? Tr(L"SSD de {0}", L"{0} SSD") : Tr(L"Disco de {0}", L"{0} Hard Drive"), b);
     }
     CloseHandle(h);
     return r;

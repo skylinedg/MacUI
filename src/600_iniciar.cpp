@@ -329,7 +329,7 @@ static void LoadRecent() {
             if (at == INVALID_FILE_ATTRIBUTES || at & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_HIDDEN))
                 continue;
             ULONGLONG min = (now - links[i].first) / 600000000ull;
-            auto ago = [](ULONGLONG v, PCWSTR unit) { return Tr(L"Há ", L"") + std::to_wstring(v) + unit + Tr(L"", L" ago"); };
+            auto ago = [](ULONGLONG v, PCWSTR unit) { return FillIn(Tr(L"Há {0}{1}", L"{0}{1} ago"), std::to_wstring(v), unit); };
             std::wstring when = min < 2 ? Tr(L"Agora", L"Now") : min < 60 ? ago(min, L" min") : min < 1440 ? ago(min / 60, L" h") : min < 2880 ? Tr(L"Ontem", L"Yesterday") : ago(min / 1440, Tr(L" dias", L" days"));
             out->push_back({PathFindFileNameW(path), path, when, LoadIconImage(path, 64, true), links[i].second});
         }

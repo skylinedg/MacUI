@@ -59,19 +59,21 @@ static BarWin* BarOn(const Screen& s) {
 
 // Data por extenso, com a inicial maiúscula. Segue a região do Windows quando ela está no
 // idioma da interface: senão, os nomes dos meses sairiam em outro. Em inglês, há duas ordens:
-// o mês antes do dia (Estados Unidos) ou depois.
+// o mês antes do dia (Estados Unidos) ou depois. Nos outros idiomas, o formato da tabela
+// parte do `dayFirst`.
 static std::wstring DateText(const SYSTEMTIME& t, PCWSTR pt, PCWSTR monthFirst, PCWSTR dayFirst) {
     WCHAR region[LOCALE_NAME_MAX_LENGTH]{}, order[4]{}, b[80]{};
     GetUserDefaultLocaleName(region, LOCALE_NAME_MAX_LENGTH);
     PCWSTR locale = _wcsnicmp(region, Tr(L"pt", L"en"), 2) ? Tr(L"pt-BR", L"en-US") : LOCALE_NAME_USER_DEFAULT;
     GetLocaleInfoEx(locale, LOCALE_IDATE, order, 4);
-    GetDateFormatEx(locale, 0, &t, g_portuguese ? pt : order[0] == L'0' ? monthFirst : dayFirst, b, 80, nullptr);
+    PCWSTR format = g_portuguese || g_language ? Tr(pt, dayFirst) : order[0] == L'0' ? monthFirst : dayFirst;
+    GetDateFormatEx(locale, 0, &t, format, b, 80, nullptr);
     CharUpperBuffW(b, 1);
     return b;
 }
 
 // Inicial do dia da semana, a partir de domingo.
-static PCWSTR WeekdayLetter(int i) { return Tr(L"D\0S\0T\0Q\0Q\0S\0S", L"S\0M\0T\0W\0T\0F\0S") + i * 2; }
+static std::wstring WeekdayLetter(int i) { return std::wstring(1, Tr(L"DSTQQSS", L"SMTWTFS")[i]); }
 
 // O primeiro dia da semana escolhido na região do Windows, contado a partir do domingo.
 static int FirstWeekday() {
@@ -675,7 +677,7 @@ static Menu BuildMenu(int id) {
                     Key(Tr(L"Tela Cheia", L"Full Screen"), L"F11", {VK_F11})};
         case B_GO:
             return {Go(Tr(L"Início", L"Home"), L"shell:::{f874310e-b6b7-47dc-bc84-b9e6b38f5903}"), Go(Tr(L"Área de Trabalho", L"Desktop"), L"shell:Desktop"),
-                    Go(Tr(L"Documentos", L"Documents"), L"shell:Personal"), Go(L"Downloads", L"shell:Downloads"), Go(Tr(L"Imagens", L"Pictures"), L"shell:My Pictures"),
+                    Go(Tr(L"Documentos", L"Documents"), L"shell:Personal"), Go(Tr(L"Downloads", L"Downloads"), L"shell:Downloads"), Go(Tr(L"Imagens", L"Pictures"), L"shell:My Pictures"),
                     Go(Tr(L"Músicas", L"Music"), L"shell:My Music"), Go(Tr(L"Vídeos", L"Videos"), L"shell:My Video"), sep,
                     Go(Tr(L"Este Computador", L"This PC"), L"shell:MyComputerFolder"), Go(Tr(L"Rede", L"Network"), L"shell:NetworkPlacesFolder"),
                     Go(Tr(L"Aplicativos", L"Applications"), L"shell:AppsFolder"), Go(Tr(L"Lixeira", L"Recycle Bin"), L"shell:RecycleBinFolder")};
