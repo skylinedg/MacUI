@@ -29,11 +29,14 @@ struct Sistema {
     std::wstring recentes;  // pasta usada no lugar de Itens Recentes
     HWND emFoco = nullptr;
     HWND deOutro = nullptr;  // esta janela passa por ser de outro processo
+    std::set<HWND> deOutros;  // e estas também
     POINT mouse{};
     std::set<int> teclas;  // as que estão pressionadas
     int barrasRegistradas = 0, barrasRemovidas = 0, entradas = 0;
     std::vector<std::wstring> efeitos;  // o que o mod tentou fazer no computador
     std::wstring parametros;  // os do último programa que o mod mandou abrir
+    std::set<HWND> semMiniatura;        // o Windows não dá miniatura destas janelas
+    std::map<HWND, SIZE> tamanhoFonte;  // o tamanho que a miniatura diz ter; sem isto, o da janela
 };
 
 inline Sistema& S() {
@@ -65,6 +68,59 @@ inline bool Portugues() {
 }
 
 inline PCWSTR Regiao() { return !S().regiao.empty() ? S().regiao.c_str() : Portugues() ? L"pt-BR" : L"en-US"; }
+
+// Miniaturas pedidas ao Windows: anotadas para o teste conferir e desenhar. Cada uma tem de
+// ser desfeita.
+struct Miniatura {
+    HWND destino, origem;
+    RECT onde{};
+    bool visivel = false;
+};
+inline std::map<HTHUMBNAIL, Miniatura>& Miniaturas() {
+    static std::map<HTHUMBNAIL, Miniatura> m;
+    return m;
+}
+inline HRESULT WINAPI DwmRegisterThumbnail_(HWND destino, HWND origem, PHTHUMBNAIL t) {
+    static uintptr_t n = 0;
+    *t = nullptr;
+    if (!IsWindow(destino) || !IsWindow(origem) || S().semMiniatura.contains(origem))
+        return E_INVALIDARG;
+    *t = (HTHUMBNAIL)(++n);
+    Miniaturas()[*t] = {destino, origem};
+    return S_OK;
+}
+inline HRESULT WINAPI DwmQueryThumbnailSourceSize_(HTHUMBNAIL t, PSIZE s) {
+    auto i = Miniaturas().find(t);
+    if (i == Miniaturas().end())
+        return E_INVALIDARG;
+    if (auto fixo = S().tamanhoFonte.find(i->second.origem); fixo != S().tamanhoFonte.end()) {
+        *s = fixo->second;
+        return S_OK;
+    }
+    // Como o Windows: uma janela minimizada mantém o tamanho que tinha.
+    WINDOWPLACEMENT w{sizeof w};
+    GetWindowPlacement(i->second.origem, &w);
+    *s = {w.rcNormalPosition.right - w.rcNormalPosition.left, w.rcNormalPosition.bottom - w.rcNormalPosition.top};
+    return S_OK;
+}
+inline HRESULT WINAPI DwmUpdateThumbnailProperties_(HTHUMBNAIL t, const DWM_THUMBNAIL_PROPERTIES* p) {
+    auto i = Miniaturas().find(t);
+    if (i == Miniaturas().end())
+        return E_INVALIDARG;
+    if (p->dwFlags & DWM_TNP_RECTDESTINATION)
+        i->second.onde = p->rcDestination;
+    if (p->dwFlags & DWM_TNP_VISIBLE)
+        i->second.visivel = p->fVisible;
+    return S_OK;
+}
+inline HRESULT WINAPI DwmUnregisterThumbnail_(HTHUMBNAIL t) { return Miniaturas().erase(t) ? S_OK : E_INVALIDARG; }
+
+// A distância de arraste é a padrão do Windows, qualquer que seja a da máquina.
+inline int WINAPI GetSystemMetricsForDpi_(int indice, UINT dpi) {
+    if (indice == SM_CXDRAG || indice == SM_CYDRAG)
+        return MulDiv(4, (int)dpi, 96);
+    return GetSystemMetricsForDpi(indice, dpi);
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 // Configurações e armazenamento do mod
@@ -391,7 +447,7 @@ inline UINT WINAPI GetDpiForSystem_() { return (UINT)(96 * S().escala + .5f); }
 inline UINT WINAPI GetDpiForWindow_(HWND) { return GetDpiForSystem_(); }
 inline DWORD WINAPI GetWindowThreadProcessId_(HWND h, DWORD* pid) {
     DWORD thread = GetWindowThreadProcessId(h, pid);
-    if (h && h == S().deOutro && pid)
+    if (h && (h == S().deOutro || S().deOutros.contains(h)) && pid)
         *pid = 4;
     return thread;
 }
@@ -407,6 +463,9 @@ inline BOOL WINAPI GetCursorPos_(POINT* p) {
     *p = S().mouse;
     return TRUE;
 }
+// Na área de trabalho isolada o mouse nunca está sobre a janela: o Windows avisaria na hora
+// que ele saiu, sem parar. Quem manda o aviso de saída é o teste.
+inline BOOL WINAPI TrackMouseEvent_(LPTRACKMOUSEEVENT) { return TRUE; }
 inline UINT WINAPI SendInput_(UINT n, LPINPUT, int) {
     S().entradas += (int)n;
     return n;
@@ -591,6 +650,7 @@ extern "C" BOOLEAN WINAPI GetUserNameExW_(int, LPWSTR b, PULONG n) {
 #define AttachThreadInput falso::AttachThreadInput_
 #define GetAsyncKeyState falso::GetAsyncKeyState_
 #define GetCursorPos falso::GetCursorPos_
+#define TrackMouseEvent falso::TrackMouseEvent_
 #define SendInput falso::SendInput_
 #define SetWindowsHookExW falso::SetWindowsHookExW_
 #define UnhookWindowsHookEx falso::UnhookWindowsHookEx_
@@ -628,3 +688,8 @@ extern "C" BOOLEAN WINAPI GetUserNameExW_(int, LPWSTR b, PULONG n) {
 #define SendMessageTimeoutW falso::SendMessageTimeoutW_
 #define OpenClipboard falso::OpenClipboard_
 #define D3D11CreateDevice falso::D3D11CreateDevice_
+#define DwmRegisterThumbnail falso::DwmRegisterThumbnail_
+#define DwmQueryThumbnailSourceSize falso::DwmQueryThumbnailSourceSize_
+#define DwmUpdateThumbnailProperties falso::DwmUpdateThumbnailProperties_
+#define DwmUnregisterThumbnail falso::DwmUnregisterThumbnail_
+#define GetSystemMetricsForDpi falso::GetSystemMetricsForDpi_

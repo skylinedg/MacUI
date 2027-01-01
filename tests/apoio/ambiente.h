@@ -42,6 +42,7 @@ struct Central {
     NoteList avisos;  // o que a leitura vai dizer
     std::vector<uint32_t> dispensados;
     std::atomic<int> leiturasAvisos, pedidosAcesso, vigiaAvisos;
+    std::atomic<int> comConteudo;  // leituras que pediram o texto ou o resumo dele
     std::atomic<bool> presente;  // há alguém olhando, sem Não Perturbe
     std::vector<TrashBin> lixeiras;  // as pastas vigiadas: nenhuma lixeira de verdade
     AppSources fontes;  // onde os avisos de instalação são esperados: pastas do teste
@@ -51,6 +52,10 @@ struct Central {
     std::atomic<int> leiturasApps, leiturasIcone;
     std::set<std::wstring> semResposta, semIcone;  // chaves: o ícone não chega, ou falha
     std::atomic<bool> soltar;                      // libera os que não respondiam
+    // Arquivos soltos no Dock: nada é aberto nem vai para a Lixeira de verdade.
+    std::map<std::wstring, std::set<std::wstring>> tipos;  // o que cada app da Loja abre
+    std::vector<std::pair<std::wstring, std::vector<std::wstring>>> abertos;  // app e arquivos
+    std::vector<std::vector<std::wstring>> reciclados;
 };
 
 inline Central& C() {
@@ -98,7 +103,7 @@ inline void SistemaFalso() {
     C().avisos = NoteList();
     C().avisos.access = NoteList::Allowed;
     C().dispensados.clear();
-    C().leiturasAvisos = C().pedidosAcesso = C().vigiaAvisos = 0;
+    C().leiturasAvisos = C().pedidosAcesso = C().vigiaAvisos = C().comConteudo = 0;
     C().presente = false;
     C().lixeiras.clear();
     C().fontes = {};
@@ -108,6 +113,9 @@ inline void SistemaFalso() {
     C().semResposta.clear();
     C().semIcone.clear();
     C().soltar = false;
+    C().tipos.clear();
+    C().abertos.clear();
+    C().reciclados.clear();
     g_calls = {{Ler<PART_WIFI>, Ler<PART_NETWORKS>, Ler<PART_BT>, Ler<PART_DEVICES>, Ler<PART_AIR>, Ler<PART_QUIET>, Ler<PART_BRIGHT>, Ler<PART_SOUND>,
                 Ler<PART_MEDIA>},
                [](bool on) { C().wifi = on; },
@@ -146,6 +154,7 @@ inline void SistemaFalso() {
                    std::lock_guard l(C().trava);
                    C().leiturasAvisos++;
                    C().pedidosAcesso += pedir;
+                   C().comConteudo += conteudo || marcas;
                    NoteList r;
                    r.access = C().avisos.access;
                    r.quiet = C().avisos.quiet;
@@ -200,7 +209,10 @@ inline void SistemaFalso() {
                        Sleep(10);
                    Demorar(C().atrasoIcone);
                    return presa || falha ? nullptr : ficticio::Icone(2, 0x60A5FA, 0x1E3A8A, false, lado);
-               }};
+               },
+               [](const std::wstring& app, const std::wstring& tipo) { return C().tipos[app].contains(tipo); },
+               [](const std::wstring& app, const std::vector<std::wstring>& arquivos) { C().abertos.push_back({app, arquivos}); },
+               [](const std::vector<std::wstring>& arquivos) { C().reciclados.push_back(arquivos); }};
 }
 
 // Padrões do mod mais as opções dos testes.
@@ -227,6 +239,7 @@ inline void IniciarThread() {
     g_inst = GetModuleHandleW(nullptr);
     SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     winrt::init_apartment(winrt::apartment_type::single_threaded);
+    OleInitialize(nullptr);  // como no mod: o Dock recebe arquivos arrastados
     static auto& dq = *new com_ptr<ABI::Windows::System::IDispatcherQueueController>;  // nunca destruído, como no mod
     CreateDispatcherQueueController({sizeof(DispatcherQueueOptions), DQTYPE_THREAD_CURRENT, DQTAT_COM_NONE}, dq.put());
     g_ctl = MakeWindow(L"MacUI.Control", SafeProc<ControlProc>, WS_EX_TOOLWINDOW, WS_POPUP, {});

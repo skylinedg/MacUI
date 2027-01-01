@@ -3,7 +3,7 @@
 // @name            MacUI
 // @description     Gives Windows 11 a macOS look: menu bar, Dock, Start menu, Control Center, context menus, File Explorer and window buttons, in light and dark modes
 // @description:pt-BR Deixa o Windows 11 no estilo macOS: barra de menus, Dock, menu Iniciar, Central de Controle, menus de contexto, Explorador e botões de janela, nos modos claro e escuro
-// @version         2.10
+// @version         2.11
 // @author          skylinedg
 // @github          https://github.com/skylinedg
 // @license         MIT
@@ -24,7 +24,9 @@ Turns Windows 11 into a macOS-style environment, in light and dark modes.
   wave and playback controls, the volume when you press the volume keys, and short notices:
   Bluetooth devices (with battery), charger and low battery, USB drives, Wi-Fi and sound
   output. App notifications too, if you accept: they are off until then.
-* Glass **Dock** with magnification, indicators and context menus.
+* Glass **Dock** with magnification, indicators and context menus. Drag the icons to
+  reorder them, see live previews of an app's windows, drop files on an app or on the
+  Recycle Bin, and see how many notifications each app has (only if you accept them).
 * Its own **Start menu**: pinned apps, all apps, recent files, and search for apps,
   settings and files, with calculations and unit conversions. Opens with the Windows key,
   above the Dock.
@@ -55,6 +57,10 @@ when Windows is in Portuguese, and in English for all other languages.
   screen. Try `200 + 10%` or `10 km in miles` (Enter copies the result). Acronyms work, a typo
   is forgiven, and the apps you open most come first.
 * **Control Center:** Win+A or its icon in the menu bar.
+* **Dock:** drag an icon to move it, or away from the Dock to remove it (Esc cancels; the
+  Windows taskbar is not changed). Rest the mouse on an open app to see its windows, and
+  click one or close it with **×**. Drop a file on an app to open it there, or on the
+  Recycle Bin: only what can be recovered goes there.
 * **System tray:** Windows logo > *Show Taskbar*.
 * **File Explorer:** Ctrl+L edits the path, Ctrl+F searches and Ctrl+T opens a tab.
 * **Dynamic island:** click it, or rest the mouse on it, to see the controls. The options
@@ -105,7 +111,10 @@ name and the label of removable drives, only to show them: they are not stored, 
 sent. Only if you accept the invitation or turn the option on, MacUI reads your Windows
 notifications (app, title and text, which may include personal messages) to show them in the
 island: they are wiped from its memory when the notice leaves, never written to disk or logs,
-and never sent. No other data leaves the computer.
+and never sent. With notifications accepted, the Dock counts them per app: only the number and
+which app, in memory. The window previews are live images drawn by Windows itself; MacUI
+does not read, copy or store what they show. Files dropped on the Dock are only handed to
+the app or to the Recycle Bin. No other data leaves the computer.
 
 ---
 
@@ -118,7 +127,9 @@ Transforma o Windows 11 em um ambiente no estilo macOS, nos modos claro e escuro
   o volume quando você usa as teclas de volume e avisos curtos: aparelhos Bluetooth (com a
   bateria), carregador e bateria fraca, unidades USB, Wi-Fi e saída de som. Também as
   notificações dos apps, se você aceitar: até lá, ficam desligadas.
-* **Dock** de vidro com ampliação, indicadores e menus de contexto.
+* **Dock** de vidro com ampliação, indicadores e menus de contexto. Arraste os ícones
+  para mudar a ordem, veja prévias ao vivo das janelas de um app, solte arquivos em um
+  app ou na Lixeira e veja quantas notificações cada app tem (só se você as aceitar).
 * **Menu Iniciar** próprio: fixados, todos os apps, recentes e busca de apps,
   ajustes e arquivos, com contas e conversões. Abre com a tecla Windows, acima do Dock.
 * **Central de Controle**: Wi-Fi, Bluetooth, modo avião, não perturbe, modo escuro,
@@ -152,6 +163,10 @@ está em português e em inglês nos demais.
   `200 + 10%` ou `10 km em milhas` (Enter copia o resultado). Siglas funcionam, um erro de
   digitação é perdoado e os apps que você mais abre vêm primeiro.
 * **Central de Controle:** Win+A ou o ícone na barra de menus.
+* **Dock:** arraste um ícone para mudá-lo de lugar, ou para longe do Dock para removê-lo
+  (Esc cancela; a barra de tarefas do Windows não muda). Deixe o mouse parado sobre um app
+  aberto para ver as janelas dele, e clique em uma ou feche no **×**. Solte um arquivo em um
+  app para abri-lo nele, ou na Lixeira: só vai para lá o que puder ser recuperado.
 * **Bandeja do sistema:** logo do Windows > *Mostrar Barra de Tarefas*.
 * **Explorador:** Ctrl+L edita o caminho, Ctrl+F busca e Ctrl+T abre uma aba.
 * **Ilha dinâmica:** clique nela, ou deixe o mouse parado sobre ela, para ver os controles.
@@ -203,7 +218,11 @@ Wi-Fi, o da saída de som e o rótulo das unidades removíveis, só para mostrá
 guardado, registrado ou enviado. Só se você aceitar o convite ou ligar a opção, o MacUI lê as
 notificações do Windows (app, título e texto, que podem ter mensagens pessoais) para mostrá-las
 na ilha: elas são apagadas da memória dele quando o aviso sai, nunca vão para arquivos ou
-registros e nunca são enviadas. Nenhum outro dado sai do computador.
+registros e nunca são enviadas. Com as notificações aceitas, o Dock as conta por app:
+só o número e de qual app são, na memória. As prévias das janelas são imagens ao vivo
+desenhadas pelo próprio Windows; o MacUI não lê, copia nem guarda o que elas mostram. Os
+arquivos soltos no Dock só são entregues ao app ou à Lixeira. Nenhum outro dado sai do
+computador.
 */
 // ==/WindhawkModReadme==
 
@@ -387,6 +406,24 @@ registros e nunca são enviadas. Nenhum outro dado sai do computador.
 - dockTaskbarPins: true
   $name: Include the apps pinned to the taskbar
   $name:pt-BR: Incluir os apps fixados na barra de tarefas
+- dockPreviews: true
+  $name: Window previews in the Dock
+  $name:pt-BR: Prévias das janelas no Dock
+  $description: >-
+    Rest the mouse on an open app to see its windows. Click one to bring it forward, or
+    close it with ×
+  $description:pt-BR: >-
+    Deixe o mouse parado sobre um app aberto para ver as janelas dele. Clique em uma para
+    trazê-la para a frente, ou feche no ×
+- dockBadges: true
+  $name: Notification count in the Dock
+  $name:pt-BR: Número de notificações no Dock
+  $description: >-
+    Only after you accept notifications in the island. Only the count per app is kept, and
+    only in memory
+  $description:pt-BR: >-
+    Só depois de você aceitar as notificações na ilha. Guarda apenas a contagem por app, e
+    só na memória
 - dockExtraApps: [start]
   $name: Dock apps besides the taskbar ones
   $name:pt-BR: Apps do Dock além dos da barra de tarefas
@@ -1226,7 +1263,7 @@ struct Settings {
     bool islandBluetooth, islandPower, islandConnections, brightnessIndicator, hideContent, hideToast;
     std::wstring notes;  // "invite", "on" ou "off"
     int invite;          // o que a pessoa fez com o convite (não é uma opção)
-    bool runningApps, taskbarPins, weather, calendar;
+    bool runningApps, taskbarPins, previews, badges, weather, calendar;
     int barHeight, iconSize, magnification;
     std::vector<std::wstring> dockApps;
 } S;
@@ -1244,7 +1281,8 @@ enum { WM_APP_STOP = WM_APP + 1, WM_APP_REBUILD, WM_APP_APPBAR, WM_APP_RUN, WM_A
        WM_APP_FRAME };  // um quadro novo, enquanto o Dock se amplia ou o Iniciar rola
 enum { TIMER_STATUS = 1, TIMER_WINDOWS, TIMER_SLIDE, TIMER_GUARD, TIMER_REBUILD, TIMER_OSD, TIMER_SYS, TIMER_CLOCK, TIMER_NET, TIMER_RECHECK,
        TIMER_ISLAND, TIMER_ISLAND_HOVER, TIMER_ISLAND_SHAPE, TIMER_NOTICE,
-       TIMER_NOTE, TIMER_NOTE_AGAIN, TIMER_NOTE_WIPE, TIMER_INVITE, TIMER_APPS, TIMER_BIN };
+       TIMER_NOTE, TIMER_NOTE_AGAIN, TIMER_NOTE_WIPE, TIMER_INVITE, TIMER_APPS, TIMER_BIN,
+       TIMER_PEEK, TIMER_PEEK_CLOSE, TIMER_PEEK_ASK, TIMER_BADGE };
 
 // O temporizador lento só garante o que os avisos e os ganchos não cobrem: um aviso
 // perdido, a barra de tarefas que volta sem avisar, a Lixeira e o modo por horário. A 5 s,
@@ -1307,6 +1345,8 @@ static void LoadSettings() {
     S.indicators = Wh_GetIntSetting(L"dockIndicators");
     S.runningApps = Wh_GetIntSetting(L"dockRunningApps");
     S.taskbarPins = Wh_GetIntSetting(L"dockTaskbarPins");
+    S.previews = Wh_GetIntSetting(L"dockPreviews");
+    S.badges = Wh_GetIntSetting(L"dockBadges");
     S.weather = Wh_GetIntSetting(L"widgetWeather");
     S.calendar = Wh_GetIntSetting(L"widgetCalendar");
     S.barHeight = std::clamp(Wh_GetIntSetting(L"menuBarHeight"), 24, 60);
@@ -1792,6 +1832,7 @@ struct IconImage {
 struct App {
     std::wstring key, name, parse, aumid;
     std::wstring file;                       // programa, quando o ícone deve vir dele
+    std::wstring target;                     // programa que recebe um arquivo solto no Dock
     std::shared_ptr<IconImage> icon, small;  // 256 e 128 pixels
     std::wstring find;                       // nome normalizado para a busca
     bool asked = false;                      // o ícone de 128 pixels já foi pedido
@@ -1843,8 +1884,10 @@ static AppPtr AppFromItem(IShellItem2* it, std::wstring aumid) {
     a->parse = L"shell:AppsFolder\\" + aumid;
     if (a->key == L"microsoft.windows.explorer")
         a->name = Tr(L"Explorador", L"File Explorer");
-    if (PropStr(it, kPropArgs).empty())  // com argumentos, o atalho tem ícone próprio
-        a->file = IconFile(PropStr(it, kPropTarget));
+    if (PropStr(it, kPropArgs).empty()) {  // com argumentos, o atalho tem ícone próprio
+        a->target = PropStr(it, kPropTarget);
+        a->file = IconFile(a->target);
+    }
     return a;
 }
 
@@ -1907,6 +1950,7 @@ static AppPtr AppFromExe(const std::wstring& path) {
     auto a = std::make_shared<App>();
     a->key = low;
     a->parse = path;
+    a->target = path;
     a->name = PathFindFileNameW(path.c_str());
     if (a->name.size() > 4)
         a->name.resize(a->name.size() - 4);
@@ -2324,6 +2368,7 @@ constexpr float kMenuRow = 26, kMenuSep = 11, kMenuPad = 6;
 static void PaintBar();
 static void UpdateDockVisibility();
 static void IslandYield(bool volumeToo);
+static void PeekClose();
 
 static void ClosePopup() {
     if (!P.win.hwnd)
@@ -2459,6 +2504,7 @@ static LRESULT CALLBACK PopupKeyHook(int code, WPARAM w, LPARAM l) {
 static void OpenPopup(Menu items, int x, int y, int id, bool above) {
     ClosePopup();
     IslandYield(false);
+    PeekClose();
     // Remove separadores repetidos ou nas pontas.
     for (size_t i = 0; i < items.size();) {
         if (items[i].Sep() && (i == 0 || i + 1 == items.size() || items[i - 1].Sep()))
@@ -3682,7 +3728,7 @@ static void ToggleControl(int page, int from);
 static int ControlFrom();
 static void CloseControl();
 static bool StartOpen();
-static void Alert(const std::wstring& title, const std::wstring& text, const std::wstring& ok, std::function<void()> act);
+static void Alert(const std::wstring& title, const std::wstring& text, const std::wstring& ok, std::function<void()> act, bool only = false);
 
 struct Bar {
     GlassWin win;
@@ -4436,6 +4482,10 @@ static void CreateBar() {
 ////////////////////////////////////////////////////////////////////////////////
 // Dock
 
+static LRESULT PlainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    return DefWindowProcW(h, m, w, l);
+}
+
 static double Millis() {
     static const double hz = [] {
         LARGE_INTEGER f;
@@ -4454,6 +4504,7 @@ struct DockItem {
     std::wstring key, token;
     AppPtr app;
     bool pinned = false, drawn = false;
+    int badge = 0;  // notificações do app
     std::vector<HWND> windows;
     wuc::ContainerVisual box{nullptr};
     wuc::SpriteVisual vis{nullptr};
@@ -4483,7 +4534,83 @@ struct Dock {
     float fit = 1;  // encolhe os ícones quando eles não cabem na largura da tela
     int W = 0, H = 0;
     RECT hitRect{};
+    std::wstring tipText;  // o que o balão diz agora
 } D;
+
+// Um ícone sendo arrastado: para outro lugar, ou para fora do Dock.
+struct DockDrag {
+    ItemPtr item;               // o que foi pressionado
+    POINT from{};               // onde o botão desceu, na tela
+    bool on = false;            // passou da distância de arraste do sistema
+    bool out = false;           // longe do Dock
+    bool removable = false;     // solto longe, sai do Dock
+    bool stale = false;         // o Dock precisa ser relido quando o arraste acabar
+    std::vector<ItemPtr> before;  // a ordem de antes, para o Esc
+    GlassWin ghost;             // o ícone que acompanha o mouse
+    HHOOK key{};
+} g_drag;
+
+// Arquivos arrastados de outro programa para cima do Dock.
+struct DockDrop {
+    std::vector<std::wstring> files;
+    std::wstring hint;               // o que acontece ao soltar
+    std::map<std::wstring, bool> can;  // quais apps abrem estes arquivos
+    std::optional<bool> recyclable;    // dá para recuperar da Lixeira?
+} g_drop;
+
+// Miniaturas das janelas do app sob o mouse.
+struct PeekCard {
+    HWND window{};
+    std::wstring title;
+    HTHUMBNAIL thumb{};
+    bool live = false;      // há miniatura; senão, o ícone do app
+    bool minimized = false;
+    Rect card{}, close{}, picture{};  // em unidades do painel
+};
+struct PeekPanel {
+    GlassWin win;
+    std::wstring key;     // o app à mostra
+    std::wstring wanted;  // o app sob o mouse, à espera do tempo de parada
+    std::vector<PeekCard> cards;
+    int hot = -1;
+    bool onClose = false;
+    int more = 0;         // janelas que não couberam
+    float anchor = 0;     // o meio do ícone, na tela do Dock
+    float w = 0, h = 0;   // em unidades
+    RECT rc{};
+    HHOOK esc{};
+} g_peek;
+std::vector<HWND> g_closing;  // janelas a que se pediu para fechar
+
+// Notificações por app: o número de cada uma e o app, só em memória.
+std::map<uint32_t, std::wstring> g_noteApps;
+
+static bool PeekShowing() { return g_peek.win.hwnd != nullptr; }
+static bool PanelsOpen();
+static void PeekRefresh();
+static void ShellJob(std::function<void()> job);
+static void DockDragCancel();
+static bool AppHandles(const std::wstring& aumid, const std::wstring& ext);
+static void AppActivate(const std::wstring& aumid, const std::vector<std::wstring>& files);
+static void FilesToBin(const std::vector<std::wstring>& files);
+
+static int BadgeCount(const DockItem& it) {
+    if (!S.badges || it.kind != Kind::App || !it.app)
+        return 0;
+    int n = 0;
+    for (auto& [id, app] : g_noteApps)
+        n += app == it.key || FindAumid(app) == it.app;
+    return n;
+}
+
+// Círculo vermelho com a contagem, no canto do ícone (área de 100 x 100).
+static void DrawBadge(Canvas& c, int n) {
+    std::wstring t = n > 99 ? L"99+" : std::to_wstring(n);
+    const float h = 42, w = std::min(100.f, std::max(h, TextWidth(t, 27, 600) + 18));
+    Rect r{100 - w, 0, 100, h};
+    c.Fill(r, h / 2, C(0xFF3B30));
+    c.Center(t, {r.left, r.top, r.right, r.bottom - 2}, 27, C(0xFFFFFF), 600);
+}
 
 static float IconPx() { return S.iconSize * g_scale * D.fit; }
 static float DockPadY() { return IconPx() * .29f; }
@@ -4492,6 +4619,22 @@ static float DockMargin() { return 10 * g_scale; }
 
 constexpr int kDockIconPx = 256, kStartIconPx = 128;
 static void AskIcon(const AppPtr& a, int size);
+
+// O desenho de um ícone, numa área de 100 x 100.
+static void PaintDockIcon(Canvas& c, DockItem& it) {
+    if (it.kind == Kind::Start)
+        DrawStart(c);
+    else if (it.kind == Kind::Trash)
+        DrawTrash(c, D.trashFull);
+    else if (!it.app || !DrawKnownApp(c, it.app->key)) {
+        if (it.app && !it.app->icon && it.app->dockIcon == App::Asked)
+            c.Fill(kTile, kTileR, T.off);
+        else
+            DrawAppTile(c, it.app ? it.app->icon.get() : nullptr);
+    }
+    if (it.badge > 0)
+        DrawBadge(c, it.badge);
+}
 
 static void DrawItem(DockItem& it) {
     float px = IconPx() * S.magnification / 100;
@@ -4508,18 +4651,7 @@ static void DrawItem(DockItem& it) {
             it.app->dockIcon = App::Asked;
             AskIcon(it.app, kDockIconPx);
         }
-        it.surf.Draw((int)ceilf(px), (int)ceilf(px), px / 100, [&](Canvas& c) {
-            if (it.kind == Kind::Start)
-                DrawStart(c);
-            else if (it.kind == Kind::Trash)
-                DrawTrash(c, D.trashFull);
-            else if (!it.app || !DrawKnownApp(c, it.app->key)) {
-                if (it.app && !it.app->icon && it.app->dockIcon == App::Asked)
-                    c.Fill(kTile, kTileR, T.off);
-                else
-                    DrawAppTile(c, it.app ? it.app->icon.get() : nullptr);
-            }
-        });
+        it.surf.Draw((int)ceilf(px), (int)ceilf(px), px / 100, [&](Canvas& c) { PaintDockIcon(c, it); });
         it.vis.Size({ceilf(px), ceilf(px)});
     }
     auto br = G->comp.CreateSurfaceBrush(it.surf.s);
@@ -4653,7 +4785,7 @@ static bool StartFrames() {
     return g_frameThread != nullptr;
 }
 
-static float MagTarget() { return D.inside && D.slideTo == 0 ? 1.f : 0.f; }
+static float MagTarget() { return D.inside && D.slideTo == 0 && !g_drag.on ? 1.f : 0.f; }
 
 // Depois de mudar o que o Dock deve mostrar: liga os quadros se a ampliação precisa andar.
 static void Magnify() {
@@ -4686,7 +4818,8 @@ static bool DockFrame() {
 }
 
 static void PaintTip() {
-    int i = D.inside && !P.win.hwnd && D.mag > .3f ? D.hot : -1;
+    const bool dropping = !g_drop.files.empty();
+    int i = D.inside && !P.win.hwnd && !g_drag.on && !PeekShowing() && (D.mag > .3f || dropping) ? D.hot : -1;
     if (i >= (int)D.items.size() || (i >= 0 && D.items[i]->kind == Kind::Sep))
         i = -1;
     if (i < 0) {
@@ -4695,20 +4828,22 @@ static void PaintTip() {
         return;
     }
     auto& it = *D.items[i];
-    float tw = TextWidth(it.Name(), 13.5f) + 24, th = 28;
-    if (D.tipFor != i) {
+    const std::wstring text = dropping && !g_drop.hint.empty() ? g_drop.hint : it.Name();
+    float tw = TextWidth(text, 13.5f) + 24, th = 28;
+    if (D.tipFor != i || D.tipText != text) {
         D.tipFor = i;
+        D.tipText = text;
         D.tipSurf.Draw((int)ceilf(tw * g_scale), (int)ceilf(th * g_scale), g_scale, [&](Canvas& c) {
             c.Fill({.5f, .5f, tw - .5f, th - .5f}, 7, T.dark ? C(0x2E323A, .96f) : C(0xF7F9FC, .96f));
             c.Stroke({.5f, .5f, tw - .5f, th - .5f}, 7, C(0x000000, .12f));
-            c.Center(it.Name(), {0, 0, tw, th - 1}, 13.5f, T.text);
+            c.Center(text, {0, 0, tw, th - 1}, 13.5f, T.text);
         });
         D.tip.Size({(float)D.tipSurf.w, (float)D.tipSurf.h});
         D.tip.Brush(G->comp.CreateSurfaceBrush(D.tipSurf.s));
         D.tip.IsVisible(true);
     }
     float top = D.H - DockMargin() - DockPadY() - it.w - (th + 10) * g_scale;
-    D.tip.Offset({roundf(it.x + it.w / 2 - D.tipSurf.w / 2.f), roundf(top), 0});
+    D.tip.Offset({roundf(std::clamp(it.x + it.w / 2 - D.tipSurf.w / 2.f, 4.f, std::max(4.f, D.W - D.tipSurf.w - 4.f))), roundf(top), 0});
 }
 
 static void DockLayout() {
@@ -4719,9 +4854,11 @@ static void DockLayout() {
     const size_t n = D.items.size();
     std::vector<float> base(n), w(n);
     float total = 0;
+    // O ícone arrastado para longe não ocupa lugar: os outros fecham o vão.
+    auto gone = [&](size_t i) { return g_drag.out && g_drag.removable && D.items[i] == g_drag.item; };
     for (size_t i = 0; i < n; i++) {
         base[i] = total;
-        w[i] = D.items[i]->kind == Kind::Sep ? sepW : icon;
+        w[i] = D.items[i]->kind == Kind::Sep ? sepW : gone(i) ? -gap : icon;
         total += w[i] + (i + 1 < n ? gap : 0);
     }
     float x0 = (D.W - total) / 2, m = D.mouseX - x0;
@@ -4729,7 +4866,7 @@ static void DockLayout() {
     std::vector<float> nx(n), nw(n);
     for (size_t i = 0; i < n; i++) {
         float d = fabsf(m - (base[i] + w[i] / 2)) / range;
-        float f = D.items[i]->kind != Kind::Sep && d < 1 ? powf(cosf(d * 3.14159265f / 2), 2) : 0;
+        float f = D.items[i]->kind != Kind::Sep && !gone(i) && d < 1 ? powf(cosf(d * 3.14159265f / 2), 2) : 0;
         nw[i] = w[i] * (1 + k * f);
         nx[i] = big;
         big += nw[i] + (i + 1 < n ? gap : 0);
@@ -4765,7 +4902,10 @@ static void DockLayout() {
         tallest = std::max(tallest, it.kind == Kind::Sep ? 0 : it.w);
         if (D.inside && D.mouseX >= it.x - gap / 2 && D.mouseX < it.x + it.w + gap / 2)
             D.hot = (int)i;
-        if (!it.box)
+        const bool dragged = g_drag.on && D.items[i] == g_drag.item;
+        if (dragged && it.dot)
+            it.dot.IsVisible(false);
+        if (!it.box || gone(i))
             continue;
         if (it.kind == Kind::Sep) {
             it.box.Offset({roundf(it.x), bottom - H, 0});
@@ -4775,7 +4915,7 @@ static void DockLayout() {
             it.box.Offset({it.x, bottom - padY - it.w, 0});
         }
         if (it.dot) {
-            it.dot.IsVisible(S.indicators && !it.windows.empty());
+            it.dot.IsVisible(S.indicators && !it.windows.empty() && !dragged);
             it.dot.Offset({roundf(it.x + it.w / 2 - it.dot.Size().x / 2), roundf(bottom - padY * .5f - it.dot.Size().y / 2), 0});
         }
     }
@@ -4822,7 +4962,11 @@ static void UpdateDockVisibility() {
     // Com o nosso Iniciar aberto, o Dock fica à mostra logo abaixo dele. Os painéis do
     // próprio Windows abrem no lugar do Dock, então ele sai da frente.
     bool hide = g_fullscreen || g_flyoutOpen;
-    if (!hide && !StartOpen() && !D.inside && !P.win.hwnd)
+    if (g_drag.on && g_fullscreen)
+        DockDragCancel();
+    if (PeekShowing() && (hide || P.win.hwnd || PanelsOpen()))
+        PeekClose();
+    if (!hide && !StartOpen() && !D.inside && !P.win.hwnd && !PeekShowing() && !g_drag.on)
         hide = S.dockMode == L"autohide" || (S.dockMode == L"smart" && ForegroundCoversDock());
     SlideTo(hide ? 1.f : 0.f);
     Magnify();
@@ -5067,6 +5211,10 @@ static void RefreshDock() {
     std::erase_if(g_resolved, [](auto& i) { return !IsWindow(i.first); });
     if (!D.win.hwnd)
         return;
+    if (g_drag.on) {  // o que está sendo arrastado não muda de lugar sozinho
+        g_drag.stale = true;
+        return;
+    }
     std::vector<ItemPtr> old = std::move(D.items), next;
     auto add = [&](Kind kind, const std::wstring& key, AppPtr app, bool pinned) -> ItemPtr {
         for (auto& i : next)
@@ -5106,6 +5254,11 @@ static void RefreshDock() {
     for (auto& k : extra) {
         auto i = Db.byAumid.find(k);
         pin(i != Db.byAumid.end() ? i->second : AppFromExe(k));
+    }
+    // Depois do primeiro arraste, a ordem é a do MacUI: o que apareceu depois vai para o fim.
+    if (auto order = StoredList(L"dockOrder"); !order.empty()) {
+        auto at = [&](const ItemPtr& i) { return std::find(order.begin(), order.end(), i->key) - order.begin(); };
+        std::stable_sort(next.begin(), next.end(), [&](const ItemPtr& a, const ItemPtr& b) { return at(a) < at(b); });
     }
     std::vector<ItemPtr> running;
     auto wins = ZOrderedAppWindows();
@@ -5151,6 +5304,10 @@ static void RefreshDock() {
             i->drawn = false;
     }
     for (auto& i : D.items) {
+        if (int n = BadgeCount(*i); n != i->badge) {
+            i->badge = n;
+            i->drawn = false;
+        }
         if (!i->box) {
             i->box = G->comp.CreateContainerVisual();
             i->vis = G->comp.CreateSpriteVisual();
@@ -5168,9 +5325,23 @@ static void RefreshDock() {
     }
     D.tipFor = -1;
     DockLayout();
+    PeekRefresh();
+}
+
+// As contagens mudaram: redesenha só os ícones que mudaram.
+static void BadgeApply() {
+    for (auto& i : D.items)
+        if (int n = BadgeCount(*i); n != i->badge) {
+            i->badge = n;
+            if (i->drawn)
+                DrawItem(*i);
+        }
 }
 
 static void DockClick(ItemPtr it) {
+    PeekClose();
+    if (it->badge)  // o que for lido no app sai do número sem esperar a próxima leitura
+        SetTimer(g_ctl, TIMER_BADGE, 3000, nullptr);
     switch (it->kind) {
         case Kind::Start:
             if (S.startMenu)
@@ -5211,6 +5382,8 @@ static void PinToDock(const std::wstring& key, bool on) {
     (on ? a : r).push_back(key);
     StoreList(L"dockPinned", a);
     StoreList(L"dockRemoved", r);
+    if (auto o = StoredList(L"dockOrder"); !on && std::erase(o, key))  // se voltar, vai para o fim
+        StoreList(L"dockOrder", o);
     RefreshDock();
 }
 
@@ -5245,15 +5418,940 @@ static void DockMenu(ItemPtr it) {
     OpenPopup(m, g_mon.left + (int)(it->x + it->w / 2), g_mon.bottom - (int)(DockMargin() + DockHeight() + 8 * g_scale), 1000 + D.hot, true);
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// Arrastar os ícones do Dock
+//
+// Arrastar muda a ordem; solto longe do Dock, o app sai dele (a barra de tarefas do Windows
+// não muda). A partir do primeiro arraste a ordem é do MacUI e fica guardada em `dockOrder`.
+// Esc, o outro botão ou perder o mouse devolvem tudo ao lugar.
+
+// A ordem do que está fixado agora. O que está guardado e não apareceu desta vez (a lista de
+// apps ainda chegando, um app sendo atualizado) continua onde estava.
+static void SaveDockOrder() {
+    std::vector<std::wstring> order, old = StoredList(L"dockOrder"), removed = StoredList(L"dockRemoved");
+    for (auto& i : D.items)
+        if (i->pinned && (i->kind == Kind::App || i->kind == Kind::Start))
+            order.push_back(i->key);
+    for (size_t k = 0; k < old.size(); k++) {
+        if (Contains(order, old[k]) || Contains(removed, old[k]))
+            continue;
+        size_t at = 0;  // logo depois do vizinho anterior que continua lá
+        for (size_t j = k; j-- > 0;)
+            if (auto i = std::find(order.begin(), order.end(), old[j]); i != order.end()) {
+                at = (size_t)(i - order.begin()) + 1;
+                break;
+            }
+        order.insert(order.begin() + at, old[k]);
+    }
+    StoreList(L"dockOrder", order);
+}
+
+// O ícone que acompanha o mouse, com "Remover" por cima quando soltar vai tirá-lo do Dock.
+static void PaintGhost(POINT p) {
+    auto& g = g_drag.ghost;
+    const bool say = g_drag.out && g_drag.removable;
+    const std::wstring label = Tr(L"Remover", L"Remove");
+    const float icon = IconPx() * 1.15f / g_scale, lw = TextWidth(label, 13.5f) + 24, lh = 28;
+    const float w = std::max(icon, lw), h = lh + 6 + icon;
+    const int pw = (int)ceilf(w * g_scale), ph = (int)ceilf(h * g_scale);
+    g.Paint(pw, ph, [&](Canvas& c) {
+        if (say) {
+            Rect r{(w - lw) / 2 + .5f, .5f, (w + lw) / 2 - .5f, lh - .5f};
+            c.Fill(r, 7, T.dark ? C(0x2E323A, .96f) : C(0xF7F9FC, .96f));
+            c.Stroke(r, 7, C(0x000000, .12f));
+            c.Center(label, {0, 0, w, lh - 1}, 13.5f, T.text);
+        }
+        D2D1_MATRIX_3X2_F old;
+        c.dc->GetTransform(&old);
+        c.dc->SetTransform(D2D1::Matrix3x2F::Scale(icon / 100, icon / 100) * D2D1::Matrix3x2F::Translation((w - icon) / 2, lh + 6) *
+                           *D2D1::Matrix3x2F::ReinterpretBaseType(&old));
+        PaintDockIcon(c, *g_drag.item);
+        c.dc->SetTransform(old);
+    });
+    SetWindowPos(g.hwnd, HWND_TOPMOST, p.x - pw / 2, p.y - (int)((lh + 6 + icon / 2) * g_scale), pw, ph, SWP_NOACTIVATE);
+}
+
+static LRESULT CALLBACK DragKeyHook(int code, WPARAM w, LPARAM l) {
+    if (code == HC_ACTION && g_drag.on && (w == WM_KEYDOWN || w == WM_SYSKEYDOWN) && ((KBDLLHOOKSTRUCT*)l)->vkCode == VK_ESCAPE) {
+        RunLater(DockDragCancel);
+        return 1;
+    }
+    return CallNextHookEx(nullptr, code, w, l);
+}
+
+static void DockDragStart() {
+    g_drag.on = true;
+    g_drag.before = D.items;
+    g_drag.removable = g_drag.item->kind == Kind::App && g_drag.item->pinned;
+    KillTimer(g_ctl, TIMER_PEEK);
+    PeekClose();
+    ClosePopup();
+    if (g_drag.item->box)
+        g_drag.item->box.IsVisible(false);
+    HWND wnd = MakeWindow(L"MacUI.DockDrag", SafeProc<PlainProc>, kOverlayEx | WS_EX_LAYERED | WS_EX_TRANSPARENT, WS_POPUP, {g_drag.from.x, g_drag.from.y, g_drag.from.x + 1, g_drag.from.y + 1});
+    g_drag.ghost.Attach(wnd);
+    PaintGhost(g_drag.from);
+    ShowWindow(wnd, SW_SHOWNOACTIVATE);
+    g_drag.key = SetWindowsHookExW(WH_KEYBOARD_LL, DragKeyHook, g_inst, 0);
+    D.tipFor = -1;
+    Magnify();
+}
+
+// Enquanto o botão está apertado: só depois da distância de arraste do sistema.
+static void DockDragMove(POINT p) {
+    if (!g_drag.item || (g_drag.item->kind != Kind::App && g_drag.item->kind != Kind::Start))
+        return;
+    if (!g_drag.on) {
+        UINT dpi = (UINT)(96 * g_scale + .5f);
+        if (abs(p.x - g_drag.from.x) <= GetSystemMetricsForDpi(SM_CXDRAG, dpi) && abs(p.y - g_drag.from.y) <= GetSystemMetricsForDpi(SM_CYDRAG, dpi))
+            return;
+        DockDragStart();
+    }
+    const bool out = p.y < g_mon.bottom - (int)(DockMargin() + DockHeight() + IconPx() * 1.2f);
+    const bool changed = out != g_drag.out;
+    g_drag.out = out;
+    if (!out) {
+        std::vector<ItemPtr> next, rest;  // antes do separador; o separador e a Lixeira
+        int pinned = 0;
+        for (auto& i : D.items)
+            if (i != g_drag.item) {
+                (i->kind == Kind::Sep || !rest.empty() ? rest : next).push_back(i);
+                pinned += rest.empty() && i->pinned;
+            }
+        // As casas têm todas o mesmo tamanho, então a conta não muda enquanto os ícones andam.
+        const float icon = IconPx(), cell = icon * 1.35f, n = (float)next.size() + 1 + rest.size();
+        const float total = (n - 1) * icon + 2 * g_scale + (n - 1) * icon * .35f;
+        const float x = (float)(p.x - g_mon.left) - (D.W - total) / 2 + icon * .175f;
+        // Um fixado não passa para o meio dos apps abertos.
+        const int last = g_drag.item->pinned ? pinned : (int)next.size();
+        next.insert(next.begin() + std::clamp((int)floorf(x / cell), 0, last), g_drag.item);
+        next.insert(next.end(), rest.begin(), rest.end());
+        D.items = std::move(next);
+    }
+    PaintGhost(p);
+    if (changed)
+        D.tipFor = -1;
+    DockLayout();
+}
+
+// Termina o arraste (ou só o toque). `restore`: a ordem volta a ser a de antes.
+static void DockDragEnd(bool restore) {
+    if (!g_drag.item)
+        return;
+    DockDrag d = g_drag;
+    g_drag = {};
+    if (GetCapture() == D.hit)
+        ReleaseCapture();
+    if (!d.on)
+        return;
+    if (d.key)
+        UnhookWindowsHookEx(d.key);
+    d.ghost.Destroy();
+    if (d.item->box)
+        d.item->box.IsVisible(true);
+    if (restore)
+        D.items = d.before;
+}
+
+// Depois do arraste: o mouse pode ter saído do Dock sem o Windows avisar.
+static void DockAfterDrag() {
+    POINT p;
+    D.inside = GetCursorPos(&p) && WindowFromPoint(p) == D.hit;
+    D.tipFor = -1;
+    DockLayout();
+    UpdateDockVisibility();
+}
+
+static void DockDragCancel() {
+    if (!g_drag.item)
+        return;
+    const bool was = g_drag.on, stale = g_drag.stale;
+    DockDragEnd(true);
+    if (!was)
+        return;
+    if (stale)
+        RefreshDock();
+    DockAfterDrag();
+}
+
+static void DockDropItem() {
+    ItemPtr it = g_drag.item;
+    const bool out = g_drag.out, removable = g_drag.removable;
+    const std::vector<ItemPtr> before = g_drag.before;
+    DockDragEnd(out);  // longe do Dock, a ordem não muda
+    if (out) {
+        if (removable) {
+            PinToDock(it->key, false);
+            DockAfterDrag();
+            return;
+        }
+    } else if (D.items != before) {
+        // Um app aberto que foi parar entre os fixados passa a ser fixado.
+        auto next = std::find(D.items.begin(), D.items.end(), it) + 1;
+        if (!it->pinned && next < D.items.end() && (*next)->kind != Kind::Sep && (*next)->pinned) {
+            auto a = StoredList(L"dockPinned"), r = StoredList(L"dockRemoved");
+            std::erase(a, it->key);
+            std::erase(r, it->key);
+            a.push_back(it->key);
+            StoreList(L"dockPinned", a);
+            StoreList(L"dockRemoved", r);
+            it->pinned = true;
+        }
+        if (it->pinned)
+            SaveDockOrder();
+    }
+    RefreshDock();
+    DockAfterDrag();
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Prévias das janelas
+//
+// As miniaturas são do próprio Windows (DWM), ao vivo, desenhadas por ele por cima da
+// janela da prévia: por isso nada nosso fica sobre elas. Sem miniatura, o ícone do app.
+
+constexpr float kPeekW = 200, kPeekH = 124, kPeekHead = 30, kPeekPad = 6, kPeekGap = 6, kPeekEdge = 8, kPeekMore = 24;
+constexpr UINT kPeekWait = 500, kPeekSwitch = 120, kPeekGrace = 350, kPeekAsk = 700;
+
+static void PeekPaint() {
+    const int pw = g_peek.rc.right - g_peek.rc.left, ph = g_peek.rc.bottom - g_peek.rc.top;
+    AppPtr app;
+    for (auto& i : D.items)
+        if (i->key == g_peek.key)
+            app = i->app;
+    g_peek.win.Paint(pw, ph, [&](Canvas& c) {
+        for (int i = 0; i < (int)g_peek.cards.size(); i++) {
+            auto& k = g_peek.cards[i];
+            const bool hot = i == g_peek.hot;
+            if (hot)
+                c.Fill(k.card, 8, T.hover);
+            const float cx = (k.close.left + k.close.right) / 2, cy = (k.close.top + k.close.bottom) / 2;
+            const bool red = hot && g_peek.onClose;
+            c.Dot(cx, cy, 7.5f, red ? C(0xFF5F57) : T.off);
+            const auto x = red ? C(0x000000, .65f) : T.text;
+            c.Line(cx - 2.7f, cy - 2.7f, cx + 2.7f, cy + 2.7f, x, 1.4f);
+            c.Line(cx - 2.7f, cy + 2.7f, cx + 2.7f, cy - 2.7f, x, 1.4f);
+            c.Text(k.title, {k.close.right + 6, k.card.top, k.card.right - 8, k.card.top + kPeekHead - 1}, 12.5f, T.text);
+            if (!k.live) {
+                c.Fill(k.picture, 6, T.off);
+                const float mx = (k.picture.left + k.picture.right) / 2, my = (k.picture.top + k.picture.bottom) / 2 - (k.minimized ? 8 : 0);
+                const float s = std::min(56.f, (k.picture.bottom - k.picture.top) * .55f);
+                D2D1_MATRIX_3X2_F old;
+                c.dc->GetTransform(&old);
+                c.dc->SetTransform(D2D1::Matrix3x2F::Scale(s / 100, s / 100) * D2D1::Matrix3x2F::Translation(mx - s / 2, my - s / 2) *
+                                   *D2D1::Matrix3x2F::ReinterpretBaseType(&old));
+                if (!app || !DrawKnownApp(c, app->key))
+                    DrawAppTile(c, app ? app->icon.get() : nullptr);
+                c.dc->SetTransform(old);
+                if (k.minimized)
+                    c.Center(Tr(L"Minimizada", L"Minimized"), {k.picture.left, my + s / 2, k.picture.right, my + s / 2 + 18}, 12, T.dim);
+            }
+        }
+        if (g_peek.more > 0) {
+            const std::wstring t = Tr(L"Mais ", L"") + std::to_wstring(g_peek.more) +
+                                   Tr(L" no menu do ícone (botão direito)", L" more in the icon menu (right-click)");
+            c.Center(t, {0, g_peek.h - kPeekEdge - kPeekMore, g_peek.w, g_peek.h - kPeekEdge}, 12, T.dim);
+        }
+    });
+}
+
+// Desfaz a janela e as miniaturas, sem mexer no Dock.
+static void PeekDrop() {
+    for (auto& k : g_peek.cards)
+        if (k.thumb)
+            DwmUnregisterThumbnail(k.thumb);
+    g_peek.cards.clear();
+    if (g_peek.esc)
+        UnhookWindowsHookEx(g_peek.esc);
+    g_peek.esc = nullptr;
+    g_peek.win.Destroy();
+    g_peek.key.clear();
+    g_peek.hot = -1;
+    g_peek.onClose = false;
+    g_peek.more = 0;
+}
+
+static void PeekClose() {
+    g_peek.wanted.clear();
+    if (g_ctl) {
+        KillTimer(g_ctl, TIMER_PEEK);
+        KillTimer(g_ctl, TIMER_PEEK_CLOSE);
+    }
+    if (!PeekShowing())
+        return;
+    PeekDrop();
+    D.tipFor = -1;
+    UpdateDockVisibility();
+    DockLayout();
+}
+
+static LRESULT CALLBACK PeekKeyHook(int code, WPARAM w, LPARAM l) {
+    if (code == HC_ACTION && PeekShowing() && (w == WM_KEYDOWN || w == WM_SYSKEYDOWN) && ((KBDLLHOOKSTRUCT*)l)->vkCode == VK_ESCAPE) {
+        RunLater(PeekClose);
+        return 1;
+    }
+    return CallNextHookEx(nullptr, code, w, l);
+}
+
+static int PeekHit(LPARAM l, bool& close) {
+    const float x = GET_X_LPARAM(l) / g_scale, y = GET_Y_LPARAM(l) / g_scale;
+    auto in = [&](const Rect& r) { return x >= r.left && x < r.right && y >= r.top && y < r.bottom; };
+    for (int i = 0; i < (int)g_peek.cards.size(); i++)
+        if (in(g_peek.cards[i].card)) {
+            // A área do × é um pouco maior que o desenho.
+            const Rect& b = g_peek.cards[i].close;
+            close = in({b.left - 4, b.top - 4, b.right + 4, b.bottom + 4});
+            return i;
+        }
+    close = false;
+    return -1;
+}
+
+// Pede para fechar, como o × da própria janela: o app pode perguntar se quer salvar.
+static void PeekCloseWindow(HWND h) {
+    if (!PostMessageW(h, WM_SYSCOMMAND, SC_CLOSE, 0)) {  // de administrador: só a pessoa fecha
+        PeekClose();
+        ActivateWindow(h);
+        return;
+    }
+    g_closing.push_back(h);
+    SetTimer(g_ctl, TIMER_PEEK_ASK, kPeekAsk, nullptr);
+}
+
+// Uma janela que não fechou deve estar perguntando algo: vem para a frente, para a pergunta
+// não ficar escondida.
+static void PeekAsked() {
+    KillTimer(g_ctl, TIMER_PEEK_ASK);
+    std::vector<HWND> v = std::move(g_closing);
+    g_closing.clear();
+    for (HWND h : v)
+        if (IsWindow(h) && IsWindowVisible(h) && !IsCloaked(h)) {
+            PeekClose();
+            ActivateWindow(h);
+            if (HWND top = GetLastActivePopup(h); top != h && IsWindowVisible(top))
+                SetForegroundWindow(top);
+            break;
+        }
+}
+
+static LRESULT PeekProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    switch (m) {
+        case WM_MOUSEACTIVATE:
+            return MA_NOACTIVATE;
+        case WM_MOUSEMOVE: {
+            TRACKMOUSEEVENT t{sizeof t, TME_LEAVE, h, 0};
+            TrackMouseEvent(&t);
+            KillTimer(g_ctl, TIMER_PEEK_CLOSE);
+            KillTimer(g_ctl, TIMER_PEEK);
+            g_peek.wanted.clear();
+            bool close;
+            int i = PeekHit(l, close);
+            if (i != g_peek.hot || close != g_peek.onClose) {
+                g_peek.hot = i;
+                g_peek.onClose = close;
+                PeekPaint();
+            }
+            return 0;
+        }
+        case WM_MOUSELEAVE:
+            g_peek.hot = -1;
+            g_peek.onClose = false;
+            PeekPaint();
+            SetTimer(g_ctl, TIMER_PEEK_CLOSE, kPeekGrace, nullptr);
+            return 0;
+        case WM_LBUTTONUP:
+        case WM_MBUTTONUP: {  // o botão do meio fecha, como na barra de tarefas
+            bool close;
+            int i = PeekHit(l, close);
+            if (i < 0)
+                return 0;
+            HWND target = g_peek.cards[i].window;
+            RunLater([target, shut = close || m == WM_MBUTTONUP] {
+                if (shut)
+                    return PeekCloseWindow(target);
+                PeekClose();
+                ActivateWindow(target);
+            });
+            return 0;
+        }
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
+// Monta a prévia do app: um cartão por janela, acima do Dock, sem passar da barra de menus.
+static void PeekShow(const std::wstring& key, float anchor) {
+    std::vector<HWND> wins = AppWindows(key);
+    // As que já estavam na prévia ficam no lugar; as novas vão para o fim.
+    if (g_peek.key == key) {
+        std::vector<HWND> kept;
+        for (auto& k : g_peek.cards)
+            if (std::find(wins.begin(), wins.end(), k.window) != wins.end())
+                kept.push_back(k.window);
+        for (HWND h : wins)
+            if (std::find(kept.begin(), kept.end(), h) == kept.end())
+                kept.push_back(h);
+        wins = std::move(kept);
+    }
+    PeekDrop();
+    if (wins.empty() || !D.win.hwnd)
+        return PeekClose();
+    const int n = (int)wins.size();
+    const float monW = (g_mon.right - g_mon.left) / g_scale, barH = B.win.hwnd ? (float)S.barHeight : 0;
+    // O fundo da prévia fica acima do ícone mais ampliado, em qualquer ponto do Dock.
+    const float bottom = (g_mon.bottom - g_mon.top - DockMargin() - DockPadY() - IconPx() * S.magnification / 100) / g_scale - 10;
+    const float roomW = monW - 16, roomH = bottom - barH - 8;
+    float k = 1, cardW, cardH;
+    int cols, rows;
+    for (;;) {
+        cardW = kPeekW * k + 2 * kPeekPad;
+        cardH = kPeekHead + kPeekH * k + kPeekPad;
+        cols = std::clamp((int)((roomW - 2 * kPeekEdge + kPeekGap) / (cardW + kPeekGap)), 1, n);
+        rows = (n + cols - 1) / cols;
+        if (rows * (cardH + kPeekGap) - kPeekGap + 2 * kPeekEdge <= roomH || k <= .61f)
+            break;
+        k -= .1f;
+    }
+    int shown = n;
+    if (rows * (cardH + kPeekGap) - kPeekGap + 2 * kPeekEdge > roomH) {
+        rows = std::max(1, (int)((roomH - 2 * kPeekEdge - kPeekMore + kPeekGap) / (cardH + kPeekGap)));
+        shown = std::min(n, cols * rows);
+    }
+    g_peek.key = key;
+    g_peek.anchor = anchor;
+    g_peek.more = n - shown;
+    g_peek.w = cols * (cardW + kPeekGap) - kPeekGap + 2 * kPeekEdge;
+    g_peek.h = rows * (cardH + kPeekGap) - kPeekGap + 2 * kPeekEdge + (g_peek.more ? kPeekMore : 0);
+    const int pw = (int)ceilf(g_peek.w * g_scale), ph = (int)ceilf(g_peek.h * g_scale), edge = (int)(8 * g_scale);
+    const int left = (int)g_mon.left + edge, top = (int)g_mon.top + (int)(barH * g_scale);
+    const int x = std::clamp((int)g_mon.left + (int)anchor - pw / 2, left, std::max(left, (int)g_mon.right - pw - edge));
+    const int y = std::max(top, (int)g_mon.top + (int)(bottom * g_scale) - ph);
+    g_peek.rc = {x, y, x + pw, y + ph};
+    HWND wnd = MakeWindow(L"MacUI.Preview", SafeProc<PeekProc>, kOverlayEx, WS_POPUP, g_peek.rc);
+    DWORD round = 2 /*DWMWCP_ROUND*/;
+    DwmSetWindowAttribute(wnd, 33 /*DWMWA_WINDOW_CORNER_PREFERENCE*/, &round, sizeof round);
+    g_peek.win.Attach(wnd, false);  // abaixo do conteúdo da janela, onde vão as miniaturas
+    g_peek.win.SetTint(T.menu);
+    g_peek.win.SetGlass(0, 0, (float)pw, (float)ph, 0);
+    for (int i = 0; i < shown; i++) {
+        PeekCard c;
+        c.window = wins[i];
+        c.title = TitleOf(c.window);
+        c.minimized = IsIconic(c.window);
+        const float cx = kPeekEdge + (i % cols) * (cardW + kPeekGap), cy = kPeekEdge + (i / cols) * (cardH + kPeekGap);
+        c.card = {cx, cy, cx + cardW, cy + cardH};
+        c.close = {cx + 9, cy + kPeekHead / 2 - 7.5f, cx + 24, cy + kPeekHead / 2 + 7.5f};
+        const Rect area{cx + kPeekPad, cy + kPeekHead, cx + kPeekPad + kPeekW * k, cy + kPeekHead + kPeekH * k};
+        c.picture = area;
+        SIZE src{};
+        if (SUCCEEDED(DwmRegisterThumbnail(wnd, c.window, &c.thumb)) && SUCCEEDED(DwmQueryThumbnailSourceSize(c.thumb, &src)) &&
+            src.cx > 0 && src.cy > 0 && !(c.minimized && src.cy < 60 * g_scale)) {  // minimizada, sem nada guardado
+            const float aw = area.right - area.left, ah = area.bottom - area.top;
+            const float z = std::min(aw / src.cx, ah / src.cy), tw = src.cx * z, th = src.cy * z;
+            c.picture = {area.left + (aw - tw) / 2, area.top + (ah - th) / 2, area.left + (aw + tw) / 2, area.top + (ah + th) / 2};
+            DWM_THUMBNAIL_PROPERTIES props{};
+            props.dwFlags = DWM_TNP_RECTDESTINATION | DWM_TNP_VISIBLE | DWM_TNP_OPACITY | DWM_TNP_SOURCECLIENTAREAONLY;
+            props.rcDestination = {(LONG)lroundf(c.picture.left * g_scale), (LONG)lroundf(c.picture.top * g_scale),
+                                   (LONG)lroundf(c.picture.right * g_scale), (LONG)lroundf(c.picture.bottom * g_scale)};
+            props.opacity = 255;
+            props.fVisible = TRUE;
+            props.fSourceClientAreaOnly = FALSE;
+            c.live = SUCCEEDED(DwmUpdateThumbnailProperties(c.thumb, &props));
+        }
+        if (!c.live && c.thumb) {
+            DwmUnregisterThumbnail(c.thumb);
+            c.thumb = nullptr;
+        }
+        g_peek.cards.push_back(std::move(c));
+    }
+    PeekPaint();
+    SetWindowPos(wnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    g_peek.esc = SetWindowsHookExW(WH_KEYBOARD_LL, PeekKeyHook, g_inst, 0);
+    D.tipFor = -1;
+    DockLayout();  // o nome do ícone dá lugar à prévia
+}
+
+// O mouse andou sobre o Dock: espera ele parar sobre um app aberto.
+static void PeekHover() {
+    if (!S.previews || g_drag.item)
+        return;
+    KillTimer(g_ctl, TIMER_PEEK_CLOSE);
+    if (D.hot < 0 || D.hot >= (int)D.items.size())
+        return;  // entre dois ícones
+    const DockItem& it = *D.items[D.hot];
+    const std::wstring key = it.kind == Kind::App && !it.windows.empty() && !P.win.hwnd && !PanelsOpen() ? it.key : L"";
+    if (PeekShowing()) {
+        if (key == g_peek.key) {
+            g_peek.wanted.clear();
+            KillTimer(g_ctl, TIMER_PEEK);
+            return;
+        }
+        if (key.empty())  // um ícone sem janelas mostra o nome dele
+            return PeekClose();
+    }
+    if (key == g_peek.wanted)
+        return;
+    g_peek.wanted = key;
+    if (key.empty())
+        KillTimer(g_ctl, TIMER_PEEK);
+    else
+        SetTimer(g_ctl, TIMER_PEEK, PeekShowing() ? kPeekSwitch : kPeekWait, nullptr);
+}
+
+static void PeekTimer() {
+    KillTimer(g_ctl, TIMER_PEEK);
+    if (!D.inside || D.hot < 0 || D.hot >= (int)D.items.size() || D.items[D.hot]->key != g_peek.wanted || P.win.hwnd || PanelsOpen())
+        return;
+    const DockItem& it = *D.items[D.hot];
+    PeekShow(it.key, it.x + it.w / 2);
+}
+
+// O mouse saiu do Dock: a prévia espera ele chegar nela.
+static void PeekLeave() {
+    g_peek.wanted.clear();
+    KillTimer(g_ctl, TIMER_PEEK);
+    if (PeekShowing())
+        SetTimer(g_ctl, TIMER_PEEK_CLOSE, kPeekGrace, nullptr);
+}
+
+static void PeekCloseTimer() {
+    KillTimer(g_ctl, TIMER_PEEK_CLOSE);
+    POINT p;
+    if (GetCursorPos(&p)) {
+        HWND under = WindowFromPoint(p);
+        if (under && (under == g_peek.win.hwnd || under == D.hit))
+            return;
+    }
+    PeekClose();
+}
+
+// As janelas mudaram: a prévia acompanha.
+static void PeekRefresh() {
+    if (!PeekShowing())
+        return;
+    const std::vector<HWND> wins = AppWindows(g_peek.key);
+    if (wins.empty())
+        return PeekClose();
+    bool rebuild = wins.size() != g_peek.cards.size() + g_peek.more, repaint = false;
+    for (auto& k : g_peek.cards) {
+        rebuild |= std::find(wins.begin(), wins.end(), k.window) == wins.end() || k.minimized != !!IsIconic(k.window);
+        if (std::wstring t = TitleOf(k.window); t != k.title) {
+            k.title = t;
+            repaint = true;
+        }
+    }
+    if (rebuild)
+        PeekShow(std::wstring(g_peek.key), g_peek.anchor);
+    else if (repaint)
+        PeekPaint();
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Soltar arquivos no Dock
+//
+// Num app, abre os arquivos nele. Na Lixeira, manda para a Lixeira, e só se for possível
+// recuperar: o que o Windows apagaria de vez é recusado.
+
+static std::vector<std::wstring> DroppedFiles(IDataObject* d) {
+    std::vector<std::wstring> v;
+    FORMATETC f{CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
+    STGMEDIUM s{};
+    if (!d || FAILED(d->GetData(&f, &s)))
+        return v;
+    auto h = (HDROP)s.hGlobal;
+    const UINT n = DragQueryFileW(h, 0xFFFFFFFF, nullptr, 0);
+    for (UINT i = 0; i < n; i++) {
+        std::wstring p(DragQueryFileW(h, i, nullptr, 0), 0);
+        if (!p.empty() && DragQueryFileW(h, i, p.data(), (UINT)p.size() + 1))
+            v.push_back(std::move(p));
+    }
+    ReleaseStgMedium(&s);
+    return v;
+}
+
+// Só um disco fixo deste computador tem Lixeira com certeza: rede, pendrive e CD não têm, e
+// o que já está na Lixeira seria apagado de vez.
+static bool CanRecycle(const std::wstring& p) {
+    if (p.size() < 4 || p[1] != L':' || p[2] != L'\\' || PathIsRootW(p.c_str()))
+        return false;
+    if (Lower(p).find(L"\\$recycle.bin") != std::wstring::npos)
+        return false;
+    const WCHAR root[] = {p[0], L':', L'\\', 0};
+    return GetDriveTypeW(root) == DRIVE_FIXED;
+}
+
+// A pessoa pode ter mandado o Windows apagar direto, ou a Lixeira ser pequena demais.
+struct BinLimit {
+    bool nuke = false;
+    ULONGLONG max = 0;  // bytes; 0: sem informação
+};
+static BinLimit BinOf(const std::wstring& path) {
+    constexpr PCWSTR explorer = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket",
+                     policy = L"Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer";
+    BinLimit b;
+    b.nuke = RegDword(policy, L"NoRecycleFiles", 0) || RegDword(explorer, L"NukeOnDelete", 0);
+    const WCHAR root[] = {path[0], L':', L'\\', 0};
+    WCHAR volume[64]{};
+    if (!GetVolumeNameForVolumeMountPointW(root, volume, 64))
+        return b;
+    std::wstring guid = volume;  // \\?\Volume{...}\ .
+    const size_t from = guid.find(L'{'), to = guid.find(L'}');
+    if (from == guid.npos || to == guid.npos)
+        return b;
+    const std::wstring key = std::wstring(explorer) + L"\\Volume\\" + guid.substr(from, to - from + 1);
+    b.nuke |= RegDword(key.c_str(), L"NukeOnDelete", 0) != 0;
+    b.max = (ULONGLONG)RegDword(key.c_str(), L"MaxCapacity", 0) << 20;
+    return b;
+}
+
+// O tamanho de um arquivo ou de uma pasta inteira; para de contar ao passar de `limit`.
+static ULONGLONG SizeUpTo(const std::wstring& path, ULONGLONG limit, int depth = 0) {
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a))
+        return 0;
+    ULONGLONG total = (ULONGLONG)a.nFileSizeHigh << 32 | a.nFileSizeLow;
+    if (!(a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || (a.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) || depth > 64)
+        return total;
+    WIN32_FIND_DATAW f;
+    HANDLE h = FindFirstFileW((path + L"\\*").c_str(), &f);
+    if (h == INVALID_HANDLE_VALUE)
+        return total;
+    do {
+        if (wcscmp(f.cFileName, L".") && wcscmp(f.cFileName, L".."))
+            total += SizeUpTo(path + L"\\" + f.cFileName, limit, depth + 1);
+    } while (total <= limit && FindNextFileW(h, &f));
+    FindClose(h);
+    return total;
+}
+
+// Cabe tudo na Lixeira? Na dúvida, não.
+static bool FitsInBin(const std::vector<std::wstring>& files) {
+    std::map<wchar_t, ULONGLONG> used;
+    for (auto& p : files) {
+        if (!CanRecycle(p))
+            return false;
+        const BinLimit b = BinOf(p);
+        if (b.nuke)
+            return false;
+        if (b.max && (used[towupper(p[0])] += SizeUpTo(p, b.max)) > b.max)
+            return false;
+    }
+    return !files.empty();
+}
+
+// A última palavra é do Windows: se ele for apagar de vez em vez de mandar para a Lixeira, a
+// operação é recusada antes de começar.
+struct OnlyRecycle : winrt::implements<OnlyRecycle, IFileOperationProgressSink> {
+    int refused = 0;
+    HRESULT __stdcall PreDeleteItem(DWORD flags, IShellItem*) noexcept override {
+        if (flags & TSF_DELETE_RECYCLE_IF_POSSIBLE)
+            return S_OK;
+        refused++;
+        return E_ABORT;
+    }
+    HRESULT __stdcall StartOperations() noexcept override { return S_OK; }
+    HRESULT __stdcall FinishOperations(HRESULT) noexcept override { return S_OK; }
+    HRESULT __stdcall PreRenameItem(DWORD, IShellItem*, LPCWSTR) noexcept override { return S_OK; }
+    HRESULT __stdcall PostRenameItem(DWORD, IShellItem*, LPCWSTR, HRESULT, IShellItem*) noexcept override { return S_OK; }
+    HRESULT __stdcall PreMoveItem(DWORD, IShellItem*, IShellItem*, LPCWSTR) noexcept override { return S_OK; }
+    HRESULT __stdcall PostMoveItem(DWORD, IShellItem*, IShellItem*, LPCWSTR, HRESULT, IShellItem*) noexcept override { return S_OK; }
+    HRESULT __stdcall PreCopyItem(DWORD, IShellItem*, IShellItem*, LPCWSTR) noexcept override { return S_OK; }
+    HRESULT __stdcall PostCopyItem(DWORD, IShellItem*, IShellItem*, LPCWSTR, HRESULT, IShellItem*) noexcept override { return S_OK; }
+    HRESULT __stdcall PostDeleteItem(DWORD, IShellItem*, HRESULT, IShellItem*) noexcept override { return S_OK; }
+    HRESULT __stdcall PreNewItem(DWORD, IShellItem*, LPCWSTR) noexcept override { return S_OK; }
+    HRESULT __stdcall PostNewItem(DWORD, IShellItem*, LPCWSTR, LPCWSTR, DWORD, HRESULT, IShellItem*) noexcept override { return S_OK; }
+    HRESULT __stdcall UpdateProgress(UINT, UINT) noexcept override { return S_OK; }
+    HRESULT __stdcall ResetTimer() noexcept override { return S_OK; }
+    HRESULT __stdcall PauseTimer() noexcept override { return S_OK; }
+    HRESULT __stdcall ResumeTimer() noexcept override { return S_OK; }
+};
+
+// Roda na thread de uma ação do shell. Falso: nada (ou nem tudo) foi para a Lixeira.
+static bool Recycle(const std::vector<std::wstring>& files) {
+    if (!FitsInBin(files))
+        return false;
+    com_ptr<IFileOperation> op;
+    if (FAILED(CoCreateInstance(CLSID_FileOperation, nullptr, CLSCTX_ALL, IID_PPV_ARGS(op.put()))))
+        return false;
+    // Sem FOF_NOCONFIRMATION: nenhuma pergunta de apagar de vez é respondida sozinha.
+    op->SetOperationFlags(FOF_ALLOWUNDO | FOFX_RECYCLEONDELETE | FOFX_ADDUNDORECORD | FOF_WANTNUKEWARNING | FOFX_EARLYFAILURE);
+    auto sink = winrt::make_self<OnlyRecycle>();
+    for (auto& p : files) {
+        com_ptr<IShellItem> item;
+        if (FAILED(SHCreateItemFromParsingName(p.c_str(), nullptr, IID_PPV_ARGS(item.put()))) || FAILED(op->DeleteItem(item.get(), sink.get())))
+            return false;  // tudo ou nada
+    }
+    const HRESULT hr = op->PerformOperations();
+    BOOL aborted = FALSE;
+    op->GetAnyOperationsAborted(&aborted);
+    // Interrompido pela própria pessoa não precisa de aviso.
+    return !sink->refused && (SUCCEEDED(hr) || aborted);
+}
+
+static bool IsFolder(const std::wstring& p) {
+    DWORD a = GetFileAttributesW(p.c_str());
+    return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+// O programa que recebe os arquivos. Interpretadores ficam de fora: soltar um roteiro neles
+// o executaria.
+static std::wstring ProgramFor(const App& a) {
+    std::wstring p = !a.target.empty() ? a.target : a.parse, low = Lower(p);
+    if (!low.ends_with(L".exe") || !PathFileExistsW(p.c_str()) && IconFile(p).empty())
+        return L"";
+    const std::wstring name = Lower(PathFindFileNameW(p.c_str()));
+    for (PCWSTR x : {L"cmd.exe", L"powershell.exe", L"pwsh.exe", L"wscript.exe", L"cscript.exe", L"mshta.exe", L"rundll32.exe", L"regsvr32.exe",
+                     L"msiexec.exe", L"conhost.exe", L"wsl.exe", L"bash.exe", L"explorer.exe", L"python.exe", L"pythonw.exe", L"py.exe",
+                     L"node.exe", L"java.exe", L"javaw.exe"})
+        if (name == x)
+            return L"";
+    std::wstring native = IconFile(p);
+    return native.empty() ? p : native;
+}
+
+static std::wstring Quoted(const std::wstring& p) { return L"\"" + p + (p.ends_with(L"\\") ? L"\\" : L"") + L"\""; }
+
+// Um app da Loja só abre os tipos que declarou.
+static bool PackagedHandles(const std::wstring& aumid, const std::wstring& ext) {
+    com_ptr<IEnumAssocHandlers> all;
+    if (FAILED(SHAssocEnumHandlers(ext.c_str(), ASSOC_FILTER_NONE, all.put())))
+        return false;
+    com_ptr<IAssocHandler> h;
+    ULONG got = 0;
+    while (all->Next(1, h.put(), &got) == S_OK) {
+        if (auto id = h.try_as<IObjectWithAppUserModelID>()) {
+            PWSTR s = nullptr;
+            bool same = SUCCEEDED(id->GetAppID(&s)) && s && !_wcsicmp(s, aumid.c_str());
+            CoTaskMemFree(s);
+            if (same)
+                return true;
+        }
+        h = nullptr;
+    }
+    return false;
+}
+
+static void ActivateFiles(const std::wstring& aumid, const std::vector<std::wstring>& files) {
+    ShellJob([aumid, files] {
+        std::vector<PIDLIST_ABSOLUTE> ids;
+        for (auto& f : files)
+            if (PIDLIST_ABSOLUTE id = nullptr; SUCCEEDED(SHParseDisplayName(f.c_str(), nullptr, &id, 0, nullptr)))
+                ids.push_back(id);
+        com_ptr<IShellItemArray> items;
+        com_ptr<IApplicationActivationManager> mgr;
+        if (!ids.empty() && SUCCEEDED(SHCreateShellItemArrayFromIDLists((UINT)ids.size(), (PCIDLIST_ABSOLUTE_ARRAY)ids.data(), items.put())) &&
+            SUCCEEDED(CoCreateInstance(CLSID_ApplicationActivationManager, nullptr, CLSCTX_LOCAL_SERVER, IID_PPV_ARGS(mgr.put())))) {
+            CoAllowSetForegroundWindow(mgr.get(), nullptr);
+            DWORD pid = 0;
+            if (HRESULT hr = mgr->ActivateForFile(aumid.c_str(), items.get(), L"open", &pid); FAILED(hr))
+                Wh_Log(L"ActivateForFile: %08X", (int)hr);
+        }
+        for (auto id : ids)
+            CoTaskMemFree(id);
+    });
+}
+
+static bool IsPackaged(const App& a) { return a.aumid.find(L'!') != std::wstring::npos && a.target.empty(); }
+
+// Dá para abrir estes arquivos neste app?
+static bool CanOpenWith(const App& a, const std::vector<std::wstring>& files) {
+    if (files.empty() || files.size() > 32)
+        return false;
+    size_t folders = 0, chars = 0;
+    for (auto& f : files) {
+        folders += IsFolder(f);
+        chars += f.size() + 3;
+    }
+    if (a.key == L"microsoft.windows.explorer")  // pastas, ou um arquivo para mostrar onde está
+        return files.size() == 1 || (folders == files.size() && folders <= 5);
+    if (IsPackaged(a)) {
+        std::set<std::wstring> types;
+        for (auto& f : files) {
+            const std::wstring ext = Lower(PathFindExtensionW(f.c_str()));
+            if (ext.empty() || IsFolder(f))
+                return false;
+            types.insert(ext);
+        }
+        return std::all_of(types.begin(), types.end(), [&](const std::wstring& t) { return AppHandles(a.aumid, t); });
+    }
+    return chars < 30000 && !ProgramFor(a).empty();
+}
+
+static void OpenDropped(const App& a, const std::vector<std::wstring>& files) {
+    CountUse(a.key);
+    if (a.key == L"microsoft.windows.explorer") {
+        for (auto& f : files)
+            if (IsFolder(f))
+                Open(f);
+            else
+                Open(L"explorer.exe", (L"/select," + Quoted(f)).c_str());
+        return;
+    }
+    if (IsPackaged(a))
+        return AppActivate(a.aumid, files);
+    std::wstring args;
+    for (auto& f : files)
+        args += (args.empty() ? L"" : L" ") + Quoted(f);
+    Open(ProgramFor(a), args.c_str());
+}
+
+// O que soltar aqui faria. `effect` fica DROPEFFECT_NONE quando nada.
+enum class DropDo { None, Open, Trash };
+struct DropPlan {
+    DropDo what = DropDo::None;
+    DWORD effect = DROPEFFECT_NONE;
+    std::wstring hint;
+};
+
+// A Lixeira de cada disco destes arquivos guarda o que recebe? (O tamanho é contado depois,
+// fora da interface.)
+static bool BinKeeps(const std::vector<std::wstring>& files) {
+    std::set<wchar_t> seen;
+    return std::all_of(files.begin(), files.end(), [&](const std::wstring& f) {
+        return CanRecycle(f) && (!seen.insert((wchar_t)towupper(f[0])).second || !BinOf(f).nuke);
+    });
+}
+
+static DropPlan PlanDrop(const DockItem* it, DWORD allowed) {
+    DropPlan p;
+    if (!it || g_drop.files.empty())
+        return p;
+    if (it->kind == Kind::Trash) {
+        // A origem precisa permitir mover: senão o arquivo não é da pessoa para tirar de lá.
+        if (!g_drop.recyclable)
+            g_drop.recyclable = BinKeeps(g_drop.files);
+        if (!(allowed & DROPEFFECT_MOVE) || !*g_drop.recyclable) {
+            p.hint = Tr(L"Não dá para mandar isto para a Lixeira", L"This cannot go to the Recycle Bin");
+            return p;
+        }
+        return {DropDo::Trash, DROPEFFECT_MOVE, Tr(L"Mover para a Lixeira", L"Move to Recycle Bin")};
+    }
+    if (it->kind != Kind::App || !it->app)
+        return p;
+    const DWORD effect = allowed & DROPEFFECT_LINK ? DROPEFFECT_LINK : allowed & DROPEFFECT_COPY ? DROPEFFECT_COPY : DROPEFFECT_NONE;
+    auto c = g_drop.can.find(it->key);
+    if (c == g_drop.can.end())
+        c = g_drop.can.emplace(it->key, CanOpenWith(*it->app, g_drop.files)).first;
+    if (!effect || !c->second) {
+        p.hint = it->app->name + Tr(L" não abre isto", L" cannot open this");
+        return p;
+    }
+    return {DropDo::Open, effect, Tr(L"Abrir com ", L"Open with ") + it->app->name};
+}
+
+// Acompanha o arraste: amplia o ícone sob o mouse e diz o que soltar faria.
+static DropPlan DropOver(POINTL pt, DWORD allowed) {
+    D.mouseX = (float)(pt.x - g_mon.left);
+    DockLayout();
+    ItemPtr it = D.hot >= 0 && D.hot < (int)D.items.size() ? D.items[D.hot] : nullptr;
+    DropPlan p = PlanDrop(it.get(), allowed);
+    g_drop.hint = p.hint;
+    PaintTip();
+    return p;
+}
+
+static void DropEnter(std::vector<std::wstring> files) {
+    DockDragCancel();
+    PeekClose();
+    g_drop = {};
+    g_drop.files = std::move(files);
+    D.inside = true;
+    UpdateDockVisibility();
+}
+
+static void DropLeave() {
+    g_drop = {};
+    D.inside = false;
+    D.tipFor = -1;
+    UpdateDockVisibility();
+    DockLayout();
+}
+
+// Devolve o efeito que o programa de origem deve ver.
+static DWORD DropHere(POINTL pt, DWORD allowed) {
+    DropPlan p = DropOver(pt, allowed);
+    ItemPtr it = D.hot >= 0 && D.hot < (int)D.items.size() ? D.items[D.hot] : nullptr;
+    const std::vector<std::wstring> files = g_drop.files;
+    DropLeave();
+    if (p.what == DropDo::Open) {
+        Bounce(*it);
+        OpenDropped(*it->app, files);
+        return p.effect;
+    }
+    if (p.what == DropDo::Trash)
+        FilesToBin(files);
+    // Na Lixeira, quem tira o arquivo somos nós: a origem não apaga nada.
+    return DROPEFFECT_NONE;
+}
+
+struct DockDropTarget : winrt::implements<DockDropTarget, IDropTarget> {
+    com_ptr<IDropTargetHelper> image;  // a miniatura que o Windows desenha junto do mouse
+    DockDropTarget() { CoCreateInstance(CLSID_DragDropHelper, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(image.put())); }
+
+    HRESULT __stdcall DragEnter(IDataObject* d, DWORD, POINTL pt, DWORD* effect) noexcept override {
+        try {
+            const DWORD allowed = *effect;
+            *effect = DROPEFFECT_NONE;
+            if (auto files = DroppedFiles(d); !files.empty()) {  // texto ou imagem soltos não são conosco
+                DropEnter(std::move(files));
+                *effect = DropOver(pt, allowed).effect;
+            }
+            if (image) {
+                POINT p{pt.x, pt.y};
+                image->DragEnter(D.hit, d, &p, *effect);
+            }
+        } catch (...) {
+            *effect = DROPEFFECT_NONE;
+        }
+        return S_OK;
+    }
+    HRESULT __stdcall DragOver(DWORD, POINTL pt, DWORD* effect) noexcept override {
+        try {
+            *effect = g_drop.files.empty() ? DROPEFFECT_NONE : DropOver(pt, *effect).effect;
+            if (image) {
+                POINT p{pt.x, pt.y};
+                image->DragOver(&p, *effect);
+            }
+        } catch (...) {
+            *effect = DROPEFFECT_NONE;
+        }
+        return S_OK;
+    }
+    HRESULT __stdcall DragLeave() noexcept override {
+        try {
+            if (image)
+                image->DragLeave();
+            if (!g_drop.files.empty())
+                DropLeave();
+        } catch (...) {
+        }
+        return S_OK;
+    }
+    HRESULT __stdcall Drop(IDataObject* d, DWORD, POINTL pt, DWORD* effect) noexcept override {
+        try {
+            if (image) {
+                POINT p{pt.x, pt.y};
+                image->Drop(d, &p, *effect);
+            }
+            *effect = g_drop.files.empty() ? DROPEFFECT_NONE : DropHere(pt, *effect);
+        } catch (...) {
+            *effect = DROPEFFECT_NONE;
+        }
+        return S_OK;
+    }
+};
+
 static LRESULT DockProc(HWND h, UINT m, WPARAM w, LPARAM l) {
-    static ItemPtr pressed;
-    // Encontra o item sob o cursor. Os cliques também passam por aqui, porque o Windows
-    // pode avisar que o mouse saiu (quando uma janela abre ou se minimiza) sem ele se mover.
-    auto locate = [&] {
-        TRACKMOUSEEVENT t{sizeof t, TME_LEAVE, h, 0};
-        TrackMouseEvent(&t);
+    // O ponto da mensagem, na tela.
+    auto at = [&] {
         POINT p{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
         ClientToScreen(h, &p);
+        return p;
+    };
+    // Encontra o item sob o cursor. Os cliques também passam por aqui, porque o Windows
+    // pode avisar que o mouse saiu (quando uma janela abre ou se minimiza) sem ele se mover.
+    auto locate = [&](POINT p) {
+        TRACKMOUSEEVENT t{sizeof t, TME_LEAVE, h, 0};
+        TrackMouseEvent(&t);
         D.mouseX = (float)(p.x - g_mon.left);
         if (!D.inside) {
             D.inside = true;
@@ -5264,10 +6362,21 @@ static LRESULT DockProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
         case WM_MOUSEACTIVATE:
             return MA_NOACTIVATE;
-        case WM_MOUSEMOVE:
-            locate();
+        case WM_MOUSEMOVE: {
+            const POINT p = at();
+            if (g_drag.item && !(w & MK_LBUTTON))  // a soltura se perdeu
+                DockDragCancel();
+            if (!g_drag.on)
+                locate(p);
+            if (g_drag.item)
+                DockDragMove(p);
+            else
+                PeekHover();
             return 0;
+        }
         case WM_MOUSELEAVE: {
+            if (g_drag.on)
+                return 0;
             // Uma janela que abre pode causar um aviso falso: o mouse continua sobre o Dock.
             POINT p;
             if (GetCursorPos(&p) && WindowFromPoint(p) == h) {
@@ -5276,22 +6385,48 @@ static LRESULT DockProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 return 0;
             }
             D.inside = false;
+            PeekLeave();
             UpdateDockVisibility();
             DockLayout();
             return 0;
         }
         case WM_LBUTTONDOWN:
-        case WM_LBUTTONDBLCLK:  // dois cliques seguidos: minimizar e restaurar
-            locate();
-            pressed = D.hot >= 0 ? D.items[D.hot] : nullptr;
+        case WM_LBUTTONDBLCLK: {  // dois cliques seguidos: minimizar e restaurar
+            const POINT p = at();
+            DockDragCancel();
+            locate(p);
+            KillTimer(g_ctl, TIMER_PEEK);
+            g_peek.wanted.clear();
+            if (D.hot >= 0) {
+                g_drag.item = D.items[D.hot];
+                g_drag.from = p;
+                SetCapture(h);
+            }
             return 0;
-        case WM_LBUTTONUP:
-            if (pressed && D.hot >= 0 && D.items[D.hot] == pressed)
+        }
+        case WM_LBUTTONUP: {
+            if (g_drag.on) {
+                DockDragMove(at());
+                DockDropItem();
+                return 0;
+            }
+            const POINT p = at();
+            const ItemPtr pressed = g_drag.item;
+            const bool here = PtInRect(&D.hitRect, p);
+            DockDragEnd(false);
+            if (pressed && here && D.hot >= 0 && D.items[D.hot] == pressed)
                 DockClick(pressed);
-            pressed = nullptr;
+            return 0;
+        }
+        case WM_CAPTURECHANGED:
+            if ((HWND)l != h)
+                DockDragCancel();
+            return 0;
+        case WM_RBUTTONDOWN:
+            DockDragCancel();
             return 0;
         case WM_RBUTTONUP:
-            if (D.hot >= 0)
+            if (D.hot >= 0 && !g_drag.item)
                 DockMenu(D.items[D.hot]);
             return 0;
         case WM_MBUTTONUP:
@@ -5303,10 +6438,6 @@ static LRESULT DockProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_APP_APPBAR:
             return 0;
     }
-    return DefWindowProcW(h, m, w, l);
-}
-
-static LRESULT PlainProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return DefWindowProcW(h, m, w, l);
 }
 
@@ -5405,9 +6536,22 @@ static void CreateDock() {
     ShowWindow(vis, SW_SHOWNOACTIVATE);
     ShowWindow(D.hit, SW_SHOWNOACTIVATE);
     UpdateDockVisibility();
+    // O registro guarda a referência; revogar a devolve.
+    if (HRESULT hr = RegisterDragDrop(D.hit, winrt::make<DockDropTarget>().get()); FAILED(hr))
+        Wh_Log(L"RegisterDragDrop: %08X", (int)hr);
 }
 
 static void DestroyDock() {
+    DockDragEnd(false);
+    PeekDrop();
+    if (g_ctl)
+        for (UINT id : {TIMER_PEEK, TIMER_PEEK_CLOSE, TIMER_PEEK_ASK, TIMER_BADGE})
+            KillTimer(g_ctl, id);
+    g_peek.wanted.clear();
+    g_closing.clear();
+    g_drop = {};
+    if (D.hit)
+        RevokeDragDrop(D.hit);
     WatchTrash({});
     if (D.appbar) {
         APPBARDATA d{sizeof d};
@@ -7272,6 +8416,9 @@ static AppSources ReadAppSources() {
     return out;
 }
 
+static bool PackagedHandles(const std::wstring& aumid, const std::wstring& ext);
+static void ActivateFiles(const std::wstring& aumid, const std::vector<std::wstring>& files);
+
 struct SystemCalls {
     void (*read[PART_COUNT])(SysState&);
     void (*setWifi)(bool on);
@@ -7295,6 +8442,10 @@ struct SystemCalls {
     AppSources (*sources)();
     AppDb (*apps)();
     std::shared_ptr<IconImage> (*icon)(const App&, int size);
+    // Arquivos soltos no Dock.
+    bool (*handles)(const std::wstring& aumid, const std::wstring& ext);
+    void (*activate)(const std::wstring& aumid, const std::vector<std::wstring>& files);
+    void (*recycle)(const std::vector<std::wstring>& files);
 };
 static void WatchRadio(bool on);
 static void WatchMedia(bool on);
@@ -7302,9 +8453,11 @@ static void WatchDevices(bool on);
 static bool ReadLink(WifiLink& l);
 static bool ReadOutput(AudioEnd& o);
 static bool ReadDrive(wchar_t letter, std::wstring& label);
+static void RecycleDropped(const std::vector<std::wstring>& files);
 SystemCalls g_calls = {{ReadWifi, ReadNetworks, ReadBluetoothRadio, ReadDevices, ReadAirplane, ReadQuiet, ReadBright, ReadOutputs, ReadMedia},
                        SetWifi, SetBluetooth, SendMedia, WatchRadio, WatchMedia, WatchDevices, ReadBatteries, ReadLink, ReadOutput, ReadDrive,
-                       ReadNotes, RemoveNote, WatchToasts, PersonPresent, ReadTrashBins, ReadAppSources, ReadApps, LoadAppIcon};
+                       ReadNotes, RemoveNote, WatchToasts, PersonPresent, ReadTrashBins, ReadAppSources, ReadApps, LoadAppIcon,
+                       PackagedHandles, ActivateFiles, RecycleDropped};
 
 // A lixeira: o sistema de arquivos avisa quando algo entra ou sai da unidade do Windows, e o
 // ícone muda na hora. A verificação de tempos em tempos continua como era, para as outras
@@ -9542,6 +10695,47 @@ static DWORD NoteMs() {
 
 static void NotesArrived(const NoteList& list, unsigned turn);
 
+// O número no Dock só precisa de quem mandou cada notificação: nada do que ela diz é lido.
+static void BadgeNotes(const NoteList& list) {
+    if (list.access == NoteList::Failed)
+        return;
+    std::map<uint32_t, std::wstring> now;
+    if (list.access == NoteList::Allowed)
+        for (auto& i : list.items) {
+            auto old = g_noteApps.find(i.id);
+            now[i.id] = old != g_noteApps.end() ? old->second : i.aumid;
+        }
+    if (now == g_noteApps)
+        return;
+    g_noteApps = std::move(now);
+    BadgeApply();
+}
+
+// Uma leitura só para a contagem: não anuncia nada na ilha nem marca nada como visto.
+static void BadgeRefresh() {
+    static std::atomic<bool> asked;
+    if (!S.badges || !D.win.hwnd || !g_noteWatching || g_fullscreen || g_locked || g_screenOff || asked.exchange(true))
+        return;
+    std::set<uint32_t> known;
+    for (auto& [id, app] : g_noteApps)
+        known.insert(id);
+    Job(LANE_NOTE, [known, turn = g_noteTurn] {
+        asked = false;
+        auto list = std::make_shared<NoteList>(g_calls.notes(known, false, false, false));
+        NewsLater([list, turn] {
+            if (turn == g_noteTurn && NotesOn())
+                BadgeNotes(*list);
+        });
+    });
+}
+
+static void BadgeForget() {
+    if (g_noteApps.empty())
+        return;
+    g_noteApps.clear();
+    BadgeApply();
+}
+
 static void NoteRefresh() {
     if (!NotesOn() || g_noteAsked.exchange(true))
         return;
@@ -9626,6 +10820,8 @@ static void NoteDismiss(uint32_t id) {
     Job(LANE_NOTE, [id] { g_calls.removeNote(id); });
     g_island.DropCards([id](const NoteCard& c) { return c.id == id; }, GetTickCount64());
     IslandUpdate(true);
+    if (g_noteApps.erase(id))
+        BadgeApply();
 }
 
 // Abre o app. A notificação sai da ilha, mas continua na central do Windows.
@@ -9696,6 +10892,7 @@ static void NotesArrived(const NoteList& list, unsigned turn) {
     }
     g_noteOk = list.access == NoteList::Allowed;
     g_noteQuiet = list.quiet;
+    BadgeNotes(list);
     ULONGLONG t = GetTickCount64();
     std::vector<uint32_t> gone;
     auto fresh = g_notes.Take(list, g_fullscreen || g_locked || g_screenOff, t, gone);
@@ -9747,6 +10944,7 @@ static void NotesApply() {
     g_handled.clear();
     g_notes = {};  // o que já existe ao ligar não é notícia
     g_toasts.clear();
+    BadgeForget();
     KillTimer(g_ctl, TIMER_NOTE);
     KillTimer(g_ctl, TIMER_NOTE_AGAIN);
     g_calls.watchToasts(on);
@@ -9767,6 +10965,7 @@ static void NotesStop() {
     g_noteTurn++;
     g_notes = {};
     g_toasts.clear();
+    BadgeForget();
     if (g_ctl)
         for (UINT id : {TIMER_NOTE, TIMER_NOTE_AGAIN, TIMER_INVITE})
             KillTimer(g_ctl, id);
@@ -10281,7 +11480,8 @@ static void ShowOsd(bool bright) {
     SetTimer(g_ctl, TIMER_OSD, 1500, nullptr);
 }
 
-static void Alert(const std::wstring& title, const std::wstring& text, const std::wstring& ok, std::function<void()> act) {
+static void Alert(const std::wstring& title, const std::wstring& text, const std::wstring& ok, std::function<void()> act,
+                  bool only) {
     ClosePopup();
     CloseControl();
     CloseStart();
@@ -10305,8 +11505,8 @@ static void Alert(const std::wstring& title, const std::wstring& text, const std
         c.Wrap(title, {20, 86, w - 20, 86 + th + 4}, 14, T.text, 700);
         c.Wrap(text, {20, 92 + th, w - 20, 96 + th + bh}, 12.5f, T.text);
         float y = 108 + th + bh;
-        for (int i = 0; i < 2; i++) {
-            Rect r{i ? w / 2 + 5 : 16, y, i ? w - 16 : w / 2 - 5, y + 32};
+        for (int i = only ? 1 : 0; i < 2; i++) {
+            Rect r{only ? 16 : i ? w / 2 + 5 : 16, y, i ? w - 16 : w / 2 - 5, y + 32};
             bool down = g_alert.Down(r), hot = g_alert.Hover(r);
             c.Fill(r, 8, i ? C(down ? 0x0862CC : hot ? 0x2A8CFF : kAccent) : hot ? T.tileHot : T.off);
             c.Center(i ? ok : Tr(L"Cancelar", L"Cancel"), {r.left, r.top, r.right, r.bottom - 1}, 13, i ? C(0xFFFFFF) : T.text, 600);
@@ -10320,6 +11520,26 @@ static void Alert(const std::wstring& title, const std::wstring& text, const std
     float h = 156 + th + bh;
     g_alert.Show(w, h, (g_mon.left + g_mon.right - (int)(w * g_scale)) / 2, g_mon.top + (int)((g_mon.bottom - g_mon.top - h * g_scale) * .36f), true);
 }
+
+static void RecycleRefused() {
+    Alert(Tr(L"Os arquivos não foram para a Lixeira", L"The files were not moved to the Recycle Bin"),
+          Tr(L"O Windows não conseguiria recuperá-los depois, então o MacUI não mexeu neles.",
+             L"Windows could not recover them later, so MacUI left them alone."),
+          L"OK", [] {}, true);
+}
+
+static void RecycleDropped(const std::vector<std::wstring>& files) {
+    ShellJob([files] {
+        const bool ok = Recycle(files);
+        PostMessageW(g_ctl, WM_APP_REFRESH, 0, 0);
+        if (!ok)
+            NewsLater(RecycleRefused);
+    });
+}
+
+static bool AppHandles(const std::wstring& aumid, const std::wstring& ext) { return g_calls.handles(aumid, ext); }
+static void AppActivate(const std::wstring& aumid, const std::vector<std::wstring>& files) { g_calls.activate(aumid, files); }
+static void FilesToBin(const std::vector<std::wstring>& files) { g_calls.recycle(files); }
 
 static void ConfirmPower(bool restart) {
     if (restart)
@@ -10391,6 +11611,7 @@ int g_iconThreads;  // com g_iconLock
 constexpr float kStartW = 668, kStartMin = 560, kStartMax = 860, kCell = 104, kCellH = 97, kSpotW = 620;
 
 static bool StartOpen() { return N.p.Open(); }
+static bool PanelsOpen() { return StartOpen() || Q.p.Open() || g_alert.Open(); }
 static HWND StartWindow() { return N.p.win.hwnd; }
 static void LaunchApp(const AppPtr& a, PCWSTR verb = nullptr);
 
@@ -12274,6 +13495,8 @@ static void UpdateForeground() {
             flyout = exe == L"searchhost.exe" || exe == L"startmenuexperiencehost.exe" || exe == L"shellexperiencehost.exe" || exe == L"shellhost.exe";
         }
     }
+    if (g_flyoutOpen && !flyout)  // a central de notificações pode ter sido limpa
+        SetTimer(g_ctl, TIMER_BADGE, 500, nullptr);
     g_flyoutOpen = flyout;
     std::wstring name = L"Windows";
     if (ours && h && h == A.win.hwnd)
@@ -12412,6 +13635,7 @@ static void ApplyTheme() {
     for (GlassWin* g : {&W1, &W2})
         if (g->hwnd)
             g->SetTint(T.widget);
+    PeekClose();  // reabre nas cores novas
     if (D.win.hwnd) {
         D.win.SetTint(T.dock);
         PaintDockFrame();
@@ -12471,6 +13695,7 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                     if (GetForegroundWindow() != g_lastForeground)  // o aviso se perdeu
                         UpdateForeground();
                     if (tick % 6 == 0 && !g_fullscreen) {
+                        BadgeRefresh();  // lida no app, a notificação sai do número
                         UpdateStatus();
                         if (g_working && !K.watching)  // o Windows ainda não tinha respondido
                             IslandMediaRefresh();
@@ -12525,6 +13750,19 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                         Wh_Log(L"A lista de apps demora: o Dock entra sem ela");
                         AppsReady();
                     }
+                    break;
+                case TIMER_PEEK:
+                    PeekTimer();
+                    break;
+                case TIMER_PEEK_CLOSE:
+                    PeekCloseTimer();
+                    break;
+                case TIMER_PEEK_ASK:
+                    PeekAsked();
+                    break;
+                case TIMER_BADGE:
+                    KillTimer(h, TIMER_BADGE);
+                    BadgeRefresh();
                     break;
                 case TIMER_OSD:
                     KillTimer(h, TIMER_OSD);
@@ -12763,6 +14001,7 @@ static LRESULT ControlProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 static DWORD WINAPI UiThread(void*) {
     SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     winrt::init_apartment(winrt::apartment_type::single_threaded);
+    const bool ole = SUCCEEDED(OleInitialize(nullptr));  // para receber arquivos no Dock
     com_ptr<ABI::Windows::System::IDispatcherQueueController> dq;
     CreateDispatcherQueueController({sizeof(DispatcherQueueOptions), DQTYPE_THREAD_CURRENT, DQTAT_COM_NONE}, dq.put());
 
@@ -12828,6 +14067,8 @@ static DWORD WINAPI UiThread(void*) {
         RestoreTaskbar();
     }
     RestoreLook();
+    if (ole)
+        OleUninitialize();
     return 0;
 }
 

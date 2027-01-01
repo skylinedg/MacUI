@@ -3471,6 +3471,710 @@ CASO(ilha_barra_sem_sobreposicao) {
     }
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// Dock: arrastar, prévias, arquivos soltos e número de notificações
+
+// Uma mensagem do mouse para o Dock, num ponto da tela.
+static void NoDockMouse(UINT m, POINT tela, WPARAM w = 0) {
+    falso::S().mouse = tela;
+    POINT p = tela;
+    ScreenToClient(D.hit, &p);
+    SendMessageW(D.hit, m, w, MAKELPARAM(p.x, p.y));
+}
+static POINT SobreIcone(PCWSTR chave) {
+    auto i = NoDock(chave);
+    CONFERE(i != nullptr);
+    float x = i ? i->x + i->w / 2 : 0;
+    return {g_mon.left + (int)x, g_mon.bottom - (int)(DockMargin() + DockHeight() / 2)};
+}
+// Os itens antes do separador, com nomes curtos.
+static std::wstring Ordem() {
+    std::wstring s;
+    for (auto& i : D.items) {
+        if (i->kind == Kind::Sep)
+            break;
+        std::wstring k = i->kind == Kind::Start ? L"start" : i->key;
+        if (k.starts_with(L"exemplo."))
+            k = k.substr(8);
+        else if (k == L"microsoft.windows.explorer")
+            k = L"explorador";
+        s += k.substr(0, k.find_first_of(L"_!")) + L" ";
+    }
+    return s;
+}
+static bool Comeca(const std::wstring& s, const std::wstring& inicio) { return s.starts_with(inicio); }
+
+// Aperta em `de` e leva até `para`, sem soltar.
+static void Puxar(POINT de, POINT para) {
+    NoDockMouse(WM_MOUSEMOVE, de);
+    NoDockMouse(WM_LBUTTONDOWN, de, MK_LBUTTON);
+    NoDockMouse(WM_MOUSEMOVE, {(de.x + para.x) / 2, (de.y + para.y) / 2}, MK_LBUTTON);
+    NoDockMouse(WM_MOUSEMOVE, para, MK_LBUTTON);
+}
+static void Arrastar(PCWSTR de, PCWSTR para) {
+    POINT a = SobreIcone(de), b = SobreIcone(para);
+    Puxar(a, b);
+    NoDockMouse(WM_LBUTTONUP, b);
+}
+static void Reiniciar() {  // como o MacUI fechado e aberto de novo: só fica o que foi guardado
+    DestroyDock();
+    g_lists.clear();
+    CreateDock();
+}
+static bool Aberto(PCWSTR o) {
+    return std::find(falso::S().efeitos.begin(), falso::S().efeitos.end(), o) != falso::S().efeitos.end();
+}
+
+struct ComDock {
+    ComDock() {
+        CreateUi();
+        ambiente::Esperar(30);
+    }
+    ~ComDock() {
+        ClosePopup();
+        DestroyUi();
+    }
+};
+
+const std::wstring kOrdem = L"start explorador navegador correio musica notas ";
+
+CASO(dock_clique_continua_abrindo) {
+    ComDock ui;
+    CONFERE(Comeca(Ordem(), kOrdem));
+    POINT p = SobreIcone(L"exemplo.navegador");
+    const int folga = (int)(4 * g_scale);
+    NoDockMouse(WM_MOUSEMOVE, p);
+    NoDockMouse(WM_LBUTTONDOWN, p, MK_LBUTTON);
+    NoDockMouse(WM_MOUSEMOVE, {p.x + folga, p.y}, MK_LBUTTON);  // dentro da folga do Windows
+    CONFERE(!g_drag.on);
+    NoDockMouse(WM_LBUTTONUP, {p.x + folga, p.y});
+    CONFERE(Aguardar(3000, [] { return Aberto(L"abrir exemplo:exemplo.navegador"); }) < 3000);
+    CONFERE(Comeca(Ordem(), kOrdem) && StoredList(L"dockOrder").empty());
+    // Um pouco além da folga já é arraste, e não abre nada.
+    falso::S().efeitos.clear();
+    p = SobreIcone(L"exemplo.navegador");
+    Puxar(p, {p.x + folga + 1, p.y});
+    CONFERE(g_drag.on);
+    NoDockMouse(WM_LBUTTONUP, {p.x + folga + 1, p.y});
+    ambiente::Esperar(100);
+    CONFERE(!g_drag.on && falso::S().efeitos.empty() && Comeca(Ordem(), kOrdem));
+}
+
+CASO(dock_arrastar_reordena_e_guarda) {
+    ComDock ui;
+    const std::wstring antes = Ordem();
+    Arrastar(L"exemplo.navegador", L"exemplo.musica");
+    const std::wstring depois = Ordem();
+    CONFERE(Comeca(depois, L"start explorador correio musica navegador notas "));
+    IGUAL(depois.size(), antes.size());
+    CONFERE(!g_drag.on && !g_drag.item && !g_drag.ghost.hwnd);
+    CONFERE(falso::S().efeitos.empty());  // arrastar não abre
+    Reiniciar();
+    IGUAL(Ordem(), depois);
+    // De volta para o começo, e o Iniciar também muda de lugar.
+    Arrastar(L"exemplo.navegador", L"microsoft.windows.explorer");
+    CONFERE(Comeca(Ordem(), L"start navegador explorador "));
+    Arrastar(L":start", L"microsoft.windows.explorer");
+    CONFERE(Comeca(Ordem(), L"navegador explorador start "));
+    Reiniciar();
+    CONFERE(Comeca(Ordem(), L"navegador explorador start "));
+    // O que for fixado depois entra no fim, venha de onde vier.
+    PinToDock(L"exemplo.agenda", true);
+    CONFERE(Ordem().ends_with(L" agenda "));
+    falso::Definir("dockExtraApps", "[Exemplo.Calculadora, start, explorer, Exemplo.Navegador]");
+    LoadSettings();
+    RefreshDock();
+    CONFERE(Comeca(Ordem(), L"navegador explorador start "));
+    CONFERE(Ordem().ends_with(L" agenda calculadora ") || Ordem().ends_with(L" calculadora agenda "));
+}
+
+// Os apps fixados na barra de tarefas, como o Windows os guarda.
+static void Barra(const std::vector<std::wstring>& atalhos) {
+    std::vector<BYTE> v;
+    for (auto& a : atalhos) {
+        PIDLIST_ABSOLUTE id = nullptr;
+        CONFERE(SUCCEEDED(SHParseDisplayName(a.c_str(), nullptr, &id, 0, nullptr)));
+        if (!id)
+            continue;
+        const DWORD n = ILGetSize(id);
+        v.push_back(0);
+        v.insert(v.end(), (const BYTE*)&n, (const BYTE*)&n + 4);
+        v.insert(v.end(), (const BYTE*)id, (const BYTE*)id + n);
+        CoTaskMemFree(id);
+    }
+    v.push_back(0xFF);
+    falso::Registro()[falso::ChaveReg(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Taskband", L"Favorites")] = v;
+}
+
+// Arquivos do próprio teste, numa pasta temporária que some no fim.
+struct Pasta {
+    std::wstring raiz;
+    std::vector<std::wstring> feitos;
+    Pasta() {
+        WCHAR t[MAX_PATH];
+        GetTempPathW(MAX_PATH, t);
+        raiz = std::wstring(t) + L"macui-teste-dock-" + std::to_wstring(GetCurrentProcessId());
+        CreateDirectoryW(raiz.c_str(), nullptr);
+    }
+    std::wstring Arquivo(const std::wstring& nome, size_t bytes = 3) {
+        std::wstring p = raiz + L"\\" + nome;
+        HANDLE f = CreateFileW(p.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+        CONFERE(f != INVALID_HANDLE_VALUE);
+        std::vector<char> b(bytes, 'x');
+        DWORD n;
+        WriteFile(f, b.data(), (DWORD)b.size(), &n, nullptr);
+        CloseHandle(f);
+        feitos.push_back(p);
+        return p;
+    }
+    std::wstring Dentro(const std::wstring& nome) {
+        std::wstring p = raiz + L"\\" + nome;
+        CreateDirectoryW(p.c_str(), nullptr);
+        feitos.push_back(p);
+        return p;
+    }
+    ~Pasta() {
+        for (auto i = feitos.rbegin(); i != feitos.rend(); ++i)
+            DeleteFileW(i->c_str()) || RemoveDirectoryW(i->c_str());
+        RemoveDirectoryW(raiz.c_str());
+    }
+};
+
+// Um atalho, como os que a barra de tarefas guarda.
+static std::wstring Atalho(Pasta& p, const std::wstring& nome, const std::wstring& alvo) {
+    const std::wstring caminho = p.raiz + L"\\" + nome;
+    com_ptr<IShellLinkW> l;
+    CONFERE(SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(l.put()))));
+    l->SetPath(alvo.c_str());
+    CONFERE(SUCCEEDED(l.as<IPersistFile>()->Save(caminho.c_str(), TRUE)));
+    p.feitos.push_back(caminho);
+    return caminho;
+}
+
+CASO(dock_ordem_sobrevive_a_barra_de_tarefas) {
+    Pasta p;
+    const std::wstring um = p.Arquivo(L"um.exe"), dois = p.Arquivo(L"dois.exe");
+    const std::wstring a = Atalho(p, L"um.lnk", um), b = Atalho(p, L"dois.lnk", dois);
+    falso::Definir("dockTaskbarPins", "true");
+    LoadSettings();
+    Barra({a});
+    ComDock ui;
+    const std::wstring ku = Lower(um), kd = Lower(dois);
+    auto posicao = [](const std::wstring& k) {
+        for (size_t i = 0; i < D.items.size(); i++)
+            if (D.items[i]->key == k)
+                return (int)i;
+        return -1;
+    };
+    const int fim = posicao(L":sep") - 1;
+    CONFERE(posicao(ku) >= 0 && posicao(kd) < 0);
+    // Um arraste qualquer passa a ordem para o MacUI, com o app da barra no meio.
+    POINT de = SobreIcone(ku.c_str()), para = SobreIcone(L"exemplo.navegador");
+    Puxar(de, para);
+    NoDockMouse(WM_LBUTTONUP, para);
+    const int onde = posicao(ku);
+    CONFERE(onde >= 0 && onde < fim);
+    Barra({b, a});  // fixado na barra depois, e antes do outro lá
+    RefreshDock();
+    IGUAL(posicao(ku), onde);
+    IGUAL(posicao(kd), posicao(L":sep") - 1);
+    Barra({});  // tirado da barra, some; fixado de novo, volta ao mesmo lugar
+    RefreshDock();
+    CONFERE(posicao(ku) < 0 && posicao(kd) < 0);
+    Arrastar(L"exemplo.correio", L"exemplo.navegador");  // arrastar sem ele não o esquece
+    Barra({a});
+    Reiniciar();
+    CONFERE(posicao(ku) >= 0 && posicao(ku) <= onde + 1);
+}
+
+CASO(dock_arrastar_para_fora_remove) {
+    ComDock ui;
+    const size_t itens = D.items.size();
+    POINT de = SobreIcone(L"exemplo.navegador"), fora{de.x, g_mon.bottom - (int)(350 * g_scale)};
+    Puxar(de, fora);
+    CONFERE(g_drag.on && g_drag.out && g_drag.removable && IsWindowVisible(g_drag.ghost.hwnd));
+    NoDockMouse(WM_LBUTTONUP, fora);
+    CONFERE(!NoDock(L"exemplo.navegador"));
+    IGUAL(D.items.size(), itens - 1);
+    CONFERE(Contains(StoredList(L"dockRemoved"), L"exemplo.navegador"));
+    CONFERE(!g_drag.ghost.hwnd);
+    Reiniciar();
+    CONFERE(!NoDock(L"exemplo.navegador"));
+    PinToDock(L"exemplo.navegador", true);  // "Manter no Dock" o devolve
+    // Sem arraste de ordem, ela ainda é a da barra de tarefas e das opções: volta ao lugar.
+    CONFERE(Comeca(Ordem(), kOrdem));
+    // Com a ordem já do MacUI, quem volta entra no fim.
+    Arrastar(L"exemplo.musica", L"exemplo.navegador");
+    PinToDock(L"exemplo.navegador", false);
+    PinToDock(L"exemplo.navegador", true);
+    CONFERE(Ordem().ends_with(L" navegador "));
+    // O Iniciar volta ao lugar; o separador e a Lixeira nem saem do deles.
+    const std::wstring antes = Ordem();
+    de = SobreIcone(L":start");
+    Puxar(de, {de.x, fora.y});
+    CONFERE(g_drag.on && !g_drag.removable);
+    NoDockMouse(WM_LBUTTONUP, {de.x, fora.y});
+    IGUAL(Ordem(), antes);
+    de = SobreIcone(L":trash");
+    Puxar(de, {de.x - 200, de.y});
+    CONFERE(!g_drag.on);
+    NoDockMouse(WM_LBUTTONUP, {de.x - 200, de.y});
+    IGUAL(Ordem(), antes);
+}
+
+CASO(dock_esc_cancela_o_arraste) {
+    ComDock ui;
+    const std::wstring antes = Ordem();
+    auto esc = [] {
+        KBDLLHOOKSTRUCT k{};
+        k.vkCode = VK_ESCAPE;
+        IGUAL((int)DragKeyHook(HC_ACTION, WM_KEYDOWN, (LPARAM)&k), 1);  // o Esc não vai para o app
+        ambiente::Esperar(40);
+    };
+    POINT de = SobreIcone(L"exemplo.navegador"), para = SobreIcone(L"exemplo.musica");
+    Puxar(de, para);
+    CONFERE(g_drag.on && Ordem() != antes);
+    PinToDock(L"exemplo.agenda", true);  // o Dock só é relido depois do arraste
+    CONFERE(!NoDock(L"exemplo.agenda") && g_drag.stale);
+    esc();
+    CONFERE(!g_drag.on && !g_drag.item && !g_drag.ghost.hwnd);
+    CONFERE(Comeca(Ordem(), antes.substr(0, 30)) && NoDock(L"exemplo.agenda"));
+    CONFERE(StoredList(L"dockOrder").empty());
+    NoDockMouse(WM_LBUTTONUP, para);  // o botão solto depois não abre nada
+    ambiente::Esperar(100);
+    CONFERE(falso::S().efeitos.empty());
+    // Arrastando para fora, o Esc também desfaz; perder o mouse, idem.
+    de = SobreIcone(L"exemplo.navegador");
+    Puxar(de, {de.x, g_mon.bottom - (int)(350 * g_scale)});
+    esc();
+    CONFERE(NoDock(L"exemplo.navegador") && StoredList(L"dockRemoved").empty());
+    Puxar(SobreIcone(L"exemplo.navegador"), SobreIcone(L"exemplo.musica"));
+    SendMessageW(D.hit, WM_CAPTURECHANGED, 0, 0);
+    CONFERE(!g_drag.on && StoredList(L"dockOrder").empty());
+    CONFERE(Comeca(Ordem(), antes.substr(0, 30)));
+}
+
+// Janelas de mentira de um app do Dock, como se fossem de outro processo.
+struct Janelas {
+    std::vector<HWND> v;
+    HWND Nova(PCWSTR app, const std::wstring& titulo) {
+        HWND h = ambiente::JanelaDeExemplo(titulo.c_str());
+        falso::S().deOutros.insert(h);
+        g_resolved[h] = {4, ficticio::App_(app), GetTickCount64(), true};
+        v.push_back(h);
+        return h;
+    }
+    ~Janelas() {
+        for (HWND h : v)
+            if (IsWindow(h))
+                DestroyWindow(h);
+        g_resolved.clear();
+    }
+};
+
+// Deixa o mouse parado no ícone até a prévia aparecer.
+static bool PararSobre(PCWSTR chave) {
+    NoDockMouse(WM_MOUSEMOVE, SobreIcone(chave));
+    return Aguardar(3000, [] { return PeekShowing(); }) < 3000;
+}
+static void NaPrevia(UINT m, const Rect& r) {
+    const int x = (int)((r.left + r.right) / 2 * g_scale), y = (int)((r.top + r.bottom) / 2 * g_scale);
+    falso::S().mouse = {g_peek.rc.left + x, g_peek.rc.top + y};
+    SendMessageW(g_peek.win.hwnd, m, 0, MAKELPARAM(x, y));
+}
+static PeekCard* Cartao(HWND h) {
+    for (auto& c : g_peek.cards)
+        if (c.window == h)
+            return &c;
+    return nullptr;
+}
+// A prévia cabe na tela, entre a barra de menus e o ícone ampliado.
+static void ConfereLugar() {
+    CONFERE(g_peek.rc.left >= g_mon.left && g_peek.rc.right <= g_mon.right);
+    CONFERE(g_peek.rc.top >= g_mon.top + (int)(S.barHeight * g_scale));
+    CONFERE(g_peek.rc.bottom <= g_mon.bottom - (int)(DockMargin() + DockPadY() + IconPx() * S.magnification / 100));
+}
+
+CASO(dock_previas_das_janelas) {
+    ComDock ui;
+    Janelas j;
+    HWND a = j.Nova(L"Exemplo.Navegador", L"Primeira página de exemplo");
+    HWND b = j.Nova(L"Exemplo.Navegador", L"Segunda página, com um título comprido demais para o cartão");
+    HWND c = j.Nova(L"Exemplo.Navegador", L"Terceira");
+    ShowWindow(c, SW_SHOWMINNOACTIVE);
+    RefreshDock();
+    IGUAL(NoDock(L"exemplo.navegador")->windows.size(), (size_t)3);
+    CONFERE(PararSobre(L"exemplo.navegador"));
+    IGUAL(g_peek.cards.size(), (size_t)3);
+    IGUAL(falso::Miniaturas().size(), (size_t)3);
+    ConfereLugar();
+    CONFERE(!D.tip.IsVisible());  // o nome do ícone não fica sob a prévia
+    for (HWND h : {a, b, c}) {
+        PeekCard* k = Cartao(h);
+        CONFERE(k && k->live);
+        if (!k || !k->live)
+            continue;
+        auto& m = falso::Miniaturas()[k->thumb];
+        CONFERE(m.destino == g_peek.win.hwnd && m.origem == h && m.visivel);
+        CONFERE(fabsf(m.onde.left - k->picture.left * g_scale) <= 1 && fabsf(m.onde.bottom - k->picture.bottom * g_scale) <= 1);
+        CONFERE(k->picture.top >= k->card.top + kPeekHead - 1 && k->picture.bottom <= k->card.bottom);  // sem cobrir o título
+        const float proporcao = (float)(m.onde.right - m.onde.left) / std::max(1l, m.onde.bottom - m.onde.top);
+        CONFERE(fabsf(proporcao - 500.f / 350) < .05f);
+        CONFERE(k->close.right < k->card.right && k->close.bottom < k->picture.top);
+    }
+    CONFERE(Cartao(c) && Cartao(c)->minimized);
+    // Clicar traz para a frente, também a minimizada.
+    NaPrevia(WM_LBUTTONUP, Cartao(c)->picture);
+    CONFERE(Aguardar(2000, [] { return !PeekShowing(); }) < 2000);
+    CONFERE(falso::S().emFoco == c && !IsIconic(c));
+    IGUAL(falso::Miniaturas().size(), (size_t)0);
+}
+
+CASO(dock_previas_sem_miniatura) {
+    ComDock ui;
+    Janelas j;
+    HWND a = j.Nova(L"Exemplo.Correio", L"Mensagem"), b = j.Nova(L"Exemplo.Correio", L"Rascunho");
+    falso::S().semMiniatura.insert(a);
+    ShowWindow(b, SW_SHOWMINNOACTIVE);
+    falso::S().tamanhoFonte[b] = {160, 28};  // o Windows não guardou o conteúdo dela
+    RefreshDock();
+    CONFERE(PararSobre(L"exemplo.correio"));
+    CONFERE(Cartao(a) && !Cartao(a)->live && Cartao(b) && !Cartao(b)->live);
+    IGUAL(falso::Miniaturas().size(), (size_t)0);
+    // Restaurada, a miniatura volta.
+    falso::S().tamanhoFonte.clear();
+    ShowWindow(b, SW_SHOWNOACTIVATE);
+    RefreshDock();
+    CONFERE(Cartao(b) && Cartao(b)->live && !Cartao(b)->minimized);
+}
+
+static LRESULT CALLBACK Teimosa(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_CLOSE) {  // "Deseja salvar?": não fecha sem a resposta
+        SetPropW(h, L"pediram", (HANDLE)((INT_PTR)GetPropW(h, L"pediram") + 1));
+        return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
+CASO(dock_previas_fechar_e_pedir) {
+    ComDock ui;
+    Janelas j;
+    HWND a = j.Nova(L"Exemplo.Notas", L"Sem alterações"), b = j.Nova(L"Exemplo.Notas", L"Com alterações");
+    SetWindowLongPtrW(b, GWLP_WNDPROC, (LONG_PTR)Teimosa);
+    RefreshDock();
+    CONFERE(PararSobre(L"exemplo.notas"));
+    NaPrevia(WM_LBUTTONUP, Cartao(a)->close);
+    CONFERE(Aguardar(2000, [a] { return !IsWindow(a); }) < 2000);
+    RefreshDock();  // o aviso do Windows de que a janela sumiu
+    CONFERE(PeekShowing());
+    IGUAL(g_peek.cards.size(), (size_t)1);
+    ambiente::Esperar(kPeekAsk + 200);
+    CONFERE(PeekShowing());  // fechou sem perguntar: nada muda
+    NaPrevia(WM_MBUTTONUP, Cartao(b)->picture);
+    CONFERE(Aguardar(3000, [b] { return falso::S().emFoco == b; }) < 3000);
+    CONFERE(IsWindow(b) && GetPropW(b, L"pediram") == (HANDLE)1);  // só o pedido normal, uma vez
+    CONFERE(!PeekShowing());  // a pergunta do app fica à vista
+    RemovePropW(b, L"pediram");
+}
+
+CASO(dock_previas_somem_quando_devem) {
+    ComDock ui;
+    Janelas j;
+    j.Nova(L"Exemplo.Notas", L"Uma");
+    j.Nova(L"Exemplo.Musica", L"Outra");
+    RefreshDock();
+    // Passando depressa, nada aparece.
+    NoDockMouse(WM_MOUSEMOVE, SobreIcone(L"exemplo.notas"));
+    ambiente::Esperar(100);
+    CONFERE(!PeekShowing());
+    SendMessageW(D.hit, WM_MOUSELEAVE, 0, 0);
+    falso::S().mouse = {10, 10};
+    SendMessageW(D.hit, WM_MOUSELEAVE, 0, 0);
+    ambiente::Esperar(kPeekWait + 150);
+    CONFERE(!PeekShowing());
+    // Esc.
+    CONFERE(PararSobre(L"exemplo.notas"));
+    KBDLLHOOKSTRUCT k{};
+    k.vkCode = VK_ESCAPE;
+    IGUAL((int)PeekKeyHook(HC_ACTION, WM_KEYDOWN, (LPARAM)&k), 1);
+    CONFERE(Aguardar(2000, [] { return !PeekShowing(); }) < 2000);
+    // De um app para outro, e para um ícone sem janelas.
+    CONFERE(PararSobre(L"exemplo.notas"));
+    NoDockMouse(WM_MOUSEMOVE, SobreIcone(L"exemplo.musica"));
+    CONFERE(Aguardar(2000, [] { return g_peek.key == L"exemplo.musica"; }) < 2000);
+    NoDockMouse(WM_MOUSEMOVE, SobreIcone(L"exemplo.correio"));
+    CONFERE(!PeekShowing());
+    // O menu do ícone toma o lugar dela.
+    CONFERE(PararSobre(L"exemplo.notas"));
+    NoDockMouse(WM_RBUTTONUP, SobreIcone(L"exemplo.notas"));
+    CONFERE(!PeekShowing() && P.win.hwnd);
+    ClosePopup();
+    // O mouse foi embora; se ele chega à prévia, ela fica.
+    CONFERE(PararSobre(L"exemplo.notas"));
+    falso::S().mouse = {10, 10};
+    SendMessageW(D.hit, WM_MOUSELEAVE, 0, 0);
+    ambiente::Esperar(100);
+    NaPrevia(WM_MOUSEMOVE, g_peek.cards[0].picture);
+    ambiente::Esperar(kPeekGrace + 150);
+    CONFERE(PeekShowing());
+    falso::S().mouse = {10, 10};
+    SendMessageW(g_peek.win.hwnd, WM_MOUSELEAVE, 0, 0);
+    CONFERE(Aguardar(2000, [] { return !PeekShowing(); }) < 2000);
+    // Tema novo.
+    CONFERE(PararSobre(L"exemplo.notas"));
+    falso::DefinirModoEscuro(!T.dark);
+    ApplyTheme();
+    CONFERE(!PeekShowing());
+    IGUAL(falso::Miniaturas().size(), (size_t)0);
+    // Desligada nas opções.
+    falso::Definir("dockPreviews", "false");
+    LoadSettings();
+    NoDockMouse(WM_MOUSEMOVE, SobreIcone(L"exemplo.notas"));
+    ambiente::Esperar(kPeekWait + 250);
+    CONFERE(!PeekShowing());
+}
+
+CASO(dock_previas_muitas_janelas) {
+    for (RECT tela : {RECT{0, 0, 1366, 768}, RECT{0, 0, 800, 480}}) {
+        falso::S().tela = tela;
+        ComDock ui;
+        Janelas j;
+        for (int i = 0; i < 14; i++)
+            j.Nova(L"Exemplo.Notas", L"Nota " + std::to_wstring(i + 1));
+        RefreshDock();
+        CONFERE(PararSobre(L"exemplo.notas"));
+        ConfereLugar();
+        IGUAL((int)g_peek.cards.size() + g_peek.more, 14);
+        for (auto& c : g_peek.cards)
+            CONFERE(c.card.left >= 0 && c.card.right <= g_peek.w && c.card.bottom <= g_peek.h);
+        if (tela.right == 800)
+            CONFERE(g_peek.more > 0);
+    }
+}
+
+// O que o programa de origem entrega ao arrastar arquivos.
+static com_ptr<IDataObject> Arrastados(const std::vector<std::wstring>& arquivos) {
+    com_ptr<IDataObject> d;
+    CONFERE(SUCCEEDED(SHCreateDataObject(nullptr, 0, nullptr, nullptr, IID_PPV_ARGS(d.put()))));
+    std::wstring todos;
+    for (auto& a : arquivos)
+        todos += a + L'\0';
+    todos += L'\0';
+    HGLOBAL g = GlobalAlloc(GHND, sizeof(DROPFILES) + todos.size() * sizeof(wchar_t));
+    auto* df = (DROPFILES*)GlobalLock(g);
+    df->pFiles = sizeof(DROPFILES);
+    df->fWide = TRUE;
+    memcpy(df + 1, todos.data(), todos.size() * sizeof(wchar_t));
+    GlobalUnlock(g);
+    FORMATETC f{CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
+    STGMEDIUM s{};
+    s.tymed = TYMED_HGLOBAL;
+    s.hGlobal = g;
+    CONFERE(SUCCEEDED(d->SetData(&f, &s, TRUE)));
+    return d;
+}
+
+constexpr DWORD kTudo = DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK;
+
+// Passa os arquivos por cima de um ícone e devolve o efeito mostrado; `soltar` solta.
+static DWORD Arquivos(const std::vector<std::wstring>& v, PCWSTR icone, bool soltar = false, DWORD permitido = kTudo) {
+    auto alvo = winrt::make<DockDropTarget>();
+    auto d = Arrastados(v);
+    D.inside = false;
+    DockLayout();
+    POINT p = SobreIcone(icone);
+    DWORD efeito = permitido;
+    alvo->DragEnter(d.get(), MK_LBUTTON, {p.x, p.y}, &efeito);
+    p = SobreIcone(icone);  // o ícone pode ter andado com a ampliação
+    efeito = permitido;
+    alvo->DragOver(MK_LBUTTON, {p.x, p.y}, &efeito);
+    static std::wstring ultimo;
+    if (soltar) {
+        DWORD e = permitido;
+        alvo->Drop(d.get(), 0, {p.x, p.y}, &e);
+        return e;
+    }
+    ultimo = g_drop.hint;
+    alvo->DragLeave();
+    g_drop.hint = ultimo;  // para o teste conferir o que a pessoa leu
+    return efeito;
+}
+
+CASO(dock_soltar_arquivo_em_um_app) {
+    Pasta p;
+    const std::wstring a = p.Arquivo(L"a.txt"), b = p.Arquivo(L"nota dois.txt"), exe = p.Arquivo(L"editor.exe"), dir = p.Dentro(L"pasta");
+    ComDock ui;
+    CONFERE(GetPropW(D.hit, L"OleDropTargetInterface") != nullptr);  // o Dock aceita arquivos
+    ficticio::App_(L"Exemplo.Navegador")->target = exe;
+    IGUAL(Arquivos({a, b}, L"exemplo.navegador"), (DWORD)DROPEFFECT_LINK);  // nunca mover para um app
+    CONFERE(Comeca(g_drop.hint, Tr(L"Abrir com ", L"Open with ")));
+    IGUAL(Arquivos({a}, L"exemplo.navegador", false, DROPEFFECT_COPY), (DWORD)DROPEFFECT_COPY);
+    IGUAL(Arquivos({a}, L"exemplo.navegador", false, DROPEFFECT_MOVE), (DWORD)DROPEFFECT_NONE);
+    CONFERE(falso::S().efeitos.empty());  // só passar por cima não faz nada
+    Arquivos({a, b}, L"exemplo.navegador", true);
+    CONFERE(Aguardar(3000, [&] { return Aberto((L"abrir " + exe).c_str()); }) < 3000);
+    IGUAL(falso::S().parametros, L"\"" + a + L"\" \"" + b + L"\"");
+    CONFERE(g_drop.files.empty());
+    // Um app sem programa conhecido, o Iniciar e um interpretador não recebem.
+    falso::S().efeitos.clear();
+    IGUAL(Arquivos({a}, L"exemplo.correio", true), (DWORD)DROPEFFECT_NONE);
+    IGUAL(Arquivos({a}, L":start", true), (DWORD)DROPEFFECT_NONE);
+    WCHAR sys[MAX_PATH];
+    GetSystemDirectoryW(sys, MAX_PATH);
+    ficticio::App_(L"Exemplo.Correio")->target = std::wstring(sys) + L"\\cmd.exe";
+    IGUAL(Arquivos({a}, L"exemplo.correio", true), (DWORD)DROPEFFECT_NONE);
+    ambiente::Esperar(100);
+    CONFERE(falso::S().efeitos.empty() && ambiente::C().reciclados.empty());
+    // App da Loja: só os tipos que ele declarou, e nunca uma pasta.
+    auto terminal = ficticio::App_(L"Microsoft.WindowsTerminal_8wekyb3d8bbwe!App");
+    ambiente::C().tipos[terminal->aumid] = {L".txt"};
+    PCWSTR t = terminal->key.c_str();
+    IGUAL(Arquivos({a, exe}, t), (DWORD)DROPEFFECT_NONE);
+    IGUAL(Arquivos({dir}, t), (DWORD)DROPEFFECT_NONE);
+    Arquivos({a, b}, t, true);
+    IGUAL(ambiente::C().abertos.size(), (size_t)1);
+    CONFERE(ambiente::C().abertos.size() == 1 && ambiente::C().abertos[0].first == terminal->aumid &&
+            ambiente::C().abertos[0].second == std::vector<std::wstring>({a, b}));
+    // Explorador: a pasta abre; o arquivo é mostrado onde está.
+    Arquivos({dir}, L"microsoft.windows.explorer", true);
+    CONFERE(Aguardar(3000, [&] { return Aberto((L"abrir " + dir).c_str()); }) < 3000);
+    Arquivos({a}, L"microsoft.windows.explorer", true);
+    CONFERE(Aguardar(3000, [] { return Aberto(L"abrir explorer.exe"); }) < 3000);
+    IGUAL(falso::S().parametros, L"/select,\"" + a + L"\"");
+    // Texto arrastado de um programa não é conosco.
+    auto alvo = winrt::make<DockDropTarget>();
+    com_ptr<IDataObject> texto;
+    SHCreateDataObject(nullptr, 0, nullptr, nullptr, IID_PPV_ARGS(texto.put()));
+    DWORD efeito = kTudo;
+    alvo->DragEnter(texto.get(), MK_LBUTTON, {100, 100}, &efeito);
+    IGUAL(efeito, (DWORD)DROPEFFECT_NONE);
+    alvo->DragLeave();
+}
+
+CASO(dock_soltar_na_lixeira) {
+    Pasta p;
+    const std::wstring a = p.Arquivo(L"a.txt"), b = p.Arquivo(L"b.txt");
+    ComDock ui;
+    IGUAL(Arquivos({a, b}, L":trash"), (DWORD)DROPEFFECT_MOVE);
+    IGUAL(g_drop.hint, std::wstring(Tr(L"Mover para a Lixeira", L"Move to Recycle Bin")));
+    CONFERE(ambiente::C().reciclados.empty());
+    // A origem vê "nada feito": quem tira o arquivo é só a Lixeira.
+    IGUAL(Arquivos({a, b}, L":trash", true), (DWORD)DROPEFFECT_NONE);
+    CONFERE(ambiente::C().reciclados == std::vector<std::vector<std::wstring>>({{a, b}}));
+    ambiente::C().reciclados.clear();
+    // Recusados: sem permissão de mover, rede, raiz de disco e o que já está na Lixeira.
+    IGUAL(Arquivos({a}, L":trash", true, DROPEFFECT_COPY | DROPEFFECT_LINK), (DWORD)DROPEFFECT_NONE);
+    for (std::wstring ruim : {std::wstring(L"\\\\servidor.invalid\\pasta\\a.txt"), a.substr(0, 3), a.substr(0, 3) + L"$Recycle.Bin\\x\\a.txt"}) {
+        IGUAL(Arquivos({a, ruim}, L":trash", true), (DWORD)DROPEFFECT_NONE);
+        CONFERE(!CanRecycle(ruim));
+    }
+    CONFERE(ambiente::C().reciclados.empty());
+    CONFERE(CanRecycle(a) && CanRecycle(p.raiz));
+}
+
+CASO(dock_lixeira_nunca_apaga_de_vez) {
+    Pasta p;
+    const std::wstring a = p.Arquivo(L"pequeno.bin", 100), dir = p.Dentro(L"pasta"), g = p.Arquivo(L"pasta\\grande.bin", 3 << 20);
+    CONFERE(FitsInBin({a, g}));
+    // Maior que a Lixeira do disco: o Windows apagaria de vez.
+    const WCHAR raiz[] = {a[0], L':', L'\\', 0};
+    WCHAR volume[64]{};
+    CONFERE(GetVolumeNameForVolumeMountPointW(raiz, volume, 64));
+    std::wstring guid = volume;
+    guid = guid.substr(guid.find(L'{'), guid.find(L'}') - guid.find(L'{') + 1);
+    const std::wstring chave = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket\\Volume\\" + guid;
+    falso::RegistrarDword(HKEY_CURRENT_USER, chave.c_str(), L"MaxCapacity", 1);  // 1 MB
+    CONFERE(FitsInBin({a}));
+    CONFERE(!FitsInBin({dir}));
+    CONFERE(!FitsInBin({a, g}));
+    // "Não mover arquivos para a Lixeira".
+    falso::RegistrarDword(HKEY_CURRENT_USER, chave.c_str(), L"NukeOnDelete", 1);
+    CONFERE(!FitsInBin({a}));
+    {
+        ComDock ui;
+        IGUAL(Arquivos({a}, L":trash", true), (DWORD)DROPEFFECT_NONE);
+        CONFERE(ambiente::C().reciclados.empty());
+    }
+    CONFERE(!Recycle({a}) && GetFileAttributesW(a.c_str()) != INVALID_FILE_ATTRIBUTES);
+    // A última palavra é do Windows: sem Lixeira para aquele arquivo, a operação é recusada.
+    auto s = winrt::make_self<OnlyRecycle>();
+    IGUAL(s->PreDeleteItem(0, nullptr), E_ABORT);
+    IGUAL(s->refused, 1);
+    IGUAL(s->PreDeleteItem(TSF_DELETE_RECYCLE_IF_POSSIBLE, nullptr), S_OK);
+    IGUAL(s->refused, 1);
+}
+
+static int Numero(PCWSTR chave) {
+    auto i = NoDock(chave);
+    return i ? i->badge : -1;
+}
+static bool Chega(PCWSTR chave, int n) {
+    return Aguardar(3000, [=] { return Numero(chave) == n; }) < 3000;
+}
+
+CASO(dock_numero_de_notificacoes) {
+    ComNotas n("on", {DoCorreio(1), DoCorreio(2), Nota(3, L"Música de exemplo", L"t", L"x", L"Exemplo.Musica")});
+    CONFERE(Chega(L"exemplo.correio", 2));  // as que já estavam na central também contam
+    IGUAL(Numero(L"exemplo.musica"), 1);
+    IGUAL(Numero(L"exemplo.notas"), 0);
+    CONFERE(I.view != IslandView::Event);
+    n.Chegar(DoCorreio(4));
+    CONFERE(Chega(L"exemplo.correio", 3));
+    NoteDismiss(4);
+    IGUAL(Numero(L"exemplo.correio"), 2);
+    // A leitura só da contagem não lê o conteúdo nem anuncia nada.
+    FecharAviso();
+    ambiente::Esperar(100);
+    {
+        std::lock_guard l(ambiente::C().trava);
+        std::erase_if(ambiente::C().avisos.items, [](const NoteItem& i) { return i.id == 1 || i.id == 3; });  // lidas no app
+        ambiente::C().avisos.items.push_back(DoCorreio(5));
+        ambiente::C().avisos.items.push_back(DoCorreio(6));
+    }
+    const int comConteudo = ambiente::C().comConteudo;
+    BadgeRefresh();
+    CONFERE(Chega(L"exemplo.correio", 3));
+    CONFERE(Chega(L"exemplo.musica", 0));
+    IGUAL(ambiente::C().comConteudo.load(), comConteudo);
+    CONFERE(I.view != IslandView::Event);
+    n.Chegar(DoCorreio(7));  // e o que ela contou continua sendo novidade para a ilha
+    CONFERE(NoCartao().find(L"5;") != std::wstring::npos && NoCartao().find(L"7;") != std::wstring::npos);
+    // Bloqueado, nada é lido.
+    g_locked = true;
+    const int leituras = ambiente::C().leiturasAvisos;
+    BadgeRefresh();
+    ambiente::Esperar(100);
+    IGUAL(ambiente::C().leiturasAvisos.load(), leituras);
+    g_locked = false;
+    // O Dock recriado já nasce com o número.
+    DestroyDock();
+    CreateDock();
+    IGUAL(Numero(L"exemplo.correio"), 4);
+    // Opção desligada, ou notificações desligadas: o número some.
+    S.badges = false;
+    RefreshDock();
+    IGUAL(Numero(L"exemplo.correio"), 0);
+    S.badges = true;
+    RefreshDock();
+    IGUAL(Numero(L"exemplo.correio"), 4);
+    S.notes = L"off";
+    NotesApply();
+    IGUAL(Numero(L"exemplo.correio"), 0);
+    CONFERE(g_noteApps.empty());
+}
+
+CASO(dock_sem_numero_sem_aceitar) {
+    for (const char* opcao : {"invite", "off"}) {
+        ComNotas n(opcao, {DoCorreio(1)});
+        for (int i = 0; i < 12; i++)
+            Verificacao();
+        BadgeRefresh();
+        ambiente::Esperar(150);
+        IGUAL((int)ambiente::C().leiturasAvisos, 0);
+        IGUAL(Numero(L"exemplo.correio"), 0);
+    }
+}
+
 inline int Rodar(const wchar_t* mod) {
     g_mod = mod;
     ambiente::Opcoes(mod);
@@ -3501,6 +4205,8 @@ inline int Rodar(const wchar_t* mod) {
         g_noteAsked = g_noteOk = g_noteQuiet = g_noteHidden = false;
         g_handled.clear();
         g_toasts.clear();
+        g_noteApps.clear();
+        g_closing.clear();
         g_inviteFrom = 0;
         g_brightShown = 0;
         g_track = {};

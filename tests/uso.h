@@ -344,6 +344,59 @@ inline void Fixados() {
     }
 }
 
+// Uma prévia aberta e fechada, um ícone arrastado (e o arraste cancelado), um número no
+// ícone e um arquivo passando por cima: nada pode sobrar a cada volta.
+inline void NoDock() {
+    HWND app = FindWindowW(L"MacUI.Teste.App", nullptr);
+    falso::S().deOutros.insert(app);
+    On("previa", [app] {
+        for (auto& i : D.items)
+            if (i->kind == Kind::App && i->pinned) {  // a janela de mentira passa a ser dele
+                g_resolved[app] = {4, i->app, GetTickCount64(), true};
+                break;
+            }
+        RefreshDock();
+        // A interface de verdade registrou o Dock para receber arquivos.
+        Confere(GetPropW(D.hit, L"OleDropTargetInterface") != nullptr, "o Dock não aceita arquivos soltos");
+        for (auto& i : D.items)
+            if (!i->windows.empty()) {
+                PeekShow(i->key, i->x + i->w / 2);
+                break;
+            }
+        Confere(PeekShowing() && !g_peek.cards.empty(), "a prévia não abriu");
+    });
+    Sleep(60);
+    On("arraste", [] {
+        for (auto& i : D.items)
+            if (i->kind == Kind::App && i->pinned) {
+                g_drag.item = i;
+                g_drag.from = {g_mon.left + (LONG)(i->x + i->w / 2), g_mon.bottom - 30};
+                break;
+            }
+        DockDragMove({g_drag.from.x + 90, g_drag.from.y});
+        Confere(g_drag.on && g_drag.ghost.hwnd && !PeekShowing(), "o arraste não começou");
+        DockDragMove({g_drag.from.x, g_mon.top + 100});
+    });
+    Sleep(60);
+    On("cancela", [] {
+        DockDragCancel();
+        Confere(!g_drag.item && !g_drag.ghost.hwnd, "o arraste não terminou");
+        g_noteApps[1] = D.items[1]->app ? D.items[1]->app->aumid : L"";
+        BadgeApply();
+        g_noteApps.clear();
+        BadgeApply();
+        DropEnter({L"C:\\Exemplo\\arquivo.txt"});
+        DropOver({g_mon.left + (LONG)(D.items.back()->x + 5), g_mon.bottom - 30}, DROPEFFECT_MOVE);
+        DropLeave();
+    });
+    falso::S().deOutros.erase(app);
+    On("fecha", [app] {
+        g_resolved.erase(app);
+        RefreshDock();
+        Confere(!PeekShowing(), "a prévia continuou sem janelas");
+    });
+}
+
 inline void Rodada() {
     On("iniciar", [] { ToggleStart(false); });
     Sleep(120);
@@ -398,6 +451,7 @@ inline void Rodada() {
     On("sobre", [] { OpenAbout(); });
     Sleep(80);
     On("fecha", [] { A.win.Destroy(); });
+    NoDock();
 }
 
 inline int Rodar(const wchar_t* mod) {

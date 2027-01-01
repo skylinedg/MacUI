@@ -30,16 +30,48 @@ inline RECT AreaMenu(float folga = 14) {
 }
 inline RECT Canto() { return {g_mon.left, g_mon.top, g_mon.left + 1, g_mon.top + 1}; }
 
+// O que o Windows desenharia numa miniatura: uma janela inventada.
+inline void JanelaDesenhada(imagem::Imagem& tela, RECT r, int jeito) {
+    auto cor = [&](RECT a, UINT32 c) {
+        IntersectRect(&a, &a, &r);
+        for (int y = std::max(0L, a.top); y < std::min((LONG)tela.h, a.bottom); y++)
+            for (int x = std::max(0L, a.left); x < std::min((LONG)tela.w, a.right); x++) {
+                BYTE* p = tela.em(x, y);
+                p[0] = (BYTE)c, p[1] = (BYTE)(c >> 8), p[2] = (BYTE)(c >> 16), p[3] = 255;
+            }
+    };
+    const int w = r.right - r.left, h = r.bottom - r.top, barra = h / 8, m = w / 16;
+    const UINT32 destaque[] = {0x3D7BE0, 0x57C2A8, 0xF2A65A};
+    cor(r, g_escuro ? 0x202226 : 0xFFFFFF);
+    cor({r.left, r.top, r.right, r.top + barra}, g_escuro ? 0x34373D : 0xE6E8EC);
+    cor({r.left + m, r.top + barra + m, r.left + w / 2, r.top + barra + m + h / 8}, destaque[jeito % 3]);
+    for (int i = 0; i < 4; i++) {
+        const int y = r.top + barra + m + h / 5 + i * h / 9;
+        cor({r.left + m, y, r.right - m - (i * 7 + jeito * 13) % 5 * w / 14, y + std::max(2, h / 28)}, g_escuro ? 0x5A5E66 : 0xC9CDD4);
+    }
+}
+
 inline void Fotografar(PCWSTR nome, std::initializer_list<RECT> foco = {}) {
     if (getenv("MACUI_LOG"))
         fwprintf(stderr, L"  cena %s\n", nome);
     compositor::Quadro q;
     q.tela = g_fundo;
     q.desfoque = 27 * g_scale;
-    for (GlassWin* g : {&W1, &W2, &A.win, &B.win, &D.win, &N.p.win, &Q.p.win, &g_osd.win, &g_alert.win, &P.win}) {
+    for (GlassWin* g : {&W1, &W2, &A.win, &B.win, &D.win, &g_peek.win, &g_drag.ghost, &N.p.win, &Q.p.win, &g_osd.win, &g_alert.win, &P.win}) {
         if (g == &N.p.win)  // a ilha fica acima da barra e do Dock, abaixo dos painéis e menus
             q.Arvore(I.win, I.root);
-        q.Janela(*g, g == &A.win || g == &P.win ? 8 * g_scale : 0);
+        q.Janela(*g, g == &A.win || g == &P.win || g == &g_peek.win ? 8 * g_scale : 0);
+        if (g == &g_peek.win && g->hwnd) {  // as miniaturas, por cima da janela, como no Windows
+            RECT w;
+            GetWindowRect(g->hwnd, &w);
+            int jeito = 0;
+            for (auto& [t, m] : falso::Miniaturas())
+                if (m.destino == g->hwnd && m.visivel) {
+                    RECT a = m.onde;
+                    OffsetRect(&a, w.left - g_mon.left, w.top - g_mon.top);
+                    JanelaDesenhada(q.tela, a, jeito++);
+                }
+        }
     }
     RECT tela = g_mon, r{};
     for (auto& f : foco)
@@ -372,6 +404,143 @@ inline void Notificacoes() {
     SemIlha();
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// Dock: prévias das janelas, arraste, arquivos soltos e número de notificações
+
+inline HWND JanelaDe(PCWSTR app, const std::wstring& titulo) {
+    HWND h = ambiente::JanelaDeExemplo(titulo.c_str());
+    falso::S().deOutros.insert(h);
+    g_resolved[h] = {4, ficticio::App_(app), GetTickCount64(), true};
+    return h;
+}
+
+// O mouse sobre um ícone, já ampliado.
+inline DockItem& Apontar(PCWSTR chave) {
+    D.inside = false;
+    D.mag = 0;
+    DockLayout();
+    ItemPtr it;
+    for (auto& i : D.items)
+        if (i->key == chave)
+            it = i;
+    D.inside = true;
+    D.mag = 1;
+    D.mouseX = it->x + it->w / 2;
+    DockLayout();
+    return *it;
+}
+inline void SairDoDock() {
+    D.inside = false;
+    D.mag = 0;
+    D.mouseX = -10000;
+    DockLayout();
+}
+
+inline void FotoPrevia(PCWSTR nome) {
+    RECT r = g_peek.rc;
+    InflateRect(&r, Px(24), Px(24));
+    Fotografar(nome, {r, AreaDock()});
+}
+
+inline void NovidadesDoDock() {
+    g_noteApps.clear();  // o que sobrou das notificações de exemplo
+    BadgeApply();
+    RefreshDock();
+    std::vector<HWND> janelas = {
+        JanelaDe(L"Exemplo.Navegador", Tr(L"Receitas de exemplo — Navegador", L"Sample recipes — Browser")),
+        JanelaDe(L"Exemplo.Navegador", Tr(L"Uma página de exemplo com um título bem comprido, que não cabe no cartão",
+                                          L"A sample page with a very long title that does not fit in the card")),
+        JanelaDe(L"Exemplo.Navegador", Tr(L"Mapa de exemplo", L"Sample map")),
+    };
+    ShowWindow(janelas[0], SW_SHOWMINNOACTIVE);
+    falso::S().tamanhoFonte[janelas[0]] = {160, 28};  // sem conteúdo guardado: fica o ícone
+    RefreshDock();
+    DockItem& nav = Apontar(L"exemplo.navegador");
+    PeekShow(nav.key, nav.x + nav.w / 2);
+    g_peek.hot = 1;
+    PeekPaint();
+    ambiente::Esperar(30);
+    FotoPrevia(L"dock_previas");
+    g_peek.onClose = true;
+    PeekPaint();
+    FotoPrevia(L"dock_previas_fechar");
+    PeekClose();
+    SairDoDock();
+
+    for (int i = 0; i < 12; i++)
+        janelas.push_back(JanelaDe(L"Exemplo.Notas", Tr(L"Anotação ", L"Note ") + std::to_wstring(i + 1)));
+    RefreshDock();
+    DockItem& notas = Apontar(L"exemplo.notas");
+    PeekShow(notas.key, notas.x + notas.w / 2);
+    ambiente::Esperar(30);
+    FotoPrevia(L"dock_previas_muitas");
+    PeekClose();
+    SairDoDock();
+
+    // Arrastando: o vão onde o ícone vai cair, e depois a saída do Dock.
+    ItemPtr correio, musica;
+    for (auto& i : D.items) {
+        if (i->key == L"exemplo.correio")
+            correio = i;
+        if (i->key == L"exemplo.planilhas")
+            musica = i;
+    }
+    const int meio = g_mon.bottom - (int)(DockMargin() + DockHeight() / 2);
+    g_drag.item = correio;
+    g_drag.from = {g_mon.left + (int)(correio->x + correio->w / 2), meio};
+    D.inside = true;
+    DockDragMove({g_mon.left + (int)(musica->x + musica->w * .7f), meio - Px(12)});
+    ambiente::Esperar(30);
+    Fotografar(L"dock_arrastando", {AreaDock()});
+    DockDragMove({g_mon.left + (int)(musica->x + musica->w * .7f), g_mon.bottom - Px(240)});
+    ambiente::Esperar(30);
+    {
+        RECT r = AreaDock();
+        r.top = g_mon.bottom - Px(300);
+        Fotografar(L"dock_remover", {r});
+    }
+    DockDragCancel();
+    SairDoDock();
+
+    // Arquivos por cima de um app e da Lixeira.
+    WCHAR eu[MAX_PATH];
+    GetModuleFileNameW(nullptr, eu, MAX_PATH);
+    ficticio::App_(L"Exemplo.Texto")->target = eu;  // um programa que existe; nada é aberto
+    for (auto [nome, chave] : {std::pair{L"dock_soltar_no_app", L"exemplo.texto"}, std::pair{L"dock_soltar_na_lixeira", L":trash"}}) {
+        g_drop = {};
+        g_drop.files = {L"C:\\Exemplo\\relatorio.txt"};
+        DockItem& alvo = Apontar(chave);
+        DropOver({g_mon.left + (int)(alvo.x + alvo.w / 2), meio}, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK);
+        RECT r = AreaDock();
+        r.right += Px(60);  // o balão da Lixeira passa da borda do Dock
+        Fotografar(nome, {r});
+        g_drop = {};
+        D.tipFor = -1;
+        SairDoDock();
+    }
+
+    // O número de notificações: um, dois algarismos e mais de 99.
+    uint32_t id = 0;
+    for (auto [app, n] : {std::pair{L"exemplo.correio", 1}, std::pair{L"exemplo.musica", 12}, std::pair{L"exemplo.notas", 120}})
+        for (int i = 0; i < n; i++)
+            g_noteApps[++id] = app;
+    BadgeApply();
+    Fotografar(L"dock_numeros", {AreaDock()});
+    Apontar(L"exemplo.musica");
+    PaintTip();
+    Fotografar(L"dock_numeros_ampliado", {AreaDock()});
+    SairDoDock();
+    g_noteApps.clear();
+    BadgeApply();
+
+    for (HWND h : janelas)
+        DestroyWindow(h);
+    g_resolved.clear();
+    falso::S().deOutros.clear();
+    falso::S().tamanhoFonte.clear();
+    RefreshDock();
+}
+
 inline void Todas() {
     Y = ficticio::Sistema();
     HWND app = ambiente::JanelaDeExemplo(Tr(L"Planilha de exemplo", L"Example sheet"));
@@ -556,6 +725,7 @@ inline void Todas() {
     Barra(Tr(L"Navegador", L"Browser"));
     Ilha();
     Notificacoes();
+    NovidadesDoDock();
 }
 
 // `tela`: "1366x768@96"
